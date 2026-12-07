@@ -1,0 +1,12 @@
+{
+  "id": "SpireTrace",
+  "name": "SpireTrace — 战斗与整局本地录谱仪 (Offline Combat Logger)",
+  "author": "STS2-NoSL-Team",
+  "description": "纯本地、零联网的《杀戮尖塔 2》(v0.114.0) 战斗与整局决策录谱 Mod。游玩时自动静默记录每步玩家可见局面、合法候选动作、实际操作、思考耗时与每战血药结算，保存为轻量 .jsonl.gz 供复盘与战斗模仿学习微调。纯只读，绝不修改存档/RNG/规则，绝无任何网络请求或自动上传。按 F9 一键打开本地日志目录，按 F8 隐藏/显示角落提示。",
+  "version": "1.0.1",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false,
+  "min_game_version": "0.114.0"
+}

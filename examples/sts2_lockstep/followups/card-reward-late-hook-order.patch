@@ -1,0 +1,60 @@
+diff --git a/src/Sts2Sim.Core/Factories/CardFactory.cs b/src/Sts2Sim.Core/Factories/CardFactory.cs
+index 60fb9a5..36e18d9 100644
+--- a/src/Sts2Sim.Core/Factories/CardFactory.cs
++++ b/src/Sts2Sim.Core/Factories/CardFactory.cs
+@@ -88,19 +88,8 @@ public static class CardFactory
+         if (creationOptions.Flags.HasFlag(CardCreationFlags.NoModifyHooks)) return modified.AsReadOnly();
+ 
+         var modifiers = Hook.TryModifyCardRewardOptions(runState, player, modified, creationOptions, late: false).ToList();
+-        for (int i = 0; i < modified.Count; i++)
+-        {
+-            CardModel? replacement = Hook.TryModifyCardRewardOptionLate(
+-                runState, player, modified[i], creationOptions, out List<AbstractModel> optionModifiers);
+-            foreach (AbstractModel modifier in optionModifiers)
+-            {
+-                if (!modifiers.Any(existing => ReferenceEquals(existing, modifier))) modifiers.Add(modifier);
+-            }
+-            if (replacement is not null) modified[i] = replacement;
+-        }
+-
+         foreach (AbstractModel modifier in Hook.TryModifyCardRewardOptions(runState, player, modified, creationOptions, late: true))
+-            if (!modifiers.Contains(modifier)) modifiers.Add(modifier);
++            if (!modifiers.Any(existing => ReferenceEquals(existing, modifier))) modifiers.Add(modifier);
+         IReadOnlyList<CardModel> options = modified.AsReadOnly();
+         if (modifiers.Count > 0) Hook.AfterModifyingCardRewardOptions(runState, player, options, modifiers);
+         return options;
+diff --git a/src/Sts2Sim.Core/Hooks/Hook.cs b/src/Sts2Sim.Core/Hooks/Hook.cs
+index 585c4f3..d61de36 100644
+--- a/src/Sts2Sim.Core/Hooks/Hook.cs
++++ b/src/Sts2Sim.Core/Hooks/Hook.cs
+@@ -322,8 +322,28 @@ public static class Hook
+         foreach (AbstractModel listener in runState.IterateHookListeners(null))
+         {
+             if (!IsEligibleHookListener(listener)) continue;
+-            bool changed = late ? listener.TryModifyCardRewardOptionsLate(player, options, creationOptions)
+-                : listener.TryModifyCardRewardOptions(player, options, creationOptions);
++            bool changed = false;
++            if (late)
++            {
++                // Run per-option and list-wide late hooks per listener in native relic order (e.g. WingCharm vs Glitter).
++                for (int i = 0; i < options.Count; i++)
++                {
++                    CardModel? replacement = listener.TryModifyCardRewardOptionLate(runState, player, options[i], creationOptions);
++                    if (replacement is not null)
++                    {
++                        options[i] = replacement;
++                        changed = true;
++                    }
++                }
++                if (listener.TryModifyCardRewardOptionsLate(player, options, creationOptions))
++                {
++                    changed = true;
++                }
++            }
++            else
++            {
++                changed = listener.TryModifyCardRewardOptions(player, options, creationOptions);
++            }
+             if (changed) modifiers.Add(listener);
+         }
+         return modifiers;

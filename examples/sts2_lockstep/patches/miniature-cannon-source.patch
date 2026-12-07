@@ -1,0 +1,15 @@
+diff --git a/src/Sts2Sim.Core/Models/Relics/MiniatureCannon.cs b/src/Sts2Sim.Core/Models/Relics/MiniatureCannon.cs
+--- a/src/Sts2Sim.Core/Models/Relics/MiniatureCannon.cs
++++ b/src/Sts2Sim.Core/Models/Relics/MiniatureCannon.cs
+@@ -17,9 +17,8 @@ public sealed class MiniatureCannon : RelicModel
+         Creature? dealer,
+         CardModel? cardSource,
+         CardPlay? cardPlay) =>
+-        dealer == Owner.Creature &&
+-        cardSource?.Owner == Owner &&
+-        cardSource.IsUpgraded &&
++        cardSource is { IsUpgraded: true } &&
++        (dealer == Owner.Creature || cardSource.Owner == Owner) &&
+         props.IsPoweredAttack()
+             ? 3m
+             : 0m;

@@ -1,0 +1,38 @@
+--- a/src/Sts2Sim.Core/Models/CardModel.cs
++++ b/src/Sts2Sim.Core/Models/CardModel.cs
+@@ -24,6 +24,8 @@
+     public abstract CardRarity Rarity { get; }
+ 
+     public abstract TargetType TargetType { get; }
++
++    public bool ShowsEmberCostUpgrade { get; private set; }
+ 
+     public virtual bool IsColorless => false;
+ 
+@@ -725,6 +727,7 @@
+                 $"{GetType().Name} is not upgradable (level {CurrentUpgradeLevel}/{MaxUpgradeLevel}).");
+         }
+ 
++        ShowsEmberCostUpgrade = false;
+         CurrentUpgradeLevel++;
+         // 原版 v0.113.1 UpgradeInternal：升级自身的关键字增删不记为外部来源。
+         _isUpgrading = true;
+@@ -816,6 +819,10 @@
+         {
+             Upgrade();
+         }
++        // DowngradeInternal resets the base cost, finalizes remaining upgrade levels,
++        // then reapplies Ember. Its nonzero reduction sets the visible cost highlight.
++        if (Enchantments.Any(e => e is Sts2Sim.Core.Models.Enchantments.TezcatarasEmber))
++            ShowsEmberCostUpgrade = !lowerLevel.CostsXEnergy && lowerLevel.LocalEnergyCost > 0;
+     }
+ 
+     private Dictionary<FieldInfo, object> CaptureUpgradeNumericState()
+@@ -1628,6 +1635,7 @@
+     {
+         // Called by central search dispatch, outside the overridable/reimplemented contributor.
+         // Resolved costs alone hide these deltas behind temporary overrides.
++        builder.Append(ShowsEmberCostUpgrade);
+         builder.Append(_energyCostUpgradeDelta);
+         builder.Append(_energyCostThisCombatDelta);
+         builder.Append(_energyCostThisTurnDelta);

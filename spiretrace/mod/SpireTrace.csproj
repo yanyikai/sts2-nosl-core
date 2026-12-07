@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SpireTrace: Pure-local, zero-network read-only combat & run trace recorder for Slay the Spire 2 v0.114.0.
+       Zero System.Net / zero Process.Start / zero telemetry upload.
+       Records strictly public NoSL observations (SpireNet v2.2 binary frame + readable JSON snapshot),
+       canonical legal actions, matched expert choices, think time, reload counters, and per-combat HP/potion outcomes
+       to local .jsonl.gz files for offline imitation learning & combat fine-tuning. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>SpireTrace</AssemblyName>
+    <RootNamespace>SpireTrace</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <Deterministic>true</Deterministic>
+    <DebugType>portable</DebugType>
+    <NoWarn>$(NoWarn);CS8632;CS0618;CS0436;CS1998;MSB3277;MSB3243</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Sts2RefsDir Condition="'$(Sts2RefsDir)' == ''">refs</Sts2RefsDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="HostSrc/**/*.cs" />
+    <Compile Include="Shim/**/*.cs" />
+    <Compile Include="src/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="sts2"><HintPath>$(Sts2RefsDir)/sts2.publicized.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="GodotSharp"><HintPath>$(Sts2RefsDir)/GodotSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(Sts2RefsDir)/0Harmony.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

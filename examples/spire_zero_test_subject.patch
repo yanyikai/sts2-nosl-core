@@ -1,0 +1,39 @@
+--- a/engine/crates/sts2ai-engine/src/determinize.rs
++++ b/engine/crates/sts2ai-engine/src/determinize.rs
+@@ -303,6 +303,36 @@
+             }
+         }
+         if !rolled {
++            // Test Subject's three forms are public. Their move cycles in v0.114.0
++            // contain no random branches. An immediate transition at a revive can
++            // leave no ordinary previous roll for the generic resampler to replay.
++            if is(monster, Kind::TestSubject, c) {
++                use g::models_monsters::test_subject as boss;
++                let max_hp = g::entities_creatures::creature::max_hp(enemy, c);
++                let names: &[&'static str] = if max_hp == boss::first_form_hp(monster, c) {
++                    &["BITE_MOVE", "SKULL_BASH_MOVE", "RESPAWN_MOVE"]
++                } else if max_hp == boss::second_form_hp(monster, c) {
++                    &["MULTI_CLAW_MOVE", "RESPAWN_MOVE"]
++                } else if max_hp == boss::third_form_hp(monster, c) {
++                    &["PHASE3_LACERATE_MOVE", "BIG_POUNCE", "BURNING_GROWL_MOVE"]
++                } else { &[] };
++                let mut matches = Vec::new();
++                for name in names {
++                    let candidate = MonsterMoveStateMachineData::of(machine, c).states.get(&Str::lit(name));
++                    if observe::intents(candidate, enemy, &targets, c) == shown {
++                        matches.push(candidate);
++                    }
++                }
++                // The hidden ID is solely a check here. No policy answer is returned
++                // unless the public derivation is unique and agrees with the host.
++                if matches.len() == 1 && matches[0] == next {
++                    if std::env::var_os("SHINNKU_BOSS_AUDIT").is_some() {
++                        static PHASE_LOG: std::sync::Once = std::sync::Once::new();
++                        PHASE_LOG.call_once(|| eprintln!("NoSL Test Subject: unique public move, max HP {max_hp}"));
++                    }
++                    continue;
++                }
++            }
+             return Err("NoSL could not draw a queued move with the public intent".into());
+         }
+     }

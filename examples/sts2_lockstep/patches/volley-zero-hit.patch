@@ -1,0 +1,24 @@
+diff --git a/src/Sts2Sim.Core/Models/Cards/Volley.cs b/src/Sts2Sim.Core/Models/Cards/Volley.cs
+--- a/src/Sts2Sim.Core/Models/Cards/Volley.cs
++++ b/src/Sts2Sim.Core/Models/Cards/Volley.cs
+@@ -1,4 +1,6 @@
++using Sts2Sim.Core.Commands;
+ using Sts2Sim.Core.Entities.Cards;
++using Sts2Sim.Core.Hooks;
+ 
+ namespace Sts2Sim.Core.Models.Cards;
+ 
+@@ -11,4 +13,13 @@ public sealed class Volley : GeneratedCardModel
+         0m, 0m, 0m, 0m, 0m,
+         4m, 0m, 0, 0,
+         0m, 0m, false, null, null);
++
++    protected override async Task OnPlay(CardPlay cardPlay)
++    {
++        int hits = Hook.ModifyXValue(CombatState!, this, cardPlay.Resources.EnergyXValue);
++        decimal damage = Spec.Damage + (IsUpgraded ? Spec.UpgradeDamage : 0m);
++        // The attack hooks also run for X=0, even though no hit is dealt.
++        await DamageCmd.Attack(damage).WithHitCount(hits).FromCard(this, cardPlay)
++            .TargetingRandomOpponents(CombatState!).Execute();
++    }
+ }

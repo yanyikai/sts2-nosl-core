@@ -1,0 +1,31 @@
+diff --git a/src/Sts2Sim.Core/MonsterMoves/Intents/AttackIntent.cs b/src/Sts2Sim.Core/MonsterMoves/Intents/AttackIntent.cs
+--- a/src/Sts2Sim.Core/MonsterMoves/Intents/AttackIntent.cs
++++ b/src/Sts2Sim.Core/MonsterMoves/Intents/AttackIntent.cs
+@@ -1,8 +1,10 @@
+ using Sts2Sim.Core.Entities.Creatures;
++using Sts2Sim.Core.Hooks;
++using Sts2Sim.Core.ValueProps;
+ 
+ namespace Sts2Sim.Core.MonsterMoves.Intents;
+ 
+-/// <summary>攻击类意图基类。偏离 #34：GetSingleDamage 跳过原版的 CardPreviewMode.MultiCreatureTargeting 悬停预览分支,直接读 DamageCalc()。</summary>
++/// <summary>单人时按本地玩家计算 HUD 攻击意图。</summary>
+ public abstract class AttackIntent : AbstractIntent
+ {
+     public override IntentType IntentType => IntentType.Attack;
+@@ -15,6 +17,14 @@
+ 
+     public int GetSingleDamage(IEnumerable<Creature> targets, Creature owner)
+     {
+-        return Math.Max(0, (int)DamageCalc!());
++        decimal damage = DamageCalc!();
++        if (owner.CombatState is { Players.Count: 1 } combat)
++        {
++            // The single-player HUD evaluates the attack against the local player's creature.
++            damage = Hook.ModifyDamage(combat, combat.Players[0].Creature, owner,
++                DamageCalc!(), ValueProp.Move, null, null, out _);
++        }
++
++        return Math.Max(0, (int)damage);
+     }
+ }

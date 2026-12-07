@@ -1,0 +1,13 @@
+diff --git a/src/Sts2Sim.Core/Models/Relics/FakeSneckoEye.cs b/src/Sts2Sim.Core/Models/Relics/FakeSneckoEye.cs
+index b02ee2b..66a4683 100644
+--- a/src/Sts2Sim.Core/Models/Relics/FakeSneckoEye.cs
++++ b/src/Sts2Sim.Core/Models/Relics/FakeSneckoEye.cs
+@@ -11,7 +11,7 @@ public sealed class FakeSneckoEye : RelicModel
+     public override int MerchantCost => 50;
+ 
+     public override Task AfterObtained() =>
+-        Owner.Creature.CombatState is { } combatState
++        Owner.Creature.CombatState is { } combatState && combatState.IsLiveCombat()
+             ? ApplyPower(combatState)
+             : Task.CompletedTask;
+ 

@@ -1,0 +1,64 @@
+diff --git a/src/Sts2Sim.Core/Commands/CardSelectCmd.cs b/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
+index 2f012dc..822276f 100644
+--- a/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
++++ b/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
+@@ -133,6 +133,10 @@ public static class CardSelectCmd
+             throw new ArgumentOutOfRangeException(nameof(minCount));
+         }
+ 
++        // Native FromHand/FromCombatPile signal SignalPlayerChoiceBegun before snapshotting
++        // the pile, so AfterSideTurnStart hooks (Crossbow, FurnacePower, FencingManual) add
++        // cards to hand before candidates are enumerated.
++        await TurnSetupChoicePause.BeforeManualChoice();
+         List<CardModel> options = candidates.ToList();
+         if (options.Distinct(ReferenceEqualityComparer.Instance).Count() != options.Count)
+         {
+@@ -164,7 +168,6 @@ public static class CardSelectCmd
+             traceObserver?.AfterSelection(request, request.Candidates, automatic: true);
+             return request.Candidates;
+         }
+-        await TurnSetupChoicePause.BeforeManualChoice();
+         IReadOnlyList<CardModel> selected =
+             await decisionSource.ChooseCardsAsync(request);
+         if ((!request.Cancelable && selected.Count < effectiveMin) ||
+@@ -193,7 +196,7 @@ public static class CardSelectCmd
+ 
+     /// <summary>Native pile selection: only Draw's visible choice list is sorted; automatic
+     /// all-selection returns the filtered pile order and never changes the underlying pile.</summary>
+-    public static Task<IReadOnlyList<CardModel>> FromCombatPile(
++    public static async Task<IReadOnlyList<CardModel>> FromCombatPile(
+         ICombatState combatState, Player player, CardPile pile,
+         int minCount, int maxCount, AbstractModel? source,
+         Func<CardModel, bool>? filter = null, bool cancelable = false,
+@@ -201,7 +204,8 @@ public static class CardSelectCmd
+     {
+         // 原版 CardSelectCmd.FromCombatPile：IsEnding 之外另查玩家已死（#1049）。
+         if (combatState.IsEnding() || player.Creature.IsDead)
+-            return Task.FromResult<IReadOnlyList<CardModel>>(Array.Empty<CardModel>());
++            return Array.Empty<CardModel>();
++        await TurnSetupChoicePause.BeforeManualChoice();
+         IEnumerable<CardModel> candidates = pile.Cards.Where(filter ?? (_ => true));
+         List<CardModel> options = candidates.ToList();
+         bool manual = requireManualConfirmation ?? (minCount != maxCount);
+@@ -209,7 +213,7 @@ public static class CardSelectCmd
+             candidates = options.OrderBy(card => card.Rarity).ThenBy(card => card.Id);
+         else
+             candidates = options;
+-        return SelectCardsAsync(ResolveSelector(combatState.CardSelectionSource), player,
++        return await SelectCardsAsync(ResolveSelector(combatState.CardSelectionSource), player,
+             candidates, minCount, maxCount, source, cancelable, requireManualConfirmation ?? (minCount != maxCount));
+     }
+ 
+diff --git a/src/Sts2Sim.Core/Models/Relics/GamblingChip.cs b/src/Sts2Sim.Core/Models/Relics/GamblingChip.cs
+index f43702d..a17e225 100644
+--- a/src/Sts2Sim.Core/Models/Relics/GamblingChip.cs
++++ b/src/Sts2Sim.Core/Models/Relics/GamblingChip.cs
+@@ -22,7 +22,7 @@ public sealed class GamblingChip : RelicModel
+ 
+         IReadOnlyList<CardModel> selected = await CardSelectCmd.FromHand(
+             Owner.Creature.CombatState!, Owner, Owner.PlayerCombatState.Hand.Cards,
+-            0, Owner.PlayerCombatState.Hand.Cards.Count, this);
++            0, 999999999, this);
+         await CardCmd.DiscardAndDraw(selected, selected.Count);
+     }
+ }

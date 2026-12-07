@@ -1,0 +1,279 @@
+{
+  "wall_seconds": 1233.8,
+  "unit_tests": {
+    "relic_check": {
+      "ok": true,
+      "anchor_t1_block": 10,
+      "vajra_t1_str": 1,
+      "sword_of_jade_t1_str": 3,
+      "bag_of_prep_t1_hand": 7,
+      "delayed_relics_present": true,
+      "remove_burning_blood_ok": true
+    },
+    "macro_flag_game_forks": {
+      "EVENT": {
+        "ok": true,
+        "opt0": {
+          "res": 1,
+          "floor": 49,
+          "steps": 749
+        },
+        "opt1": {
+          "res": 1,
+          "floor": 49,
+          "steps": 822
+        }
+      },
+      "MAP": {
+        "ok": true,
+        "opt0": {
+          "res": 1,
+          "floor": 49,
+          "steps": 731
+        },
+        "opt1": {
+          "res": 1,
+          "floor": 49,
+          "steps": 859
+        }
+      },
+      "CARD_REWARD": {
+        "ok": true,
+        "opt0": {
+          "res": 1,
+          "floor": 49,
+          "steps": 805
+        },
+        "opt1": {
+          "res": 1,
+          "floor": 49,
+          "steps": 803
+        }
+      },
+      "SHOP": {
+        "ok": true,
+        "opt0": {
+          "res": 1,
+          "floor": 49,
+          "steps": 756
+        },
+        "opt1": {
+          "res": 1,
+          "floor": 49,
+          "steps": 792
+        }
+      },
+      "REST": {
+        "ok": true,
+        "opt0": {
+          "res": 1,
+          "floor": 49,
+          "steps": 850
+        },
+        "opt1": {
+          "res": 1,
+          "floor": 49,
+          "steps": 823
+        }
+      }
+    }
+  },
+  "synergy_probe": {
+    "n_pairs": 29,
+    "v12_synergy_pearson_r": -0.2653,
+    "v12_synergy_mae": 0.0581,
+    "v12_synergy_sign_acc_gt2pp": 0.5294,
+    "mean_abs_true_synergy": 0.0582,
+    "top_true_synergies": [
+      {
+        "c1": "OFFERING",
+        "c2": "WHIRLWIND",
+        "s_true": 0.25,
+        "s_pred_v12": -0.0224
+      },
+      {
+        "c1": "DARK_EMBRACE",
+        "c2": "FIEND_FIRE",
+        "s_true": 0.125,
+        "s_pred_v12": -0.0005
+      },
+      {
+        "c1": "DARK_EMBRACE",
+        "c2": "SECOND_WIND",
+        "s_true": 0.0625,
+        "s_pred_v12": 0.0026
+      },
+      {
+        "c1": "BARRICADE",
+        "c2": "UNMOVABLE",
+        "s_true": 0.0417,
+        "s_pred_v12": 0.0122
+      },
+      {
+        "c1": "RUPTURE",
+        "c2": "BLOODLETTING",
+        "s_true": 0.0417,
+        "s_pred_v12": -0.0033
+      },
+      {
+        "c1": "DARK_EMBRACE",
+        "c2": "FIEND_FIRE",
+        "s_true": 0.0,
+        "s_pred_v12": 0.0026
+      }
+    ]
+  },
+  "potion_subset_probe": {
+    "n_states": 20,
+    "n_evals": 160,
+    "v12_zeroshot_death_mae": 0.0471,
+    "v12_zeroshot_surv_hp_mae": 3.44,
+    "v12_zeroshot_surv_hp_r": 0.9423,
+    "chaos_spread_samples": [
+      {
+        "role": "elite",
+        "p1": "DISTILLED_CHAOS",
+        "p2": "FIRE_POTION",
+        "none_pdeath": 0.1875,
+        "p1_pdeath": 0.0,
+        "both_pdeath": 0.0,
+        "p1_p10_p50_p90": [
+          15.0,
+          30.0,
+          34.5
+        ],
+        "both_p10_p50_p90": [
+          10.0,
+          17.5,
+          34.0
+        ]
+      },
+      {
+        "role": "act3_boss",
+        "p1": "DISTILLED_CHAOS",
+        "p2": "FIRE_POTION",
+        "none_pdeath": 1.0,
+        "p1_pdeath": 1.0,
+        "both_pdeath": 1.0,
+        "p1_p10_p50_p90": [
+          54.0,
+          54.0,
+          54.0
+        ],
+        "both_p10_p50_p90": [
+          54.0,
+          54.0,
+          54.0
+        ]
+      },
+      {
+        "role": "elite",
+        "p1": "SNECKO_OIL",
+        "p2": "BLOCK_POTION",
+        "none_pdeath": 0.1875,
+        "p1_pdeath": 0.0625,
+        "both_pdeath": 0.0625,
+        "p1_p10_p50_p90": [
+          1.6,
+          36.0,
+          56.0
+        ],
+        "both_p10_p50_p90": [
+          5.2,
+          25.0,
+          47.8
+        ]
+      },
+      {
+        "role": "act3_boss",
+        "p1": "SNECKO_OIL",
+        "p2": "BLOCK_POTION",
+        "none_pdeath": 1.0,
+        "p1_pdeath": 1.0,
+        "both_pdeath": 1.0,
+        "p1_p10_p50_p90": [
+          80.0,
+          80.0,
+          80.0
+        ],
+        "both_p10_p50_p90": [
+          80.0,
+          80.0,
+          80.0
+        ]
+      },
+      {
+        "role": "elite",
+        "p1": "ENTROPIC_BREW",
+        "p2": "STRENGTH_POTION",
+        "none_pdeath": 0.0,
+        "p1_pdeath": 0.0,
+        "both_pdeath": 0.0,
+        "p1_p10_p50_p90": [
+          0.0,
+          9.0,
+          21.5
+        ],
+        "both_p10_p50_p90": [
+          0.5,
+          11.5,
+          18.0
+        ]
+      },
+      {
+        "role": "act3_boss",
+        "p1": "ENTROPIC_BREW",
+        "p2": "STRENGTH_POTION",
+        "none_pdeath": 0.3125,
+        "p1_pdeath": 0.125,
+        "both_pdeath": 0.0,
+        "p1_p10_p50_p90": [
+          23.9,
+          33.0,
+          48.8
+        ],
+        "both_p10_p50_p90": [
+          28.0,
+          38.5,
+          59.0
+        ]
+      },
+      {
+        "role": "elite",
+        "p1": "ATTACK_POTION",
+        "p2": "VULNERABLE_POTION",
+        "none_pdeath": 0.0,
+        "p1_pdeath": 0.0,
+        "both_pdeath": 0.0,
+        "p1_p10_p50_p90": [
+          0.0,
+          4.0,
+          10.0
+        ],
+        "both_p10_p50_p90": [
+          0.0,
+          4.0,
+          9.0
+        ]
+      },
+      {
+        "role": "act3_boss",
+        "p1": "ATTACK_POTION",
+        "p2": "VULNERABLE_POTION",
+        "none_pdeath": 1.0,
+        "p1_pdeath": 1.0,
+        "both_pdeath": 1.0,
+        "p1_p10_p50_p90": [
+          43.0,
+          43.0,
+          43.0
+        ],
+        "both_p10_p50_p90": [
+          43.0,
+          43.0,
+          43.0
+        ]
+      }
+    ]
+  }
+}

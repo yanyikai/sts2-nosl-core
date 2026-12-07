@@ -1,0 +1,13 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/ConfusedPower.cs b/src/Sts2Sim.Core/Models/Powers/ConfusedPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/ConfusedPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/ConfusedPower.cs
+@@ -12,7 +12,8 @@ public sealed class ConfusedPower : PowerModel
+     public override Task AfterCardDrawn(CardModel card, bool fromHandDraw)
+     {
++        // The native energy-cost object reports canonical zero for an X card and still rolls.
+         if (!ReferenceEquals(card.Owner, Owner.Player) ||
+-            card.CanonicalEnergyCostValue < 0)
++            (!card.CostsXEnergy && card.CanonicalEnergyCostValue < 0))
+         {
+             return Task.CompletedTask;
+         }

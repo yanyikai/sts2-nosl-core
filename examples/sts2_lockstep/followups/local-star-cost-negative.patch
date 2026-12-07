@@ -1,0 +1,37 @@
+diff --git a/src/Sts2Sim.Core/Models/CardModel.cs b/src/Sts2Sim.Core/Models/CardModel.cs
+index 8ea9f51..8eae4a3 100644
+--- a/src/Sts2Sim.Core/Models/CardModel.cs
++++ b/src/Sts2Sim.Core/Models/CardModel.cs
+@@ -195,10 +195,28 @@ public abstract class CardModel : AbstractModel, ICombatStateDescriptionContribu
+ 
+     public virtual int StarCost => ResolveStarCost();
+ 
+-    /// <summary>Card-local star cost before combat-wide hooks are applied.</summary>
+-    public int LocalStarCost => TemporaryStarCostOverrideThisTurn ??
+-        (TemporaryFreeThisTurn || TemporaryFreeUntilPlayed || TemporaryFreeThisCombat
+-            ? 0 : CanonicalStarCost);
++    /// <summary>Card-local star cost before combat-wide hooks are applied.
++    /// Native CardModel.CurrentStarCost keeps negative (no-star-cost) cards negative when temporarily set to 0.</summary>
++    public int LocalStarCost
++    {
++        get
++        {
++            int? temp = TemporaryStarCostOverrideThisTurn ??
++                (TemporaryFreeThisTurn || TemporaryFreeUntilPlayed || TemporaryFreeThisCombat
++                    ? 0 : null);
++            if (temp.HasValue)
++            {
++                if (temp.Value == 0 && CanonicalStarCost < 0)
++                {
++                    return CanonicalStarCost;
++                }
++
++                return temp.Value;
++            }
++
++            return CanonicalStarCost;
++        }
++    }
+ 
+     private int ResolveStarCost()
+     {

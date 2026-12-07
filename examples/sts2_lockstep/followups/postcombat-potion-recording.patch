@@ -1,0 +1,16 @@
+diff --git a/src/Sts2Sim.Core/Commands/PotionCmd.cs b/src/Sts2Sim.Core/Commands/PotionCmd.cs
+--- a/src/Sts2Sim.Core/Commands/PotionCmd.cs
++++ b/src/Sts2Sim.Core/Commands/PotionCmd.cs
+@@ -146,7 +146,11 @@
+         ValidateTarget(potion, player, target, combatState);
+         if (!isAutomatic && combatState is not null && !CanUseManually(combatState, player, potion, target))
+             throw new InvalidOperationException("Potion cannot be used in the current state.");
+-        ICombatObserver? observer = (combatState as CombatState)?.Observer;
++        // CombatRoom retains its state while the post-combat reward sheet is open.
++        // An AnyTime potion used there has no battle turn in which to record it.
++        ICombatObserver? observer = combatState is CombatState state && (state.IsLiveCombat() || state.IsStarting())
++            ? state.Observer
++            : null;
+         try
+         {
+             observer?.PotionUseStarted(potion, target);

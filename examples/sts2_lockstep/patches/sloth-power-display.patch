@@ -1,0 +1,9 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/SlothPower.cs b/src/Sts2Sim.Core/Models/Powers/SlothPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/SlothPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/SlothPower.cs
+@@ -10,4 +10,5 @@
+     private int _cardsPlayed;
+     public override PowerType Type => PowerType.Debuff;
+     public override PowerStackType StackType => PowerStackType.Counter;
++    public override int DisplayAmount => _cardsPlayed;
+     /// <summary>偏离 #316（2026-09-08 修复）：上游签名是

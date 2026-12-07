@@ -1,0 +1,24 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/CacophonyPower.cs b/src/Sts2Sim.Core/Models/Powers/CacophonyPower.cs
+index 4dafd43..1a4a437 100644
+--- a/src/Sts2Sim.Core/Models/Powers/CacophonyPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/CacophonyPower.cs
+@@ -19,6 +19,7 @@ public sealed class CacophonyPower : PowerModel
+     public override PowerType Type => PowerType.Buff;
+ 
+     public override PowerStackType StackType => PowerStackType.Counter;
++    public override int DisplayAmount => _cardsLeft;
+ 
+     public override PowerInstanceType InstanceType => PowerInstanceType.Instanced;
+ 
+diff --git a/src/Sts2Sim.Core/Models/Powers/TagTeamPower.cs b/src/Sts2Sim.Core/Models/Powers/TagTeamPower.cs
+index 8cd9c5b..7a1858d 100644
+--- a/src/Sts2Sim.Core/Models/Powers/TagTeamPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/TagTeamPower.cs
+@@ -10,6 +10,7 @@ public sealed class TagTeamPower : PowerModel
+     public override PowerType Type => PowerType.Debuff;
+ 
+     public override PowerStackType StackType => PowerStackType.Counter;
++    public override int DisplayAmount => 1;
+ 
+     public override PowerInstanceType InstanceType => PowerInstanceType.Instanced;
+ 

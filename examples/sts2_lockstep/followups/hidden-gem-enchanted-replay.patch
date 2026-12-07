@@ -1,0 +1,29 @@
+diff --git a/src/Sts2Sim.Core/Models/Cards/HiddenGem.cs b/src/Sts2Sim.Core/Models/Cards/HiddenGem.cs
+index fb14e4f..e35a884 100644
+--- a/src/Sts2Sim.Core/Models/Cards/HiddenGem.cs
++++ b/src/Sts2Sim.Core/Models/Cards/HiddenGem.cs
+@@ -26,10 +26,22 @@ public sealed class HiddenGem : CardModel
+ 
+     protected override Task OnPlay(CardPlay cardPlay)
+     {
++        static int GetEnchantedReplayCount(CardModel card)
++        {
++            int count = card.BaseReplayCount;
++            foreach (EnchantmentModel enchantment in card.Enchantments)
++            {
++                count = enchantment.EnchantPlayCount(count);
++            }
++
++            return count;
++        }
++
++        // Native HiddenGem excludes Unplayable, Curse/Quest, and cards with GetEnchantedReplayCount() >= 1.
+         List<CardModel> eligible = Owner.PlayerCombatState!.DrawPile.Cards
+             .Where(c => !c.HasKeyword(CardKeyword.Unplayable)
+-                && c.Type != CardType.Status && c.Type != CardType.Curse && c.Type != CardType.Quest
+-                && c.BaseReplayCount < 1)
++                && c.Type != CardType.Curse && c.Type != CardType.Quest
++                && GetEnchantedReplayCount(c) < 1)
+             .ToList();
+         if (eligible.Count == 0)
+         {

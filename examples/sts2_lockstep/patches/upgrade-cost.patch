@@ -1,0 +1,26 @@
+diff --git a/src/Sts2Sim.Core/Models/CardModel.cs b/src/Sts2Sim.Core/Models/CardModel.cs
+--- a/src/Sts2Sim.Core/Models/CardModel.cs
++++ b/src/Sts2Sim.Core/Models/CardModel.cs
+@@ -886,7 +886,21 @@
+     protected void ReduceEnergyCost(int amount)
+     {
+         AssertMutable();
+-        _energyCostUpgradeDelta += amount;
++        if (IsXEnergyCost || amount == 0)
++            return;
++
++        int oldBase = CanonicalEnergyCost - _energyCostUpgradeDelta;
++        int newBase = Math.Max(0, oldBase - amount);
++        _energyCostUpgradeDelta = CanonicalEnergyCost - newBase;
++        if (newBase < oldBase && _localEnergyModifiers is { } modifiers)
++        {
++            for (int i = 0; i < modifiers.Count; i++)
++            {
++                var modifier = modifiers[i];
++                if (modifier.IsAbsolute && modifier.Amount > newBase)
++                    modifiers[i] = modifier with { Amount = newBase };
++            }
++        }
+     }
+ 
+     /// <summary>Permanent energy-cost upgrade used by card enchantments such as TezcatarasEmber.</summary>

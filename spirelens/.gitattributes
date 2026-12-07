@@ -1,0 +1,3 @@
+server/start_server.sh text eol=lf
+research/run_retrain.sh text eol=lf
+research/run_arrival_cpu.sh text eol=lf

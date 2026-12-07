@@ -1,0 +1,83 @@
+--- a/src/Sts2Ai.Harness/EnginePimc.cs
++++ b/src/Sts2Ai.Harness/EnginePimc.cs
+@@ -26,6 +26,7 @@
+ /// <param name="threads">How many worlds are searched at a time.</param>
+ public sealed class EnginePimc(CombatNet net, int threads)
+ {
++    private int _visibilityProbes;
+     private readonly Lazy<EngineNet> _engine = new(() => Loaded.GetValue(net.File, file => EngineNet.Load(Convert.FromBase64String(file.Onnx),
+         ProtocolJson.Serialize(file with { Onnx = "", Tests = [] }))));
+ 
+@@ -48,7 +49,20 @@
+         }
+         var export = live();
+         using var real = EngineWorld.Import(export.Bytes, export.Run);
+-        return PimcBrain.Root(PimcBrain.Ordered(legal, observation), budget, Search(real));
++        var ordered = PimcBrain.Ordered(legal, observation);
++        var answer = PimcBrain.Root(ordered, budget, Search(real));
++        if (Environment.GetEnvironmentVariable("SHINNKU_VISIBILITY_AUDIT") == "1" && _visibilityProbes < 3)
++        {
++            using var changed = real.Determinize(527921UL + (ulong)_visibilityProbes);
++            bool publicSame = ProtocolJson.Serialize(changed.Observe()) == ProtocolJson.Serialize(real.Observe());
++            bool hiddenDifferent = changed.HiddenKey() != real.HiddenKey();
++            var comparison = PimcBrain.Root(ordered, budget, Search(changed));
++            bool actionSame = comparison.First.ToString() == answer.First.ToString();
++            Console.WriteLine($"VISIBILITY {_visibilityProbes} publicSame={publicSame} hiddenDifferent={hiddenDifferent} actionSame={actionSame}");
++            if (!publicSame || !hiddenDifferent || !actionSame) throw new InvalidOperationException("NoSL hidden-state audit failed");
++            _visibilityProbes++;
++        }
++        return answer;
+     }
+ 
+     /// <summary>The engine standing at the card prompt the combat waits on: the combat as the host last wrote it out,
+--- a/src/Sts2Ai.SimWorker/Commands/RunCommand.cs
++++ b/src/Sts2Ai.SimWorker/Commands/RunCommand.cs
+@@ -243,7 +243,7 @@
+         bool observe, bool printObservations)
+     {
+         var hello = new Hello(HeadlessGame.GameVersion, env.ToString(), "worker",
+-            new RunHeader(RunHeader.IdOf(setup.Seed), setup.Character, setup.Ascension));
++            new RunHeader(env == PlayEnvironment.NoSL ? "strict-nosl-benchmark" : RunHeader.IdOf(setup.Seed), setup.Character, setup.Ascension));
+         IRunBrain? brain = null;
+         var observations = new List<ulong>();
+         var nodes = new List<(string Save, int Start)>();
+@@ -262,6 +262,8 @@
+             };
+             IRunBrain player = export ?? brain;
+             session = RunSession.Start(pump, setup, player, player, player, observed);
++            if (Environment.GetEnvironmentVariable("SHINNKU_OPENER_AUDIT") is { Length: > 0 } opening)
++                File.WriteAllText(opening, MegaCrit.Sts2.Core.Saves.SaveManager.ToJson(RunManager.Instance.ToSave(null)));
+             if (export != null) export.Session = session;
+             int printed = 0, floor = -1;
+             while (!session.IsOver && session.Trace.Count < maxDecisions)
+--- a/src/Sts2Ai.SimWorker/Simulation/RunSession.cs
++++ b/src/Sts2Ai.SimWorker/Simulation/RunSession.cs
+@@ -187,13 +187,15 @@
+         Action<Observation>? observed = null)
+     {
+         var character = ModelDb.AllCharacters.First(c => c.Id.Entry.Equals(setup.Character, StringComparison.OrdinalIgnoreCase));
+-        var player = Player.CreateForNewRun(character, UnlockState.all, LocalContext.NetId!.Value);
++        var unlock = BaselineProfile.Restore();
++        var player = Player.CreateForNewRun(character, unlock, LocalContext.NetId!.Value);
+         setup.Loadout?.ApplyTo(player, setup.Ascension);
+ 
+         // StartRunLobby.BeginRunLocally: the acts are rolled from the seed.
+         var actRng = new Rng(StringHelper.GetDeterministicHashCode(setup.Seed), "act_selection");
+-        var acts = ActModel.GetRandomList(actRng, UnlockState.all, isMultiplayer: false).Select(a => a.ToMutable()).ToList();
++        var acts = ActModel.GetRandomList(actRng, new UnlockState(new[] { unlock }), isMultiplayer: false).Select(a => a.ToMutable()).ToList();
+         var run = RunState.CreateForNewRun([player], acts, [], setup.Mode, isCustom: false, setup.Ascension, setup.Seed);
++        RunManager.Instance.ForceDiscoveryOrderModifications = run.GameMode == GameMode.Standard && !run.IsCustomGame;
+         RunManager.Instance.SetUpNewSingleplayer(run, shouldSave: false);
+ 
+         var session = new RunSession(pump, setup, player, run, choices, combat, macro, observed);
+--- a/engine/crates/sts2ai-engine/src/determinize.rs
++++ b/engine/crates/sts2ai-engine/src/determinize.rs
+@@ -303,7 +303,7 @@
+             }
+         }
+         if !rolled {
+-            drawn.kept += 1;
++            return Err("NoSL could not draw a queued move with the public intent".into());
+         }
+     }
+     Ok(())

@@ -1,0 +1,72 @@
+diff --git a/src/Sts2Sim.Core/Combat/CombatEngine.cs b/src/Sts2Sim.Core/Combat/CombatEngine.cs
+index 9c85ea6..7721975 100644
+--- a/src/Sts2Sim.Core/Combat/CombatEngine.cs
++++ b/src/Sts2Sim.Core/Combat/CombatEngine.cs
+@@ -438,11 +438,28 @@ public sealed class CombatEngine
+ 
+         Task? previousResult = null;
+         var all = new List<Task>();
++        var movedToPlay = new bool[turnEndCards.Count];
+         float delay = 0f;
+         int index = 0;
+-        foreach (CardModel card in turnEndCards)
++
++        async Task MoveRemainingToPlay(int startIndex)
+         {
+-            Task move = AddTurnEndCardToPlayPileWithDelay(card, delay);
++            for (int j = startIndex; j < turnEndCards.Count; j++)
++            {
++                if (movedToPlay[j])
++                    continue;
++                movedToPlay[j] = true;
++                await AddTurnEndCardToPlayPileWithDelay(turnEndCards[j], delay);
++            }
++        }
++
++        for (int i = 0; i < turnEndCards.Count; i++)
++        {
++            CardModel card = turnEndCards[i];
++            Task move = movedToPlay[i]
++                ? Task.CompletedTask
++                : AddTurnEndCardToPlayPileWithDelay(card, delay);
++            movedToPlay[i] = true;
+             Task wait = previousResult is null ? move : Task.WhenAll(move, previousResult);
+             // 原版 v0.113.1 DoTurnEndCards：已移出战斗状态的卡不结算、不计入延迟序号（#922）。模拟器没有卡牌
+             // HasBeenRemovedFromState 标记，与 CardPileCmd.AddAsync 同用"不在任何牌堆"作移除代理（偏离登记）。
+@@ -450,7 +467,8 @@ public sealed class CombatEngine
+             {
+                 continue;
+             }
+-            Task<CardPileAddResult?> result = ResolveTurnEndCardEffects(card, wait);
++            int nextIndex = i + 1;
++            Task<CardPileAddResult?> result = ResolveTurnEndCardEffects(card, wait, nextIndex);
+             // Native TweenTurnEndCardToResultPile only awaits this result and a visual tween.
+             // No gameplay work follows the success check; headless retains the result dependency.
+             all.Add(result);
+@@ -468,13 +486,20 @@ public sealed class CombatEngine
+             return CardPileCmd.AddAsync(combatState, card, PileType.Play);
+         }
+ 
+-        async Task<CardPileAddResult?> ResolveTurnEndCardEffects(CardModel card, Task wait)
++        async Task<CardPileAddResult?> ResolveTurnEndCardEffects(CardModel card, Task wait, int nextIndex)
+         {
+-            await wait;
+-            await card.ResolveTurnEndInHandEffect();
+-            return card.HasKeyword(CardKeyword.Ethereal)
+-                ? await CardPileCmd.Exhaust(combatState, card, causedByEthereal: true)
+-                : await CardPileCmd.AddAsync(combatState, card, PileType.Discard, CardPilePosition.Bottom);
++            CardPileAddResult? outcome = null;
++            await TurnSetupChoicePause.Run(
++                async () =>
++                {
++                    await wait;
++                    await card.ResolveTurnEndInHandEffect();
++                    outcome = card.HasKeyword(CardKeyword.Ethereal)
++                        ? await CardPileCmd.Exhaust(combatState, card, causedByEthereal: true)
++                        : await CardPileCmd.AddAsync(combatState, card, PileType.Discard, CardPilePosition.Bottom);
++                },
++                () => MoveRemainingToPlay(nextIndex));
++            return outcome;
+         }
+     }
+ 

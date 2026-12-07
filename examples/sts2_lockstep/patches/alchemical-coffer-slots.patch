@@ -1,0 +1,74 @@
+diff --git a/src/Sts2Sim.Core/Entities/Players/Player.cs b/src/Sts2Sim.Core/Entities/Players/Player.cs
+--- a/src/Sts2Sim.Core/Entities/Players/Player.cs
++++ b/src/Sts2Sim.Core/Entities/Players/Player.cs
+@@ -240,15 +240,17 @@
+ 
+     public void IncrementCardRemovalsUsed() => CardRemovalsUsed++;
+ 
+-    public PotionModel AddPotionInternal(PotionModel potion)
++    public PotionModel AddPotionInternal(PotionModel potion) => AddPotionInternal(potion, -1);
++
++    internal PotionModel AddPotionInternal(PotionModel potion, int slotIndex)
+     {
+         if (_potionSlots.Contains(potion))
+         {
+             throw new InvalidOperationException("Potion is already in a slot.");
+         }
+ 
+-        int emptyIndex = _potionSlots.IndexOf(null);
+-        if (emptyIndex < 0)
++        int emptyIndex = slotIndex < 0 ? _potionSlots.IndexOf(null) : slotIndex;
++        if (emptyIndex < 0 || emptyIndex >= _potionSlots.Count || _potionSlots[emptyIndex] is not null)
+         {
+             throw new InvalidOperationException("No empty potion slot available.");
+         }
+diff --git a/src/Sts2Sim.Core/Commands/PotionCmd.cs b/src/Sts2Sim.Core/Commands/PotionCmd.cs
+--- a/src/Sts2Sim.Core/Commands/PotionCmd.cs
++++ b/src/Sts2Sim.Core/Commands/PotionCmd.cs
+@@ -41,7 +41,9 @@
+ 
+     /// <summary>All gameplay potion acquisition routes through this gate; trusted setup/restore may
+     /// still use <see cref="Player.AddPotionInternal"/> directly. History/UI remain omitted (#170).</summary>
+-    public static async Task<bool> TryToProcure(PotionModel potion, Player player)
++    public static Task<bool> TryToProcure(PotionModel potion, Player player) => TryToProcure(potion, player, -1);
++
++    internal static async Task<bool> TryToProcure(PotionModel potion, Player player, int slotIndex)
+     {
+         ArgumentNullException.ThrowIfNull(potion);
+         ArgumentNullException.ThrowIfNull(player);
+@@ -56,12 +58,13 @@
+         {
+             throw new InvalidOperationException("Potion is already in a slot.");
+         }
+-        if (!player.PotionSlots.Contains(null))
++        if (slotIndex >= player.PotionSlots.Count || (slotIndex >= 0
++            ? player.PotionSlots[slotIndex] is not null : !player.PotionSlots.Contains(null)))
+         {
+             return false;
+         }
+ 
+-        player.AddPotionInternal(potion);
++        player.AddPotionInternal(potion, slotIndex);
+         (player.Creature.CombatState as CombatState)?.PredictionSink?.PotionProcured(player, potion);
+         await Hook.AfterPotionProcured(player.RunState, player.Creature.CombatState, potion);
+         return true;
+diff --git a/src/Sts2Sim.Core/Models/Relics/AlchemicalCoffer.cs b/src/Sts2Sim.Core/Models/Relics/AlchemicalCoffer.cs
+--- a/src/Sts2Sim.Core/Models/Relics/AlchemicalCoffer.cs
++++ b/src/Sts2Sim.Core/Models/Relics/AlchemicalCoffer.cs
+@@ -12,6 +12,7 @@
+     {
+         using IDisposable rngScope = Owner.PlayerRng.BeginSemanticScope(
+             $"{Owner.CurrentSemanticLocationKey}/noncombat/AlchemicalCoffer");
++        int firstNewSlot = Owner.MaxPotionCount;
+         Owner.GrowPotionSlots(4);
+         var generatedIds = new HashSet<ModelId>();
+         for (int i = 0; i < 4; i++)
+@@ -22,7 +23,7 @@
+             if (potion is not null)
+             {
+                 generatedIds.Add(potion.Id);
+-                await PotionCmd.TryToProcure(potion, Owner);
++                await PotionCmd.TryToProcure(potion, Owner, firstNewSlot + i);
+             }
+         }
+     }

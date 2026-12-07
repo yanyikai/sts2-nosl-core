@@ -1,0 +1,825 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Text.Json.Nodes;
+using Godot;
+
+namespace SpireLens.Ui;
+
+public sealed partial class LensHud
+{
+    private int? _choicePin;
+    private int? _hoveredRewardAction;
+    private int? _hudHoverAction;
+
+    private static string Field(JsonNode? n, string key) => n?[key]?.GetValue<string>() ?? "";
+
+    private void RenderDecision(JsonObject resp, JsonObject? preview)
+    {
+        ClearChildren(_alertHost);
+        ClearChildren(_combatHost);
+        ClearChildren(_offersHost);
+        ClearChildren(_insightHost);
+        ClearChildren(_flipHost);
+        ClearChildren(_threatMiniRow);
+
+        _alertHost.Visible = false;
+        _combatHost.Visible = false;
+        _offersHost.Visible = false;
+        _insightHost.Visible = false;
+        _flipHost.Visible = false;
+        _threatMiniRow.Visible = false;
+
+        _decision.Visible = true;
+        _corePrimaryBtn.Visible = true;
+        _corePrimaryBtn.AddThemeColorOverride("font_color", Gold);
+        _corePrimaryStyle.BorderColor = new Color(Gold, 0.72f);
+
+        var radar = resp["radar"] as JsonObject;
+        var combat = resp["combat"] as JsonObject;
+
+        // 1. Layer-0 Combat Dominance Alerts (high-contrast callout card, zero clipping!)
+        if (resp["alerts"] is JsonArray alerts && alerts.Count > 0)
+        {
+            RenderAlertsBanner(alerts);
+        }
+
+        // 2. Prominent Live Combat KPI Card (Death% / Net Loss / Survivor p90 / Pots + Post-Fight HP Gauge!)
+        if (combat != null)
+        {
+            RenderCombatKpiCard(combat, radar);
+        }
+
+        // 3. Structured 2-Column Threat & Boss Visual Mini-Cards (zero ellipsis!)
+        RenderThreatMiniCards(radar, combat);
+
+        int top = OptBool(resp["policy"]?["mounted"])
+            ? (OptInt(resp["policy"]?["top_action_idx"]) ?? -1)
+            : -1;
+
+        if (LastScreenKind != "CARD_REWARD" || _cfg.ChoiceView == 2 ||
+            resp["rationale"] is not JsonObject rationale ||
+            rationale["choices"] is not JsonArray choices || choices.Count == 0)
+        {
+            RenderContext(resp, preview, top);
+            return;
+        }
+
+        // 4. CARD_REWARD Visual Offer Cards + Insight + Ablation Flip Banner
+        RenderCardRewardCompact(resp, rationale, choices, preview, top);
+    }
+
+    private void RenderAlertsBanner(JsonArray alerts)
+    {
+        _alertHost.Visible = true;
+        PanelContainer card = MakeDynCard(AlertBg, new Color(Bad, 0.95f), leftAccentW: 4, padH: 8f, padV: 6f);
+        VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        vb.AddThemeConstantOverride("separation", 3);
+        card.AddChild(vb);
+
+        int shown = 0;
+        foreach (JsonNode? node in alerts)
+        {
+            if (node is not JsonObject al) continue;
+            string tag = Field(al, "tag");
+            string title = Field(al, "title");
+            string detail = Field(al, "detail");
+            string sev = Field(al, "severity");
+            Color col = (sev == "critical" || sev == "high") ? Bad : Mid;
+
+            HBoxContainer hdr = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            hdr.AddThemeConstantOverride("separation", 5);
+            hdr.AddChild(MakeBadge(string.IsNullOrEmpty(tag) ? T("警示", "ALERT") : tag, col));
+            hdr.AddChild(MakeDynLabel($"▲ {title}", col, BodyFs, bold: true, wrap: true));
+            vb.AddChild(hdr);
+
+            if (!string.IsNullOrWhiteSpace(detail))
+            {
+                vb.AddChild(MakeDynLabel(detail, Cream, SubFs, bold: false, wrap: true));
+            }
+            if (++shown >= 2) break;
+        }
+        if (alerts.Count > 2)
+        {
+            vb.AddChild(MakeDynLabel(
+                T($"另有 {alerts.Count - 2} 条警示（展开查看详情）", $"+{alerts.Count - 2} more alerts (expand for details)"),
+                Mid, MicroFs, bold: false, wrap: true));
+        }
+        _alertHost.AddChild(card);
+    }
+
+    private void RenderCombatKpiCard(JsonObject combat, JsonObject? radar)
+    {
+        _combatHost.Visible = true;
+        string scope = Field(combat, "scope");
+        double? pDeathOpt = OptDouble(combat["death"]);
+        double? netLossOpt = OptDouble(combat["net_loss"]);
+        bool hasEst = scope == "historical_policy" && pDeathOpt.HasValue && netLossOpt.HasValue;
+
+        double pDeath = pDeathOpt ?? 0.0;
+        double netLoss = netLossOpt ?? 0.0;
+        double? q90Opt = OptDouble(combat["loss_q90"]);
+        double? expPotsOpt = OptDouble(combat["expected_pots_spent"]);
+        double? potProbOpt = OptDouble(combat["fewer_potions_if_alive"]);
+
+        Color accent = hasEst ? DeathColorVal(pDeath) : Muted;
+        if (hasEst && pDeath < 0.04 && netLoss >= 18.0) accent = WarnOrange;
+        else if (hasEst && pDeath < 0.04 && netLoss >= 9.0) accent = Mid;
+
+        PanelContainer card = MakeDynCard(CardBg, new Color(accent, 0.80f), leftAccentW: 4, padH: 8f, padV: 6f);
+        VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        vb.AddThemeConstantOverride("separation", 5);
+        card.AddChild(vb);
+
+        // Top Row 1a: Phase + Round badge + Risk badge + Support count
+        HBoxContainer topRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        topRow.AddThemeConstantOverride("separation", 5);
+        vb.AddChild(topRow);
+
+        string stage = Field(combat, "phase") == "opening" ? T("开场", "Open") : T("局中", "Live");
+        int round = OptInt(combat["round"]) ?? 1;
+        topRow.AddChild(MakeBadge($"{stage} R{round}", Cyan));
+
+        if (hasEst)
+        {
+            string riskTxt = pDeath >= 0.35 ? T("致命风险", "LETHAL")
+                : pDeath >= 0.15 ? T("高危战损", "HIGH RISK")
+                : pDeath >= 0.04 ? T("留意掉血", "WATCH")
+                : (netLoss >= 15.0 ? T("战损偏高", "HEAVY") : T("低危", "LOW"));
+            topRow.AddChild(MakeBadge(riskTxt, accent));
+        }
+        else
+        {
+            topRow.AddChild(MakeBadge(T("样本不足", "Low N"), Muted));
+        }
+
+        string supTxt = combat["support"] != null
+            ? T($"同类 {combat["support"]} 战", $"N={combat["support"]}")
+            : "";
+        topRow.AddChild(MakeDynLabel(supTxt, Muted, MicroFs, bold: false, wrap: false, align: HorizontalAlignment.Right));
+        ((Control)topRow.GetChild(topRow.GetChildCount() - 1)).SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+
+        // Top Row 1b: Full-width Enemy Lineup (cleanly wraps across full 410px, never squeezed!)
+        var enemiesList = new List<string>();
+        if (combat["enemies"] is JsonArray enemies)
+        {
+            foreach (JsonNode? e in enemies)
+            {
+                string enm = Field(e, "name");
+                string hpStr = e?["hp"]?.ToString() ?? "?";
+                if (!string.IsNullOrEmpty(enm)) enemiesList.Add($"{enm} {hpStr}");
+            }
+        }
+        string enemyStr = enemiesList.Count > 0 ? string.Join("  ·  ", enemiesList) : T("等待敌方信息", "Awaiting enemies");
+        vb.AddChild(MakeDynLabel(enemyStr, Cream, SubFs, bold: true, wrap: true));
+
+        if (hasEst)
+        {
+            // 4-Column Large KPI Tile Row (immediately scannable in 0.3s!)
+            HBoxContainer kpiRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            kpiRow.AddThemeConstantOverride("separation", 4);
+            vb.AddChild(kpiRow);
+
+            // Tile 1: Death %
+            string dStr = PassText(combat["death"]);
+            kpiRow.AddChild(MakeKpiTile(
+                T("致死率", "Death"),
+                dStr,
+                DeathColorVal(pDeath)
+            ));
+
+            // Tile 2: Expected Net HP Loss
+            string lossVal;
+            Color lossCol;
+            if (netLoss < -0.5) { lossVal = $"+{-netLoss:F0}"; lossCol = Good; }
+            else if (netLoss > 0.5) { lossVal = $"-{netLoss:F0}"; lossCol = netLoss >= 20.0 ? Bad : (netLoss >= 10.0 ? WarnOrange : Cream); }
+            else { lossVal = "0"; lossCol = Good; }
+            kpiRow.AddChild(MakeKpiTile(
+                T("预计战损", "Avg Loss"),
+                lossVal,
+                lossCol
+            ));
+
+            // Tile 3: Survivor loss p90
+            string p90Val = q90Opt.HasValue ? $"{-q90Opt.Value:+0;-0;0}" : "—";
+            Color p90Col = q90Opt.HasValue ? (q90Opt.Value >= 30.0 ? Bad : (q90Opt.Value >= 16.0 ? WarnOrange : Mid)) : Muted;
+            kpiRow.AddChild(MakeKpiTile(
+                T("生还损血p90", "Loss p90 if alive"),
+                p90Val,
+                p90Col
+            ));
+
+            // Tile 4: Expected Potions Spent
+            string potVal;
+            Color potCol;
+            if (expPotsOpt.HasValue)
+            {
+                potVal = expPotsOpt.Value < 0.05 ? T("0 瓶", "0") : T($"{expPotsOpt.Value:F1} 瓶", $"{expPotsOpt.Value:F1}p");
+                potCol = expPotsOpt.Value >= 0.5 ? Cyan : (expPotsOpt.Value >= 0.15 ? Gold : Muted);
+            }
+            else if (potProbOpt.HasValue)
+            {
+                potVal = PassText(combat["fewer_potions_if_alive"]);
+                potCol = potProbOpt.Value >= 0.25 ? Cyan : Muted;
+            }
+            else
+            {
+                potVal = "—";
+                potCol = Muted;
+            }
+            kpiRow.AddChild(MakeKpiTile(
+                expPotsOpt.HasValue ? T("生还净减药", "Net pots if alive") : T("生还减药率", "Fewer if alive"),
+                potVal,
+                potCol
+            ));
+
+            // Post-Fight Visual HP Impact Gauge
+            int curHp = OptInt(radar?["hp"]) ?? 0;
+            int maxHp = Math.Max(1, OptInt(radar?["max_hp"]) ?? Math.Max(curHp, 80));
+            if (curHp > 0)
+            {
+                double expRem = Math.Clamp(curHp - netLoss, 0.0, maxHp);
+                double worstRem = q90Opt.HasValue ? Math.Max(1.0, curHp - q90Opt.Value) : expRem;
+                float curF = (float)Math.Clamp(curHp / (double)maxHp, 0.0, 1.0);
+                float expF = (float)Math.Clamp(expRem / (double)maxHp, 0.0, 1.0);
+                float wstF = (float)Math.Clamp(worstRem / (double)maxHp, 0.0, 1.0);
+                Color barCol = expF >= 0.55f ? Good : (expF >= 0.30f ? Mid : Bad);
+
+                vb.AddChild(MakeHpImpactBar(curF, expF, wstF, barCol, baseHeight: 8f));
+
+                string hpCaption = q90Opt.HasValue && q90Opt.Value > netLoss + 1.5
+                    ? T($"血线 {curHp}/{maxHp}  →  战后预计 {expRem:F0} HP（生还损血 p90 对应余血 {worstRem:F0}）",
+                        $"HP {curHp}/{maxHp}  →  Post-fight ~{expRem:F0} HP (HP at survivor loss p90 {worstRem:F0})")
+                    : T($"血线 {curHp}/{maxHp}  →  战后预计 {expRem:F0} HP",
+                        $"HP {curHp}/{maxHp}  →  Post-fight ~{expRem:F0} HP");
+                vb.AddChild(MakeDynLabel(hpCaption, Muted, MicroFs, bold: false, wrap: true));
+            }
+        }
+        else
+        {
+            vb.AddChild(MakeDynLabel(
+                T("历史同类编队样本不足，暂不输出战损估计。", "Insufficient historical samples for this encounter lineup."),
+                Muted, SubFs, bold: false, wrap: true));
+        }
+
+        // Click combat card to open Expanded Radar/Combat details (Pass keeps wheel scrolling smooth!)
+        card.MouseFilter = Control.MouseFilterEnum.Pass;
+        card.GuiInput += ev =>
+        {
+            if (_isRendering || _disposed) return;
+            if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+                OpenExpandedTab(TabDecision);
+        };
+        _combatHost.AddChild(card);
+    }
+
+    private void RenderCardRewardCompact(
+        JsonObject resp,
+        JsonObject rationale,
+        JsonArray choices,
+        JsonObject? preview,
+        int top)
+    {
+        var advisorView = rationale["advisor_view"] as JsonObject;
+        var viewsByAct = advisorView?["by_action"] as JsonObject;
+        bool conflict = OptBool(advisorView?["conflict"]);
+        var gapByAct = resp["policy"]?["gaps"]?["by_action"] as JsonObject;
+        var pair = rationale["comparison"] as JsonObject;
+
+        // Index policy probabilities & counterfactual Δrisk by action_idx for inline pills
+        var probByAct = new Dictionary<int, double>();
+        if (OptBool(resp["policy"]?["mounted"]) && resp["policy"]?["candidates"] is JsonArray polArr)
+        {
+            foreach (JsonNode? pn in polArr)
+            {
+                if (pn is JsonObject po && OptInt(po["action_idx"]) is int pai && OptDouble(po["prob"]) is double ppr)
+                    probByAct[pai] = ppr;
+            }
+        }
+        var cfByAct = new Dictionary<int, JsonObject>();
+        if (rationale["counterfactuals"] is JsonArray cfArr)
+        {
+            foreach (JsonNode? cn in cfArr)
+            {
+                if (cn is JsonObject co && OptInt(co["action_idx"]) is int cai)
+                    cfByAct[cai] = co;
+            }
+        }
+
+        int? inspect = _choicePin ?? _hudHoverAction ?? _hoveredRewardAction ?? OptInt(preview?["action_idx"]);
+        JsonObject? selected = null, first = null, fallback = null;
+        int? focus = OptInt(advisorView?["default_action_idx"]) ?? OptInt(pair?["focus_action"]);
+
+        string? curGame = resp["game"]?.ToJsonString();
+        string? curId = resp["id"]?.ToJsonString();
+
+        // Build concise quantitative Offer Cards (NO redundant card-text descriptions — game already shows cards!)
+        _offersHost.Visible = true;
+        foreach (JsonNode? n in choices)
+        {
+            if (n is not JsonObject c || OptInt(c["action_idx"]) is not int action) continue;
+            if (action == top) first = c;
+            if (action == focus) fallback = c;
+            if (action == inspect) selected = c;
+
+            bool banned = OptBool(gapByAct?[action.ToString()]?["banned"]);
+            bool pinned = action == _choicePin;
+            bool hovered = !pinned && (action == _hudHoverAction || action == _hoveredRewardAction);
+            bool isTop = !conflict && action == top;
+
+            Color accent = banned ? Bad : (pinned || hovered) ? Cyan : isTop ? Gold : new Color(GoldDim, 0.55f);
+            Color bg = (pinned || hovered)
+                ? new Color(0.085f, 0.135f, 0.175f, 0.96f)
+                : isTop ? new Color(0.125f, 0.110f, 0.082f, 0.96f) : CardAltBg;
+
+            PanelContainer offerCard = MakeDynCard(bg, accent, leftAccentW: (pinned || hovered || isTop || banned) ? 3 : 1, padH: 8f, padV: 4f);
+            offerCard.TooltipText = T("悬停或点此行查看该选项对比，再点解除。只查看，不选牌。",
+                "Hover or click to pin/compare this option. Inspection only.");
+
+            VBoxContainer ovb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            ovb.AddThemeConstantOverride("separation", 3);
+            offerCard.AddChild(ovb);
+
+            HBoxContainer topLine = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            topLine.AddThemeConstantOverride("separation", 5);
+            ovb.AddChild(topLine);
+
+            string badgeTxt = banned ? T("✕ 限制", "✕ Ban")
+                : pinned ? T("▶ 锁定", "▶ Pin")
+                : hovered ? T("▸ 查看", "▸ View")
+                : isTop ? T("● 首选", "● Top")
+                : "○";
+            topLine.AddChild(MakeBadge(badgeTxt, banned ? Bad : (pinned || hovered) ? Cyan : isTop ? Gold : Muted));
+
+            string cardName = Field(c, "name");
+            topLine.AddChild(MakeDynLabel(cardName, banned ? Bad : (pinned || hovered) ? Cyan : isTop ? Gold : Cream, BodyFs, bold: true, wrap: true));
+
+            // Right-side quantitative metrics ONLY (Policy prob% + logit gap + Radar Δrisk + Wishlist rank)
+            bool hasProb = probByAct.TryGetValue(action, out double pr);
+            if (hasProb)
+            {
+                Color pCol = isTop ? Gold : (pr >= 0.25 ? Good : Muted);
+                topLine.AddChild(MakeBadge($"{pr * 100.0:F0}%", pCol));
+            }
+            if (!isTop && !banned && OptDouble(gapByAct?[action.ToString()]?["d_a_b"]) is double dab && dab > 0.01)
+            {
+                topLine.AddChild(MakeBadge($"-{dab:F2}", Muted));
+            }
+            if (cfByAct.TryGetValue(action, out JsonObject? cfObj))
+            {
+                if (OptDouble(cfObj["delta_weighted_risk"]) is double dr && Math.Abs(dr) >= 0.4)
+                {
+                    Color drCol = dr <= -0.8 ? Good : (dr >= 0.8 ? Bad : Mid);
+                    topLine.AddChild(MakeBadge($"Δ{dr:+0.0;-0.0;0.0}", drCol));
+                }
+                if (OptInt(cfObj["wishlist_rank"]) is int wlr && wlr <= 12)
+                {
+                    topLine.AddChild(MakeBadge($"WL#{wlr}", Cyan));
+                }
+            }
+
+            if (hasProb)
+            {
+                Color barCol = banned ? Bad : (pinned || hovered) ? Cyan : isTop ? Gold : (pr >= 0.20 ? Good : Muted);
+                ovb.AddChild(MakeMeterBar((float)Math.Clamp(pr, 0.02, 1.0), barCol, baseHeight: 4f));
+            }
+
+            // Read-only hover/pin interaction: ALWAYS guard _isRendering & defer rebuilds out of signal dispatch!
+            int capturedAction = action;
+            offerCard.MouseEntered += () =>
+            {
+                if (_isRendering || _disposed) return;
+                if (_lastReply == null || _lastReply["game"]?.ToJsonString() != curGame || _lastReply["id"]?.ToJsonString() != curId) return;
+                if (_hudHoverAction != capturedAction)
+                {
+                    _hudHoverAction = capturedAction;
+                    ScheduleRender();
+                }
+            };
+            offerCard.MouseExited += () =>
+            {
+                if (_isRendering || _disposed) return;
+                if (_hudHoverAction == capturedAction)
+                {
+                    _hudHoverAction = null;
+                    ScheduleRender();
+                }
+            };
+            offerCard.GuiInput += ev =>
+            {
+                if (_isRendering || _disposed) return;
+                if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+                {
+                    if (_lastReply == null || _lastReply["game"]?.ToJsonString() != curGame || _lastReply["id"]?.ToJsonString() != curId) return;
+                    _choicePin = _choicePin == capturedAction ? null : capturedAction;
+                    ScheduleRender();
+                }
+            };
+            _offersHost.AddChild(offerCard);
+        }
+
+        // Primary header + conflict warning (if any) + Auto-Ablation centerpiece (NO card-text prose!)
+        string topTitle = first != null
+            ? T($"首选 · {Field(first, "name")}", $"Top · {Field(first, "name")}")
+            : T("选牌 · 消融对比", "Reward · Ablation");
+        if (conflict)
+        {
+            _corePrimaryBtn.Text = T("选牌 · 外部/本地首选冲突", "Reward · Policy Conflict");
+            _corePrimaryBtn.AddThemeColorOverride("font_color", Bad);
+            _corePrimaryStyle.BorderColor = new Color(Bad, 0.88f);
+            string cMsg = Field(rationale["policy_conflict"], "message");
+            if (!string.IsNullOrWhiteSpace(cMsg)) RenderInsightCard(cMsg, null, Bad);
+        }
+        else
+        {
+            _corePrimaryBtn.Text = topTitle;
+        }
+        _corePrimaryBtn.TooltipText = T("点击展开查看完整消融边界、单/双因子探针与遭遇战损对比 (F6)",
+            "Click to expand full ablation boundaries, probes, and encounter risk comparison (F6)");
+
+        if (selected != null && OptInt(selected["action_idx"]) is int selAct)
+        {
+            RenderFocusedCandidateAblation(resp, rationale, selected, selAct, top, cfByAct, gapByAct, viewsByAct, isPinned: _choicePin == selAct);
+            return;
+        }
+
+        string fallbackSwitch = "";
+        if (viewsByAct != null)
+        {
+            int? activeIdx = focus ?? (top >= 0 ? top : OptInt(choices[0]?["action_idx"]));
+            if (activeIdx.HasValue && viewsByAct[activeIdx.Value.ToString()] is JsonObject vo)
+                fallbackSwitch = Field(vo, "when_switch");
+        }
+        RenderCompactFlipBanner(rationale, fallbackSwitch);
+    }
+
+    // Clicking or hovering a specific reward card focuses the ablation box on "When would we switch to THIS card B?"
+    // plus its exact logit gap and RadarNet elite/boss/Act-3 impact.
+    private void RenderFocusedCandidateAblation(
+        JsonObject resp,
+        JsonObject rationale,
+        JsonObject selected,
+        int selAct,
+        int topAct,
+        Dictionary<int, JsonObject> cfByAct,
+        JsonObject? gapByAct,
+        JsonObject? viewsByAct,
+        bool isPinned)
+    {
+        bool isTop = topAct >= 0 && selAct == topAct;
+        string selName = Field(selected, "name");
+        var abl = rationale["ablation"] as JsonObject;
+        var pfByAct = rationale["policy_flips"]?["by_action"] as JsonObject;
+        var pfItem = pfByAct?[selAct.ToString()] as JsonObject;
+        var gapItem = gapByAct?[selAct.ToString()] as JsonObject;
+        var viewItem = viewsByAct?[selAct.ToString()] as JsonObject;
+        cfByAct.TryGetValue(selAct, out JsonObject? cfObj);
+
+        _flipHost.Visible = true;
+        Color accent = isTop ? Gold : Cyan;
+        PanelContainer card = MakeDynCard(FlipBg, new Color(accent, 0.88f), leftAccentW: 3, padH: 8f, padV: 5f);
+        card.TooltipText = isPinned
+            ? T("已锁定查看此选项的专项消融与战损；再点该行恢复全局，或点此展开详情。",
+                "Pinned on this option's ablation & risk diff. Click option again to unpin, or click here to expand.")
+            : T("点击该选项可锁定对比，点此展开完整消融详情。",
+                "Click option row to pin; click here to expand full ablation.");
+        card.GuiInput += ev =>
+        {
+            if (_isRendering || _disposed) return;
+            if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+                OpenExpandedTab(TabDecision);
+        };
+
+        VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        vb.AddThemeConstantOverride("separation", 4);
+        card.AddChild(vb);
+
+        // Header: clearly indicates focused candidate & pin state
+        HBoxContainer hdr = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        hdr.AddThemeConstantOverride("separation", 5);
+        string tag = isTop
+            ? (isPinned ? T("锁定首选", "Pinned #1") : T("查看首选", "Top #1"))
+            : (isPinned ? T("锁定专项", "Pinned") : T("专项消融", "Focus"));
+        hdr.AddChild(MakeBadge(tag, accent));
+        string hdrTxt = isTop
+            ? T($"何时放弃 [{selName}]：", $"What flips away from [{selName}]:")
+            : T($"何时改选 [{selName}]：", $"When to switch to [{selName}]:");
+        hdr.AddChild(MakeDynLabel(hdrTxt, accent, SubFs, bold: true, wrap: true));
+        vb.AddChild(hdr);
+
+        // Quantitative Gap + RadarNet Diff Pills for THIS specific card!
+        HFlowContainer pills = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        pills.AddThemeConstantOverride("h_separation", 5);
+        pills.AddThemeConstantOverride("v_separation", 3);
+        if (!isTop && OptDouble(gapItem?["d_a_b"]) is double dab)
+            pills.AddChild(MakeBadge(T($"落后首选 {dab:F2}", $"Gap -{dab:F2}"), Mid));
+        if (OptBool(gapItem?["is_skip"]) == false && OptDouble(gapItem?["d_b_s"]) is double dbs)
+            pills.AddChild(MakeBadge(T($"较跳过 {dbs:+0.00;-0.00}", $"vs Skip {dbs:+0.00;-0.00}"), dbs >= 0 ? Good : Bad));
+        if (cfObj != null)
+        {
+            if (OptDouble(cfObj["delta_weighted_risk"]) is double dr)
+                pills.AddChild(MakeBadge(T($"本幕风险分 {dr:+0.0;-0.0;0.0}", $"Risk {dr:+0.0;-0.0;0.0}"), dr <= -0.8 ? Good : (dr >= 0.8 ? Bad : Muted)));
+            if (cfObj["risk_breakdown"] is JsonObject rb)
+            {
+                double de = OptDouble(rb["delta_elite_risk"]) ?? 0.0;
+                double db = OptDouble(rb["delta_boss_risk"]) ?? 0.0;
+                if (Math.Abs(de) >= 0.3 || Math.Abs(db) >= 0.3)
+                    pills.AddChild(MakeBadge(T($"精英 {de:+0.0;-0.0;0.0} · Boss {db:+0.0;-0.0;0.0}", $"El {de:+0.0;-0.0;0.0} · Boss {db:+0.0;-0.0;0.0}"), (de + db) <= -0.8 ? Good : Muted));
+            }
+            if (PredictionDisplay.Act3Delta(cfObj) is double da3 && Math.Abs(da3) >= 0.005)
+                pills.AddChild(MakeBadge(T($"第三幕 {da3 * 100:+0.0;-0.0} 个百分点", $"A3 {da3 * 100:+0.0;-0.0} pp"), da3 > 0 ? Good : Bad));
+        }
+        if (pills.GetChildCount() > 0) vb.AddChild(pills);
+
+        // Candidate-specific ablation lines
+        var lines = new List<string>(4);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        void AddLine(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return;
+            string t = s.Trim();
+            if (seen.Add(t) && lines.Count < 4) lines.Add(t);
+        }
+
+        if (isTop)
+        {
+            // For #1, show global flip conditions that overturn #1
+            if (abl != null && Field(abl, "status") == "verified" && abl["bullets"] is JsonArray abArr)
+            {
+                foreach (JsonNode? bn in abArr) AddLine(bn?.GetValue<string>());
+            }
+            else if (abl != null && Field(abl, "status") == "pending")
+            {
+                AddLine(Field(abl, "summary"));
+            }
+            if (lines.Count == 0) AddLine(Field(viewItem, "when_switch"));
+            if (lines.Count == 0) AddLine(Field(rationale["policy_flips"], "summary"));
+        }
+        else
+        {
+            // For non-top candidate B: gather verified flips targeting B specifically!
+            if (abl != null && Field(abl, "status") == "verified")
+            {
+                if (abl["boundaries"] is JsonArray bds)
+                {
+                    foreach (JsonNode? bn in bds)
+                    {
+                        if (bn is not JsonObject bd || OptInt(bd["new_top_base_idx"]) != selAct) continue;
+                        if (PredictionDisplay.ProbePair(bd, selName, true) is string zh)
+                            AddLine(T(zh, PredictionDisplay.ProbePair(bd, selName, false) ?? ""));
+                    }
+                }
+                if (abl["probes"] is JsonArray prs)
+                {
+                    foreach (JsonNode? pn in prs)
+                    {
+                        if (pn is JsonObject po && OptBool(po["flipped"]) && OptInt(po["new_top_base_idx"]) == selAct)
+                            AddLine(T($"若「{Field(po, "label")}」→ 改选 [{selName}]", $"If [{Field(po, "label")}] → switches to [{selName}]"));
+                    }
+                }
+                if (abl["combo_flips"] is JsonArray cbs)
+                {
+                    foreach (JsonNode? cn in cbs)
+                    {
+                        if (cn is JsonObject co && OptInt(co["new_top_base_idx"]) == selAct && co["labels"] is JsonArray ls)
+                        {
+                            var parts = new List<string>();
+                            foreach (JsonNode? l in ls) if (l?.GetValue<string>() is { Length: > 0 } s) parts.Add(s);
+                            if (parts.Count > 0) AddLine(T($"组合「{string.Join(" + ", parts)}」→ 改选 [{selName}]", $"Combo [{string.Join(" + ", parts)}] → [{selName}]"));
+                        }
+                    }
+                }
+            }
+
+            // Per-action policy_flips summary (exact HP ranges & gap-closing probes for THIS candidate B!)
+            if (pfItem != null)
+            {
+                AddLine(Field(pfItem, "when_switch_short"));
+                AddLine(Field(pfItem, "probe_note_short"));
+                if (lines.Count < 3 && pfItem["gap_narrowed_probes"] is JsonArray nps && nps.Count > 0 && nps[0] is JsonObject np0)
+                {
+                    double dd = OptDouble(np0["delta_d_a_b"]) ?? 0.0;
+                    double rem = OptDouble(np0["d_a_b"]) ?? 0.0;
+                    AddLine(T($"最拉近项「{Field(np0, "label")}」：分差 {dd:+0.00;-0.00}（仍落后 {rem:F2}）",
+                        $"Closest probe [{Field(np0, "label")}]: Δ{dd:+0.00;-0.00} (still -{rem:F2})"));
+                }
+            }
+
+            if (lines.Count == 0) AddLine(Field(viewItem, "when_switch"));
+            if (lines.Count == 0 && abl != null && Field(abl, "status") == "pending") AddLine(Field(abl, "summary"));
+            if (lines.Count == 0) AddLine(T($"目前没有已核验的改选 [{selName}] 条件。", $"No verified switch to [{selName}] available."));
+        }
+
+        foreach (string ln in lines)
+            vb.AddChild(MakeDynLabel("• " + ln, Cream, SubFs, bold: false, wrap: true));
+
+        _flipHost.AddChild(card);
+    }
+
+    private void RenderInsightCard(string? primary, string? secondary, Color accent)
+    {
+        if (string.IsNullOrWhiteSpace(primary) && string.IsNullOrWhiteSpace(secondary)) return;
+        _insightHost.Visible = true;
+        PanelContainer card = MakeDynCard(CardAltBg, new Color(accent, 0.52f), leftAccentW: 3, padH: 8f, padV: 5f);
+        VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        vb.AddThemeConstantOverride("separation", 3);
+        card.AddChild(vb);
+        if (!string.IsNullOrWhiteSpace(primary))
+            vb.AddChild(MakeDynLabel(primary, Cream, BodyFs, bold: false, wrap: true));
+        if (!string.IsNullOrWhiteSpace(secondary))
+            vb.AddChild(MakeDynLabel(secondary, Muted, SubFs, bold: false, wrap: true));
+        _insightHost.AddChild(card);
+    }
+
+    private void RenderCompactFlipBanner(JsonObject? rationale, string fallbackWhenSwitch)
+    {
+        var abl = rationale?["ablation"] as JsonObject;
+        var pf = rationale?["policy_flips"] as JsonObject;
+
+        string badge = T("何时换选", "When Flip");
+        Color accent = Cyan;
+        string headline = "";
+        var bullets = new List<string>(3);
+
+        if (abl != null)
+        {
+            string st = Field(abl, "status");
+            string vk = Field(abl, "verdict_kind");
+            string sum = Field(abl, "summary");
+            if (st == "verified")
+            {
+                (badge, accent) = vk switch
+                {
+                    "flipped_single" => (T("单条件换选", "Single Flip"), Cyan),
+                    "flipped_combo" => (T("组合换选", "Combo Flip"), Gold),
+                    "no_flip_observed" or "locked_strong" => (T("已测点未改选", "No flip observed"), Mid),
+                    _ => (T("消融实测", "Ablation"), Cyan),
+                };
+                if (abl["bullets"] is JsonArray arr && arr.Count > 0)
+                {
+                    foreach (JsonNode? bn in arr)
+                    {
+                        string s = bn?.GetValue<string>() ?? "";
+                        if (!string.IsNullOrWhiteSpace(s))
+                        {
+                            bullets.Add(s);
+                            if (bullets.Count >= 3) break;
+                        }
+                    }
+                }
+                if (bullets.Count == 0 && !string.IsNullOrWhiteSpace(sum)) headline = sum;
+            }
+            else if (st == "unavailable")
+            {
+                badge = T("证据不足", "Insufficient evidence");
+                accent = Muted;
+                headline = string.IsNullOrWhiteSpace(sum) ? T("暂无可核验的改选条件。", "No verified probes available.") : sum;
+            }
+            else if (st == "pending" && !string.IsNullOrWhiteSpace(sum))
+            {
+                badge = T("消融中", "Running");
+                accent = Muted;
+                headline = sum;
+            }
+        }
+        if (bullets.Count == 0 && string.IsNullOrWhiteSpace(headline) && !string.IsNullOrWhiteSpace(fallbackWhenSwitch))
+        {
+            headline = fallbackWhenSwitch;
+            if (headline.Contains("尚未验证") || headline.Contains("Not yet")) accent = Muted;
+        }
+        if (bullets.Count == 0 && string.IsNullOrWhiteSpace(headline) && pf != null && Field(pf, "summary") is { Length: > 0 } pfSum)
+        {
+            headline = pfSum;
+        }
+        if (bullets.Count == 0 && string.IsNullOrWhiteSpace(headline)) return;
+
+        _flipHost.Visible = true;
+        PanelContainer card = MakeDynCard(FlipBg, new Color(accent, 0.80f), leftAccentW: 3, padH: 8f, padV: 5f);
+        card.TooltipText = T("点击展开查看全部消融边界、单/双因子探针与中性对照实测。",
+            "Click to expand full ablation boundaries, probes, and neutral controls.");
+        card.GuiInput += ev =>
+        {
+            if (_isRendering || _disposed) return;
+            if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+                OpenExpandedTab(TabDecision);
+        };
+
+        VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        vb.AddThemeConstantOverride("separation", 3);
+        card.AddChild(vb);
+
+        HBoxContainer hdr = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        hdr.AddThemeConstantOverride("separation", 5);
+        hdr.AddChild(MakeBadge(badge, accent));
+        hdr.AddChild(MakeDynLabel(
+            bullets.Count > 0 ? T("什么条件下会换选：", "Conditions that flip pick:") : headline,
+            bullets.Count > 0 ? accent : Cream,
+            SubFs, bold: true, wrap: true));
+        vb.AddChild(hdr);
+
+        foreach (string b in bullets)
+        {
+            vb.AddChild(MakeDynLabel("• " + b, Cream, SubFs, bold: false, wrap: true));
+        }
+
+        _flipHost.AddChild(card);
+    }
+
+    private void RenderThreatMiniCards(JsonObject? radar, JsonObject? combat)
+    {
+        if (_cfg.ThreatView == 2 || radar == null) return;
+        bool bossRoom = Field(combat, "room") == "Boss";
+        JsonObject? elite = null, boss = null;
+
+        if (!bossRoom && radar["elites"] is JsonArray elites)
+        {
+            foreach (JsonNode? node in elites)
+            {
+                if (node is not JsonObject row || row["direct_pass"] is not JsonObject) continue;
+                if (OptBool(row["is_last_elite"])) continue;
+                if (elite == null || (OptDouble(row["risk_score"]) ?? 0) > (OptDouble(elite["risk_score"]) ?? 0))
+                    elite = row;
+            }
+        }
+        if (!bossRoom && radar["bosses"] is JsonArray bosses)
+        {
+            foreach (JsonNode? node in bosses)
+            {
+                if (node is not JsonObject row || row["direct_pass"] is not JsonObject) continue;
+                if (OptBool(row["is_visible_boss"])) { boss = row; break; }
+            }
+        }
+
+        if (elite == null && boss == null) return;
+        _threatMiniRow.Visible = true;
+        bool hasPots = OptBool(radar["player_summary"]?["has_potions"]);
+
+        if (elite != null)
+            _threatMiniRow.AddChild(BuildThreatMiniCard(elite, T("最危精英", "Top Elite"), hasPots));
+        if (boss != null)
+            _threatMiniRow.AddChild(BuildThreatMiniCard(boss, T("本幕Boss", "Act Boss"), hasPots));
+    }
+
+    // Structured 3-line Threat Mini-Card: NEVER clips Death% / HP Loss / Pots! Clicking opens Radar tab!
+    private PanelContainer BuildThreatMiniCard(JsonObject row, string kindTag, bool hasPots)
+    {
+        string name = CompactEncounterName(Field(row, "display_name"));
+        double pd = OptDouble(row["p_death"]) ?? 0.0;
+        double avgLoss = OptDouble(row["surv_mean_hp"]) ?? 0.0;
+        double p90Loss = OptDouble(row["surv_p90_hp"]) ?? avgLoss;
+        double pots = OptDouble(row["mean_pots"]) ?? 0.0;
+        string sev = Field(row, "severity");
+        Color sevCol = SeverityColorVal(string.IsNullOrEmpty(sev) ? "watch" : sev);
+
+        PanelContainer card = MakeDynCard(CardBg, new Color(sevCol, 0.72f), leftAccentW: 3, padH: 7f, padV: 5f);
+        card.MouseFilter = Control.MouseFilterEnum.Stop;
+        card.TooltipText = T("点击展开「遭遇体检」完整掉血/p90/三态药水对比表",
+            "Click to open Encounter Radar with p90 & 3-way potion breakdown");
+        card.GuiInput += ev =>
+        {
+            if (_isRendering || _disposed) return;
+            if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+                OpenExpandedTab(TabRadar);
+        };
+
+        VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        vb.AddThemeConstantOverride("separation", 3);
+        card.AddChild(vb);
+
+        // Line 1: Kind badge + Encounter name (wrapping cleanly if long)
+        HBoxContainer r1 = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        r1.AddThemeConstantOverride("separation", 4);
+        r1.AddChild(MakeBadge(kindTag, sevCol));
+        r1.AddChild(MakeDynLabel(name, Cream, SubFs, bold: true, wrap: true));
+        vb.AddChild(r1);
+
+        // Line 2: Prominent Death% + Avg Loss + Pots (HFlowContainer -> NEVER overflows even at 1.3x scale!)
+        HFlowContainer r2 = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        r2.AddThemeConstantOverride("h_separation", 6);
+        r2.AddThemeConstantOverride("v_separation", 2);
+        r2.AddChild(MakeDynLabel(T($"死 {PctText(pd)}", $"D {PctText(pd)}"), DeathColorVal(pd), BodyFs, bold: true, wrap: false));
+        r2.AddChild(MakeDynLabel(T($"-{avgLoss:F0}血", $"-{avgLoss:F0}HP"), avgLoss >= 22 ? WarnOrange : Cream, BodyFs, bold: true, wrap: false));
+        if (pots >= 0.15)
+            r2.AddChild(MakeDynLabel(T($"{pots:F1}药", $"{pots:F1}p"), Cyan, SubFs, bold: true, wrap: false));
+        vb.AddChild(r2);
+
+        // Line 3: Visual Risk Bar + p90 / 0-pot hint
+        float riskFrac = (float)Math.Clamp(pd * 1.4 + avgLoss / 85.0, 0.06, 1.0);
+        vb.AddChild(MakeMeterBar(riskFrac, sevCol, baseHeight: 5f));
+
+        string sub;
+        if (hasPots && OptDouble(row["potion_save_death"]) is double sd && OptDouble(row["potion_save_hp"]) is double sh
+            && (sd >= 0.03 || sh >= 3.0))
+        {
+            double npd = OptDouble(row["nopot_p_death"]) ?? pd;
+            double nsh = OptDouble(row["nopot_surv_mean_hp"]) ?? avgLoss;
+            sub = T($"空药带: 死{npd * 100:F0}%/-{nsh:F0}血", $"0-pot: {npd * 100:F0}%/-{nsh:F0}");
+        }
+        else
+        {
+            sub = T($"生还损血p90 -{p90Loss:F0}血 · 点开体检", $"p90 -{p90Loss:F0}HP · details");
+        }
+        vb.AddChild(MakeDynLabel(sub, Muted, MicroFs, bold: false, wrap: true));
+        return card;
+    }
+}

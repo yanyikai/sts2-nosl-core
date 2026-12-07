@@ -1,0 +1,66 @@
+diff --git a/src/Sts2Sim.Core/Models/Relics/LordsParasol.cs b/src/Sts2Sim.Core/Models/Relics/LordsParasol.cs
+index c738533..e87f3c9 100644
+--- a/src/Sts2Sim.Core/Models/Relics/LordsParasol.cs
++++ b/src/Sts2Sim.Core/Models/Relics/LordsParasol.cs
+@@ -9,15 +9,14 @@ public sealed class LordsParasol : RelicModel
+ {
+     public override RelicRarity Rarity => RelicRarity.Ancient;
+ 
+-    // #1047：原版不改商店价格（没有 ModifyMerchantPrice），只在进店时以 ignoreCost: true 依次买下角色卡、无色卡、
+-    // 遗物、药水，再做一次不可取消的免费删牌；买不下的药水（栏位满、Sozu）留在货架上并保持原价。
+-    public override async Task AfterRoomEntered(AbstractRoom room)
+-    {
+-        if (room is not MerchantRoom merchant)
+-        {
+-            return;
+-        }
++    // Native LordsParasol.AfterRoomEntered launches PurchaseEverything via TaskHelper.RunSafely and returns
++    // Task.CompletedTask so all remaining AfterRoomEntered hooks (MealTicket, Planisphere, etc.) complete before
++    // any interactive shop purchase or removal pauses. MerchantRoom.EnterWithEntryHooksAsync awaits PurchaseEverythingAsync
++    // immediately after Hook.AfterRoomEntered completes.
++    public override Task AfterRoomEntered(AbstractRoom room) => Task.CompletedTask;
+ 
++    internal async Task PurchaseEverythingAsync(MerchantRoom merchant)
++    {
+         MerchantInventory inventory = merchant.InventoryFor(Owner);
+         foreach (MerchantCardEntry entry in inventory.Cards.ToArray())
+         {
+@@ -47,8 +46,9 @@ public sealed class LordsParasol : RelicModel
+             return;
+         }
+ 
+-        // 原版 MerchantCardRemovalEntry.DoCardRemoval → CardSelectCmd.FromDeckForRemoval：诅咒排在最前，其余按牌组顺序。
+-        CardModel? cardToRemove = (await CardSelectCmd.FromDeckForRemoval(Owner, 1, this)).FirstOrDefault();
++        // 原版 MerchantCardRemovalEntry.DoCardRemoval → CardSelectCmd.FromDeckForRemoval：RequireManualConfirmation=true, Cancelable=false。
++        CardModel? cardToRemove = (await CardSelectCmd.FromDeckForRemoval(
++            Owner, 1, this, cancelable: false, requireManualConfirmation: true)).FirstOrDefault();
+         if (cardToRemove is not null)
+         {
+             await merchant.BuyCardRemoval(cardToRemove, Owner, ignoreCost: true);
+diff --git a/src/Sts2Sim.Core/Rooms/MerchantRoom.cs b/src/Sts2Sim.Core/Rooms/MerchantRoom.cs
+index 9c4dae2..88429aa 100644
+--- a/src/Sts2Sim.Core/Rooms/MerchantRoom.cs
++++ b/src/Sts2Sim.Core/Rooms/MerchantRoom.cs
+@@ -150,6 +150,22 @@ public sealed class MerchantRoom : AbstractRoom
+         return clone;
+     }
+ 
++    protected override async Task EnterWithEntryHooksAsync(RunState? runState)
++    {
++        await EnterInternal(runState);
++        if (runState is not null)
++        {
++            await Hook.AfterRoomEntered(runState, this);
++            foreach (Player player in runState.Players)
++            {
++                foreach (Models.Relics.LordsParasol parasol in player.Relics.OfType<Models.Relics.LordsParasol>().ToArray())
++                {
++                    await parasol.PurchaseEverythingAsync(this);
++                }
++            }
++        }
++    }
++
+     public override async Task EnterInternal(RunState? runState)
+     {
+         ArgumentNullException.ThrowIfNull(runState);

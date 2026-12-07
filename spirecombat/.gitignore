@@ -1,0 +1,12 @@
+# Build outputs, local .NET cache, packaged dist bundle, and decoupled weights
+dist/
+models/
+adapters/
+mod/bin/
+mod/obj/
+mod/.dotnet/
+mod/.nuget/
+mod/refs/
+*.pdb
+__pycache__/
+*.pyc

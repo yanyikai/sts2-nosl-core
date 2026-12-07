@@ -1,0 +1,13 @@
+scenario,choice,survived_next,won_run
+synthetic-1,leave,0,0
+synthetic-1,buy_potion,1,1
+synthetic-1,buy_card,0,0
+synthetic-2,leave,1,1
+synthetic-2,buy_potion,1,0
+synthetic-2,buy_card,1,1
+synthetic-3,leave,1,0
+synthetic-3,buy_potion,1,0
+synthetic-3,buy_card,1,1
+synthetic-4,leave,1,1
+synthetic-4,buy_potion,1,1
+synthetic-4,buy_card,1,1

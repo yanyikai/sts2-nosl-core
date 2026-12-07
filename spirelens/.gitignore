@@ -1,0 +1,17 @@
+# Build & local runtime caches (reproducible via scripts/build_mod.ps1)
+mod/bin/
+mod/obj/
+tests/client_protocol/bin/
+tests/client_protocol/obj/
+mod/.dotnet/
+mod/.nuget/
+mod/refs/
+server/__pycache__/
+server/spire/__pycache__/
+dist/
+
+# Binary weights & Workshop staging/uploader/release bundles (managed independently from source repo)
+models/*.pt
+tools/
+workshop/upload/
+releases/

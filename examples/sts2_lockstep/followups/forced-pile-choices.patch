@@ -1,0 +1,51 @@
+diff --git a/sts2_sim_policy_probe/Program.cs b/sts2_sim_policy_probe/Program.cs
+--- a/sts2_sim_policy_probe/Program.cs
++++ b/sts2_sim_policy_probe/Program.cs
+@@ -312,6 +312,19 @@
+                 remaining[0] is (Sts2Sim.Core.Models.Cards.StrikeIronclad or Sts2Sim.Core.Models.Cards.DefendIronclad) &&
+                 remaining.All(c => c.Affliction is null && c.Enchantments.Count == 0 &&
+                     c.CompareTo(remaining[0]) == 0 && PublicCardKey(c) == PublicCardKey(remaining[0]));
++            // SpireHost merges CombatPile candidates before its AutoSingle step. Bind only
++            // mandatory picks of indistinguishable, unmodified starter attacks/blocks.
++            bool equivalentCombatPileChoices = request.IsLiveCombatSelection && !request.Cancelable &&
++                !request.IsBundleSelection && chosen.Count < request.MinCount && remaining.Count > 1 &&
++                request.Source?.Id.Entry is ("HEADBUTT" or "HOLOGRAM" or "GRAVEBLAST" or "SEEKER_STRIKE" or
++                    "COSMIC_INDIFFERENCE" or "KI_CHANT" or "SECRET_TECHNIQUE" or "WAH_KI" or
++                    "SECRET_WEAPON" or "DREDGE") &&
++                remaining[0].Pile?.Type is (PileType.Discard or PileType.Draw) &&
++                remaining[0].Rarity == CardRarity.Basic &&
++                (remaining[0].Tags.Contains(CardTag.Strike) || remaining[0].Tags.Contains(CardTag.Defend)) &&
++                remaining.All(c => ReferenceEquals(c.Pile, remaining[0].Pile) && c.Affliction is null &&
++                    c.Enchantments.Count == 0 && c.CompareTo(remaining[0]) == 0 &&
++                    PublicCardKey(c) == PublicCardKey(remaining[0]));
+             // These two permanent-deck events ask for exactly two removals or one enchantment.
+             // Unmodified starter Strikes/Defends have fixed printed variables at a given upgrade.
+             bool equivalentEventChoices = !request.IsLiveCombatSelection && !request.Cancelable &&
+@@ -323,7 +336,7 @@
+                     c.Affliction is null && c.Enchantments.Count == 0 &&
+                     c.CompareTo(remaining[0]) == 0 && PublicCardKey(c) == PublicCardKey(remaining[0]));
+             int slot = Ask(obs, new { source = request.Source?.Id.Entry, promptKey, nativeSource, request.IsLiveCombatSelection,
+-                choices = remaining.Select(Card), selected = chosen.Select(Card), equivalentHeadbuttChoices, equivalentEventChoices });
++                choices = remaining.Select(Card), selected = chosen.Select(Card), equivalentHeadbuttChoices, equivalentEventChoices, equivalentCombatPileChoices });
+             if (slot == ActionSpaceLayout.CardSelectionConfirmIndex) break;
+             if (slot == ActionSpaceLayout.CardSelectionCancelIndex) { chosen.Clear(); break; }
+             var card = ActionDecoder.DecodeCardSelectionChoice(slot, remaining);
+diff --git a/sts2_lockstep/grouped_select.py b/sts2_lockstep/grouped_select.py
+--- a/sts2_lockstep/grouped_select.py
++++ b/sts2_lockstep/grouped_select.py
+@@ -153,6 +153,15 @@
+                 all(a[0] == "select" and a[1:3] == actions[0][1:3] for a in actions) and
+                 len(actions) == len(context["choices"]) > 1):
+             return actions[0]
++    if original.get("screen") == "combat" and raw.get("screen") == "CardSelection":
++        context = raw["detail"]["context"]
++        equivalent = context.get("equivalentCombatPileChoices") is True
++        # The book's forced deck choice can be its last action before entering combat.
++        if context.get("source") == "SELF_HELP_BOOK" and context.get("equivalentEventChoices") is True:
++            equivalent = True
++        if (equivalent and len(actions) == len(context["choices"]) > 1 and
++                all(a[0] == "select" and a[1:3] == actions[0][1:3] for a in actions)):
++            return actions[0]
+     if (original.get("screen") == "combat" and raw.get("screen") == "CardSelection" and
+             raw["detail"]["context"].get("equivalentHeadbuttChoices") is True and
+             len(actions) > 1 and all(a[0] == "select" and a[1:3] == actions[0][1:3] for a in actions)):

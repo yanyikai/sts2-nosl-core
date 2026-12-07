@@ -1,0 +1,46 @@
+diff --git a/src/Sts2Sim.Core/Runs/RestSiteDecision.cs b/src/Sts2Sim.Core/Runs/RestSiteDecision.cs
+--- a/src/Sts2Sim.Core/Runs/RestSiteDecision.cs
++++ b/src/Sts2Sim.Core/Runs/RestSiteDecision.cs
+@@ -24,6 +24,13 @@
+     public virtual string GetLabel(Player player) => OptionId;
+ 
+     public abstract Task ExecuteAsync(Player player);
++
++    public sealed record Proceed : RestSiteDecision
++    {
++        public override string OptionId => "proceed";
++        public override int Priority => int.MaxValue;
++        public override Task ExecuteAsync(Player player) => Task.CompletedTask;
++    }
+ 
+     public sealed record Heal : RestSiteDecision
+     {
+diff --git a/src/Sts2Sim.Core/Rooms/RestSiteRoom.cs b/src/Sts2Sim.Core/Rooms/RestSiteRoom.cs
+--- a/src/Sts2Sim.Core/Rooms/RestSiteRoom.cs
++++ b/src/Sts2Sim.Core/Rooms/RestSiteRoom.cs
+@@ -67,6 +67,15 @@
+             throw new InvalidOperationException("Rest-site option is disabled.");
+         }
+ 
++        if (decision is RestSiteDecision.Proceed)
++        {
++            if (!_remainingDecisions.TryGetValue(player, out var options) || !options.Contains(decision))
++                throw new InvalidOperationException("Cannot leave before a successful rest-site choice.");
++            options.Clear();
++            _displayedOptionIds[player].Clear();
++            return;
++        }
++
+         await decision.ExecuteAsync(player);
+         if (_remainingDecisions.TryGetValue(player, out List<RestSiteDecision>? remaining))
+         {
+@@ -96,6 +105,9 @@
+                     candidate is RestSiteDecision.Smith smith &&
+                     (!smith.Card.IsUpgradable ||
+                      !player.Deck.Cards.Any(card => ReferenceEquals(card, smith.Card))));
++                // The first successful choice enables Proceed alongside the remaining options.
++                if (!remaining.Any(candidate => candidate is RestSiteDecision.Proceed))
++                    remaining.Add(new RestSiteDecision.Proceed());
+             }
+         }
+     }

@@ -1,0 +1,58 @@
+# Local game installs, saves, model weights and run outputs
+/game/
+/data/raw/
+/runs/
+/checkpoints/
+*.ckpt
+
+# Runtime diagnostics. Keep curated fixtures and formal results outside log trees.
+/logs/
+/runtime_logs/
+**/logs/diag/
+*.log
+*.log.[0-9]*
+*.stdout
+*.stderr
+
+# Private binaries, saves and weights
+*.dll
+*.pck
+*.save
+*.replay
+*.pt
+*.pth
+*.e2ew
+*.onnx
+*.safetensors
+
+# Local configuration and Python tooling
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# User-supplied runtime files and local builds
+**/vocab/catalog.json
+**/vocab/fair-localization-eng.json
+**/mod/refs/
+**/bin/
+**/obj/
+**/.dotnet/
+**/.nuget/
+**/dist/
+**/releases/
+**/workshop/
+**/logs/
+**/seeds*.txt
+*.jsonl
+*.jsonl.gz
+*.zip
+*.pdb
+*.exe
+*.pem
+*.key
+/out/
+/runtime/

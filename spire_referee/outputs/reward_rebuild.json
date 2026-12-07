@@ -1,0 +1,26 @@
+{
+  "shards": 250,
+  "source_prefixes": 2469,
+  "source_runs": 1574,
+  "panel": "full",
+  "attempted": 2469,
+  "rebuilt": 2469,
+  "rejected": 0,
+  "status": {
+    "eligible": 1764,
+    "aligned": 702,
+    "short_tie": 2,
+    "other_policy_action": 1
+  },
+  "sampled": 32,
+  "three_arms": 17,
+  "arm_sizes": {
+    "2": 15,
+    "3": 17
+  },
+  "selection": "train/train_extra mined prefixes, hash order, one eligible case per reset",
+  "scope": "current policy vs minimum modeled pick loss, legal skip as separate control",
+  "policy_sha256": "c79ee4cafc1fa5939378eabb4855670184c4fb885fea640bbd6e367475a60222",
+  "radar_sha256": "b85f24ba0fcdaad6ac85c758ca0971c2fc27911443e938fcb0f8478867960388",
+  "host_sha256": "fc59642cc856baffc93b8190b30c1c38e6b9cbc37d4d1701b4b0da5b579999dc"
+}

@@ -1,0 +1,635 @@
+{
+  "model": "SpireNet v2.1 S49-v41954-ema",
+  "game": "Steam build 26909018, original v0.114.0, Ironclad A10",
+  "platform": "Inspire H200, 20 vCPU, 200 GiB per instance",
+  "input_panel_sha256": "b207a39e99c4f7e964ea1727ee0eae098916d15dccd1e4a673cf5a9d2904dba6",
+  "input_scope": "panel index 0, wire format SPIRE-WIRE-1, 812 decisions. Only aggregate timings were exported.",
+  "first_kit_sha256": "0dcbb87a7f6c5e15000ca64ba87d7d32a65191f3025677491b97d75a53f56d76",
+  "graph_actor_script_sha256": "c84fbcb11f6d470cd216d4e21b1eba211834019ef317fe7f9e6e862de2680b8e",
+  "job_names": [
+    "sts2-s49-probe-w1",
+    "sts2-s49-graph-w1"
+  ],
+  "first_script_utc": [
+    "2026-12-03T15:15:14Z",
+    "2026-12-03T15:18:40Z"
+  ],
+  "measurements": {
+    "result-01/machine.txt": [
+      "Thu Dec  3 15:15:14 UTC 2026",
+      "name, driver_version, memory.total [MiB]",
+      "NVIDIA H200, 570.124.06, 143771 MiB",
+      "CPU(s):                             192",
+      "Model name:                         INTEL(R) XEON(R) PLATINUM 8558",
+      "3.12.3 (main, Feb  4 2025, 14:48:35) [GCC 13.3.0] 1.26.4 2.8.0a0+5228986c39.nv25.06 True"
+    ],
+    "result-01/paired.json": {
+      "input_name": "000000.wire.gz",
+      "input_sha256": "60a8791a78a940383cd0e522038030dead2a7d4c900abd6a167042005ce7911f",
+      "torch": "2.8.0a0+5228986c39.nv25.06",
+      "gpu": "NVIDIA H200",
+      "python": "3.12.3",
+      "threads": 1,
+      "count": 128,
+      "warmup": 16,
+      "model_version": 41954,
+      "cuda_graphs": false,
+      "results": [
+        {
+          "device": "cpu",
+          "batch": 1,
+          "seconds": [
+            5.366087831091136,
+            5.341278370004147,
+            5.355656431056559
+          ],
+          "decisions_per_s": 23.89996476580337,
+          "action_differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "device": "cpu",
+          "batch": 8,
+          "seconds": [
+            3.0713952858932316,
+            3.0720301931723952,
+            3.0576531789265573
+          ],
+          "decisions_per_s": 41.674870241514576,
+          "action_differences": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "device": "cuda",
+          "batch": 1,
+          "seconds": [
+            5.095404680818319,
+            4.339298386592418,
+            4.364138322882354
+          ],
+          "decisions_per_s": 29.329959439842106,
+          "action_differences": [
+            6,
+            6,
+            6
+          ]
+        },
+        {
+          "device": "cuda",
+          "batch": 8,
+          "seconds": [
+            1.359031000174582,
+            0.5478418036364019,
+            0.5444900328293443
+          ],
+          "decisions_per_s": 233.64409059399298,
+          "action_differences": [
+            5,
+            5,
+            5
+          ]
+        }
+      ]
+    },
+    "result-01/ppo.json": {
+      "benchmark": "offline greedy replay, production Learner.update, fresh AdamW, fixed batch",
+      "input_sha256": "60a8791a78a940383cd0e522038030dead2a7d4c900abd6a167042005ce7911f",
+      "checkpoint": "IRONCLAD-S49-v41954-ema",
+      "device": "NVIDIA H200",
+      "torch": "2.8.0a0+5228986c39.nv25.06",
+      "cuda": "12.9",
+      "mode": "bf16 eager, no graphs or compile",
+      "samples": 512,
+      "segments": 2,
+      "terminal_present": false,
+      "win_labels": 0,
+      "hp_labels": 351,
+      "minibatch": 128,
+      "micro_batch": 64,
+      "micro_tokens": 8192,
+      "setup_seconds": 4.3669994180090725,
+      "measured_reps": 3,
+      "decisions_per_s": 199.9614662857674,
+      "updates": [
+        {
+          "warmup": true,
+          "seconds": 6.807276132050902,
+          "decisions_per_s": 75.21363759424054,
+          "peak_cuda_mib": 1212.22998046875,
+          "samples": 512,
+          "minibatches": 4,
+          "micro_batches": 28,
+          "fast_path": true,
+          "loss_pi": -0.041757676750421524,
+          "nonfinite_skipped": 0,
+          "illegal_chosen": 0,
+          "time_train": 6.798427361994982,
+          "time_prep": 0.0067866952158510685
+        },
+        {
+          "warmup": false,
+          "seconds": 2.5328977960161865,
+          "decisions_per_s": 202.14001560003254,
+          "peak_cuda_mib": 1082.89892578125,
+          "samples": 512,
+          "minibatches": 4,
+          "micro_batches": 28,
+          "fast_path": true,
+          "loss_pi": -0.0422704815864563,
+          "nonfinite_skipped": 0,
+          "illegal_chosen": 0,
+          "time_train": 2.5248457212001085,
+          "time_prep": 0.00648707989603281
+        },
+        {
+          "warmup": false,
+          "seconds": 2.4716770011000335,
+          "decisions_per_s": 207.14680752061517,
+          "peak_cuda_mib": 1079.42529296875,
+          "samples": 512,
+          "minibatches": 4,
+          "micro_batches": 28,
+          "fast_path": true,
+          "loss_pi": -0.045250196009874344,
+          "nonfinite_skipped": 0,
+          "illegal_chosen": 0,
+          "time_train": 2.463420066051185,
+          "time_prep": 0.006373448763042688
+        },
+        {
+          "warmup": false,
+          "seconds": 2.6769051826559007,
+          "decisions_per_s": 191.26564635808933,
+          "peak_cuda_mib": 1135.1728515625,
+          "samples": 512,
+          "minibatches": 4,
+          "micro_batches": 29,
+          "fast_path": true,
+          "loss_pi": -0.048015329986810684,
+          "nonfinite_skipped": 0,
+          "illegal_chosen": 0,
+          "time_train": 2.669922844041139,
+          "time_prep": 0.0053304941393435
+        }
+      ]
+    },
+    "result-01/cpu/actor-1.json": {
+      "seconds": 15.01070144213736,
+      "decisions": 302,
+      "stage_ns": {
+        "wait": 951699622,
+        "recv": 27191916,
+        "facts": 5685800,
+        "encode": 483066422,
+        "collate": 66100169,
+        "infer": 13404063839,
+        "gpu": 50125,
+        "record": 55144534,
+        "advice": 0,
+        "send": 8189385,
+        "idle": 19322,
+        "other": 9490308
+      },
+      "batch_mean": 1.0,
+      "batch_max": 1,
+      "envs": 1,
+      "envs_alive": 1,
+      "host_latency_ms": [
+        1.748109,
+        10.794220090000003
+      ],
+      "infer_ms": [
+        42.1405245,
+        66.09157554000001
+      ],
+      "actor_latency_ms": [
+        43.857917,
+        67.89951178000001
+      ],
+      "decisions_per_second": 20.118979860077644,
+      "warmup_s": 5.035359817091376,
+      "startup_until_all_active_s": 3.9240731108002365,
+      "screens": {
+        "CARD_REWARD": 12,
+        "REWARD": 31,
+        "MAP": 17,
+        "COMBAT": 213,
+        "REST": 9,
+        "EVENT": 4,
+        "SHOP": 3,
+        "CARD_SELECT": 10,
+        "TREASURE": 3
+      }
+    },
+    "result-01/cpu/actor-8.json": {
+      "seconds": 15.030661038123071,
+      "decisions": 524,
+      "stage_ns": {
+        "wait": 38996977,
+        "recv": 35942174,
+        "facts": 4559030,
+        "encode": 247775329,
+        "collate": 30422529,
+        "infer": 14632360306,
+        "gpu": 22289,
+        "record": 28743034,
+        "advice": 0,
+        "send": 6001911,
+        "idle": 0,
+        "other": 5837459
+      },
+      "batch_mean": 4.330578512396694,
+      "batch_max": 7,
+      "envs": 8,
+      "envs_alive": 8,
+      "host_latency_ms": [
+        95.395682,
+        214.58121595999998
+      ],
+      "infer_ms": [
+        129.425748,
+        229.55118039999994
+      ],
+      "actor_latency_ms": [
+        142.167899,
+        237.25353056
+      ],
+      "decisions_per_second": 34.86207284369934,
+      "warmup_s": 5.078040616121143,
+      "startup_until_all_active_s": 3.5315657728351653,
+      "screens": {
+        "COMBAT": 339,
+        "MAP": 36,
+        "CARD_REWARD": 26,
+        "EVENT": 7,
+        "REWARD": 58,
+        "CARD_SELECT": 28,
+        "REST": 19,
+        "SHOP": 7,
+        "TREASURE": 4
+      }
+    },
+    "result-01/cpu/metadata.json": {
+      "device": "cpu",
+      "torch_version": "2.8.0a0+5228986c39.nv25.06",
+      "torch_threads": 1,
+      "gpu": null,
+      "cuda_graphs": false,
+      "weights": "IRONCLAD-S49-v41954-ema.pt",
+      "sha256": "7834cb9f99c75aaee9eb7b919f4fcf1b2ed443b529907e9d014df23ee33fc686",
+      "actor_mode": "sample",
+      "plan": "free",
+      "reset_flags": 15131,
+      "rollout_store": true,
+      "learner": false,
+      "seed_source": "exclusive XXH64 identity claim before each RESET"
+    },
+    "result-01/gpu/actor-1.json": {
+      "seconds": 15.179505267180502,
+      "decisions": 355,
+      "stage_ns": {
+        "wait": 934200145,
+        "recv": 32947162,
+        "facts": 6942150,
+        "encode": 578800085,
+        "collate": 79479950,
+        "infer": 13457378333,
+        "gpu": 59411,
+        "record": 66614258,
+        "advice": 0,
+        "send": 10308095,
+        "idle": 0,
+        "other": 12775678
+      },
+      "batch_mean": 1.0,
+      "batch_max": 1,
+      "envs": 1,
+      "envs_alive": 1,
+      "host_latency_ms": [
+        1.988444,
+        14.771887599999992
+      ],
+      "infer_ms": [
+        36.833082,
+        48.65676355999998
+      ],
+      "actor_latency_ms": [
+        38.567726,
+        50.60694499999998
+      ],
+      "decisions_per_second": 23.386796456900537,
+      "warmup_s": 5.012510363012552,
+      "startup_until_all_active_s": 3.964186062105,
+      "screens": {
+        "COMBAT": 252,
+        "REWARD": 38,
+        "CARD_REWARD": 17,
+        "MAP": 19,
+        "SHOP": 5,
+        "REST": 5,
+        "CARD_SELECT": 7,
+        "EVENT": 9,
+        "TREASURE": 3
+      }
+    },
+    "result-01/gpu/actor-8.json": {
+      "seconds": 15.018264442682266,
+      "decisions": 1512,
+      "stage_ns": {
+        "wait": 118632230,
+        "recv": 91663604,
+        "facts": 13425246,
+        "encode": 732224629,
+        "collate": 89215460,
+        "infer": 13857778058,
+        "gpu": 63498,
+        "record": 81469256,
+        "advice": 0,
+        "send": 17562449,
+        "idle": 0,
+        "other": 16230012
+      },
+      "batch_mean": 4.271186440677966,
+      "batch_max": 8,
+      "envs": 8,
+      "envs_alive": 8,
+      "host_latency_ms": [
+        40.7579605,
+        89.34229456
+      ],
+      "infer_ms": [
+        37.4828605,
+        86.43988651999999
+      ],
+      "actor_latency_ms": [
+        40.237767,
+        89.8445037
+      ],
+      "decisions_per_second": 100.67741221168406,
+      "warmup_s": 5.006317149847746,
+      "startup_until_all_active_s": 3.6228165132924914,
+      "screens": {
+        "COMBAT": 1048,
+        "EVENT": 30,
+        "CARD_SELECT": 72,
+        "MAP": 87,
+        "REST": 41,
+        "REWARD": 138,
+        "CARD_REWARD": 56,
+        "SHOP": 20,
+        "TREASURE": 20
+      }
+    },
+    "result-01/gpu/actor-16.json": {
+      "seconds": 15.048348566982895,
+      "decisions": 3073,
+      "stage_ns": {
+        "wait": 81462606,
+        "recv": 186225416,
+        "facts": 21049263,
+        "encode": 853378001,
+        "collate": 98204904,
+        "infer": 13651931625,
+        "gpu": 61296,
+        "record": 112524250,
+        "advice": 0,
+        "send": 24555695,
+        "idle": 0,
+        "other": 18955510
+      },
+      "batch_mean": 9.011730205278592,
+      "batch_max": 16,
+      "envs": 16,
+      "envs_alive": 16,
+      "host_latency_ms": [
+        41.6708675,
+        90.88688437
+      ],
+      "infer_ms": [
+        37.794626,
+        89.5727472000001
+      ],
+      "actor_latency_ms": [
+        41.047602,
+        96.14968183999997
+      ],
+      "decisions_per_second": 204.20845425805538,
+      "warmup_s": 5.026351045817137,
+      "startup_until_all_active_s": 3.8646800122223794,
+      "screens": {
+        "COMBAT": 1964,
+        "REWARD": 333,
+        "CARD_SELECT": 178,
+        "CARD_REWARD": 137,
+        "EVENT": 83,
+        "MAP": 201,
+        "REST": 92,
+        "SHOP": 25,
+        "TREASURE": 60
+      }
+    },
+    "result-01/gpu/metadata.json": {
+      "device": "cuda",
+      "torch_version": "2.8.0a0+5228986c39.nv25.06",
+      "torch_threads": 1,
+      "gpu": "NVIDIA H200",
+      "cuda_graphs": false,
+      "weights": "IRONCLAD-S49-v41954-ema.pt",
+      "sha256": "7834cb9f99c75aaee9eb7b919f4fcf1b2ed443b529907e9d014df23ee33fc686",
+      "actor_mode": "sample",
+      "plan": "free",
+      "reset_flags": 15131,
+      "rollout_store": true,
+      "learner": false,
+      "seed_source": "exclusive XXH64 identity claim before each RESET"
+    },
+    "verify-graph/start-utc": "Thu Dec  3 15:20:46 UTC 2026",
+    "verify-graph/done-utc": "Thu Dec  3 15:22:48 UTC 2026",
+    "verify-graph/graph/actor-8.json": {
+      "seconds": 20.00272068893537,
+      "decisions": 8824,
+      "stage_ns": {
+        "wait": 186427100,
+        "recv": 635566264,
+        "facts": 81644772,
+        "encode": 4527208533,
+        "collate": 570803764,
+        "infer": 2450306689,
+        "gpu": 10791162274,
+        "record": 561657000,
+        "advice": 0,
+        "send": 86167088,
+        "idle": 0,
+        "other": 111777204
+      },
+      "batch_mean": 3.9392857142857145,
+      "batch_max": 8,
+      "envs": 8,
+      "envs_alive": 8,
+      "host_latency_ms": [
+        3.738435,
+        17.010678699999996
+      ],
+      "infer_ms": [
+        5.874343,
+        7.5930184
+      ],
+      "actor_latency_ms": [
+        10.930395,
+        17.15852578
+      ],
+      "decisions_per_second": 441.1399897655448,
+      "warmup_s": 16.003469639923424,
+      "startup_until_all_active_s": 4.004518809728324,
+      "graph_count_start": 9,
+      "graph_count_end": 9,
+      "screens": {
+        "COMBAT": 6118,
+        "TREASURE": 90,
+        "CARD_SELECT": 505,
+        "MAP": 476,
+        "REWARD": 744,
+        "CARD_REWARD": 307,
+        "REST": 185,
+        "SHOP": 153,
+        "EVENT": 234,
+        "CRYSTAL": 12
+      }
+    },
+    "verify-graph/graph/actor-16.json": {
+      "seconds": 20.006531794089824,
+      "decisions": 11119,
+      "stage_ns": {
+        "wait": 40153420,
+        "recv": 740878184,
+        "facts": 77972952,
+        "encode": 3349382178,
+        "collate": 507610737,
+        "infer": 6262836279,
+        "gpu": 8380401846,
+        "record": 486675580,
+        "advice": 0,
+        "send": 83943325,
+        "idle": 0,
+        "other": 76677293
+      },
+      "batch_mean": 7.797335203366059,
+      "batch_max": 16,
+      "envs": 16,
+      "envs_alive": 16,
+      "host_latency_ms": [
+        3.852057,
+        168.21987734000007
+      ],
+      "infer_ms": [
+        7.332353,
+        169.8342975
+      ],
+      "actor_latency_ms": [
+        16.085239,
+        183.20778995999999
+      ],
+      "decisions_per_second": 555.7684917325196,
+      "warmup_s": 16.114551838953048,
+      "startup_until_all_active_s": 4.207370780874044,
+      "graph_count_start": 15,
+      "graph_count_end": 18,
+      "screens": {
+        "COMBAT": 7780,
+        "CARD_SELECT": 704,
+        "REST": 235,
+        "MAP": 565,
+        "REWARD": 918,
+        "CARD_REWARD": 375,
+        "EVENT": 243,
+        "TREASURE": 120,
+        "SHOP": 178,
+        "BUNDLE": 1
+      }
+    },
+    "verify-graph/graph/metadata.json": {
+      "device": "cuda",
+      "torch_version": "2.8.0a0+5228986c39.nv25.06",
+      "torch_threads": 1,
+      "gpu": "NVIDIA H200",
+      "cuda_graphs": true,
+      "weights": "IRONCLAD-S49-v41954-ema.pt",
+      "sha256": "7834cb9f99c75aaee9eb7b919f4fcf1b2ed443b529907e9d014df23ee33fc686",
+      "actor_mode": "sample",
+      "plan": "free",
+      "reset_flags": 15131,
+      "rollout_store": true,
+      "learner": false,
+      "seed_source": "exclusive XXH64 identity claim before each RESET"
+    },
+    "verify-graph/plain/actor-16.json": {
+      "seconds": 15.02002979023382,
+      "decisions": 3203,
+      "stage_ns": {
+        "wait": 93684530,
+        "recv": 196589900,
+        "facts": 21557334,
+        "encode": 896737255,
+        "collate": 103775813,
+        "infer": 13515747171,
+        "gpu": 63030,
+        "record": 144929025,
+        "advice": 0,
+        "send": 26428510,
+        "idle": 0,
+        "other": 20517222
+      },
+      "batch_mean": 8.848066298342541,
+      "batch_max": 16,
+      "envs": 16,
+      "envs_alive": 16,
+      "host_latency_ms": [
+        39.0485265,
+        87.26295859999999
+      ],
+      "infer_ms": [
+        35.050477,
+        87.02559078
+      ],
+      "actor_latency_ms": [
+        38.320039,
+        92.3221779
+      ],
+      "decisions_per_second": 213.2485783804919,
+      "warmup_s": 8.036610885988921,
+      "startup_until_all_active_s": 5.69308794895187,
+      "screens": {
+        "COMBAT": 2130,
+        "CARD_REWARD": 140,
+        "EVENT": 93,
+        "TREASURE": 57,
+        "REWARD": 335,
+        "MAP": 208,
+        "REST": 83,
+        "CARD_SELECT": 116,
+        "SHOP": 41
+      }
+    },
+    "verify-graph/plain/metadata.json": {
+      "device": "cuda",
+      "torch_version": "2.8.0a0+5228986c39.nv25.06",
+      "torch_threads": 1,
+      "gpu": "NVIDIA H200",
+      "cuda_graphs": false,
+      "weights": "IRONCLAD-S49-v41954-ema.pt",
+      "sha256": "7834cb9f99c75aaee9eb7b919f4fcf1b2ed443b529907e9d014df23ee33fc686",
+      "actor_mode": "sample",
+      "plan": "free",
+      "reset_flags": 15131,
+      "rollout_store": true,
+      "learner": false,
+      "seed_source": "exclusive XXH64 identity claim before each RESET"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/HardenedShellPower.cs b/src/Sts2Sim.Core/Models/Powers/HardenedShellPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/HardenedShellPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/HardenedShellPower.cs
+@@ -12,7 +12,7 @@ public sealed class HardenedShellPower : PowerModel
+ 
+     public override PowerType Type => PowerType.Buff;
+     public override PowerStackType StackType => PowerStackType.Counter;
+-    public int DisplayAmount => (int)Math.Max(0m, Amount - _damageReceivedThisTurn);
++    public override int DisplayAmount => (int)Math.Max(0m, Amount - _damageReceivedThisTurn);
+ 
+     public override decimal ModifyHpLostBeforeOstyLate(
+         Creature target,

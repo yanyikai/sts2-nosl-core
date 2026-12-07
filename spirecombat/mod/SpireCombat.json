@@ -1,0 +1,12 @@
+{
+  "id": "SpireCombat",
+  "name": "SpireCombat — 自定义 AI 战斗增强顾问",
+  "author": "STS2-NoSL-Team",
+  "description": "面向《杀戮尖塔 2》(v0.114.0) 的独立 AI 战斗增强 Mod 与本地推理前端。100% 兼容 SpireAdvisor v1.7.4 TCP 二进制协议，原生支持 SpireNet v2.2 IRONCLAD 基座与 Arm A 侧挂战斗补丁 / Arm B 原生微调权重的游戏内一键热切换，并预留可解释教学面板扩展位。",
+  "version": "1.0.0",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false,
+  "min_game_version": "0.114.0"
+}

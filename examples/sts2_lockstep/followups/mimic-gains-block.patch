@@ -1,0 +1,12 @@
+diff --git a/src/Sts2Sim.Core/Models/Cards/Mimic.cs b/src/Sts2Sim.Core/Models/Cards/Mimic.cs
+index 7c0e1c5..1a8a492 100644
+--- a/src/Sts2Sim.Core/Models/Cards/Mimic.cs
++++ b/src/Sts2Sim.Core/Models/Cards/Mimic.cs
+@@ -9,6 +9,7 @@ public sealed class Mimic : GeneratedCardModel
+ {
+     // Real card: MultiplayerConstraint == MultiplayerOnly.
+     public override bool IsMultiplayerOnly => true;
++    public override bool GainsBlock => true;
+     protected override GeneratedCardSpec Spec { get; } = new(
+         1, 0, CardType.Skill, CardRarity.Rare, TargetType.AnyAlly,
+         true, false, false, new[] { CardKeyword.Exhaust },

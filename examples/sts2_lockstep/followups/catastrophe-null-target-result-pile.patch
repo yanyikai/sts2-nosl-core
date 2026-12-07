@@ -1,0 +1,13 @@
+diff --git a/src/Sts2Sim.Core/Models/Cards/Catastrophe.cs b/src/Sts2Sim.Core/Models/Cards/Catastrophe.cs
+index 42dc115..59af5c8 100644
+--- a/src/Sts2Sim.Core/Models/Cards/Catastrophe.cs
++++ b/src/Sts2Sim.Core/Models/Cards/Catastrophe.cs
+@@ -69,6 +69,8 @@ public sealed class Catastrophe : CardModel
+             if (target is null &&
+                 picked.TargetType is TargetType.AnyEnemy or TargetType.AnyAlly or TargetType.AnyPlayer)
+             {
++                // Native CardCmd.AutoPlay moves AnyEnemy/AnyAlly picks to their result pile when no target exists.
++                await picked.MoveToResultPileWithoutPlaying(CombatState!);
+                 continue;
+             }
+ 

@@ -1,0 +1,19 @@
+diff --git a/src/Sts2Sim.Core/Commands/PowerCmd.cs b/src/Sts2Sim.Core/Commands/PowerCmd.cs
+index 74b86b3..4ed9bc0 100644
+--- a/src/Sts2Sim.Core/Commands/PowerCmd.cs
++++ b/src/Sts2Sim.Core/Commands/PowerCmd.cs
+@@ -103,6 +103,14 @@ public static class PowerCmd
+             applier,
+             out IEnumerable<AbstractModel> receivedModifiers);
+         await power.BeforeApplied(target, modifiedAmount, applier, cardSource);
++        // Native PowerCmd.Apply checks target.CanReceivePowers after BeforeApplied (BeforeApplied can kill
++        // the target into a reviving state such as AdaptablePower/ReattachPower where ShouldAllowHitting is false).
++        bool canReceivePowers = (combatState is not CombatState || ReferenceEquals(target.CombatState, combatState))
++            && Hook.ShouldAllowHitting(combatState, target);
++        if (!canReceivePowers)
++        {
++            return;
++        }
+         if (modifiedAmount != 0m)
+         {
+             power.ApplyInternal(target, modifiedAmount);

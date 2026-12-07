@@ -1,0 +1,12 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/SlowPower.cs b/src/Sts2Sim.Core/Models/Powers/SlowPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/SlowPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/SlowPower.cs
+@@ -16,6 +16,8 @@
+ 
+     public override PowerStackType StackType => PowerStackType.Counter;
+ 
++    public override int DisplayAmount => _cardsPlayedSinceOwnerTurnStart * 10;
++
+     public override Task AfterCardPlayed(CardPlay cardPlay)
+     {
+         _cardsPlayedSinceOwnerTurnStart++;

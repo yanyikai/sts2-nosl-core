@@ -1,0 +1,51 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/GeneratedPlanPowers.cs b/src/Sts2Sim.Core/Models/Powers/GeneratedPlanPowers.cs
+--- a/src/Sts2Sim.Core/Models/Powers/GeneratedPlanPowers.cs
++++ b/src/Sts2Sim.Core/Models/Powers/GeneratedPlanPowers.cs
+@@ -1,5 +1,10 @@
++using Sts2Sim.Core.Entities.Powers;
++
+ namespace Sts2Sim.Core.Models.Powers;
+ 
+ // 已在别处专门实现交互，但自身没有独立 hook 的 Power（沿用 GeneratedPowerModel 基类文档说明）。
+ public sealed class ParryPower : GeneratedPowerModel;
+-public sealed class SeekingEdgePower : GeneratedPowerModel;
++public sealed class SeekingEdgePower : GeneratedPowerModel
++{
++    public override PowerStackType StackType => PowerStackType.Single;
++}
+diff --git a/src/Sts2Sim.Core/Models/Cards/GeneratedPowerEffects.cs b/src/Sts2Sim.Core/Models/Cards/GeneratedPowerEffects.cs
+--- a/src/Sts2Sim.Core/Models/Cards/GeneratedPowerEffects.cs
++++ b/src/Sts2Sim.Core/Models/Cards/GeneratedPowerEffects.cs
+@@ -20,7 +20,7 @@
+             [typeof(MonarchsGaze)] = new(typeof(MonarchsGazePower), 1m, 0m),
+             [typeof(NeutronAegis)] = new(typeof(PlatingPower), 8m, 3m),
+             [typeof(Royalties)] = new(typeof(RoyaltiesPower), 30m, 10m),
+-            [typeof(SeekingEdge)] = new(typeof(SeekingEdgePower), 1m, 4m),
++            [typeof(SeekingEdge)] = new(typeof(SeekingEdgePower), 1m, 0m),
+             [typeof(SwordSage)] = new(typeof(SwordSagePower), 1m, 0m),
+             [typeof(Tyranny)] = new(typeof(TyrannyPower), 1m, 0m),
+             [typeof(VoidForm)] = new(typeof(VoidFormPower), 2m, 0m),
+diff --git a/src/Sts2Sim.Core/Models/Cards/SovereignBlade.cs b/src/Sts2Sim.Core/Models/Cards/SovereignBlade.cs
+--- a/src/Sts2Sim.Core/Models/Cards/SovereignBlade.cs
++++ b/src/Sts2Sim.Core/Models/Cards/SovereignBlade.cs
+@@ -28,7 +28,8 @@
+ 
+     public override CardRarity Rarity => CardRarity.Token;
+ 
+-    public override TargetType TargetType => TargetType.AnyEnemy;
++    public override TargetType TargetType => HasOwner && Owner.Creature.Powers.Any(p => p is SeekingEdgePower)
++        ? TargetType.AllEnemies : TargetType.AnyEnemy;
+ 
+     protected override int CanonicalEnergyCost => 2;
+ 
+@@ -44,9 +45,8 @@
+ 
+     protected override async Task OnPlay(CardPlay cardPlay)
+     {
+-        bool targetsAllEnemies = Owner.Creature.Powers.Any(power => power is SeekingEdgePower);
+         var attack = DamageCmd.Attack(_damage).FromCard(this, cardPlay);
+-        if (targetsAllEnemies)
++        if (TargetType == TargetType.AllEnemies)
+         {
+             await attack.TargetingAllOpponents(CombatState!).Execute();
+         }

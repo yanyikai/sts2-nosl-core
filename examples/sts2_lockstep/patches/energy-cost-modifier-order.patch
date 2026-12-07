@@ -1,0 +1,59 @@
+diff --git a/src/Sts2Sim.Core/Models/CardModel.cs b/src/Sts2Sim.Core/Models/CardModel.cs
+--- a/src/Sts2Sim.Core/Models/CardModel.cs
++++ b/src/Sts2Sim.Core/Models/CardModel.cs
+@@ -134,7 +134,8 @@
+     public virtual int EnergyCost => ResolveEnergyCost(out _);
+ 
+     /// <summary>Energy cost after ordered card-local changes, before combat-wide cost hooks.</summary>
+-    public int LocalEnergyCost => ResolveLocalEnergyCost();
++    public int LocalEnergyCost => CanonicalEnergyCost < 0 || IsXEnergyCost
++        ? CanonicalEnergyCost : Math.Max(0, ApplyLocalEnergyModifiers());
+ 
+     /// <summary>Upgraded base costs, excluding card-local changes and combat-wide hooks.</summary>
+     internal bool HasPositiveBaseEnergyOrStarCost =>
+@@ -143,27 +144,20 @@
+     private int ResolveEnergyCost(out bool hookModified)
+     {
+         hookModified = false;
+-        int resolvedCost = ResolveLocalEnergyCost();
+-        if (resolvedCost < 0 || IsXEnergyCost)
+-            return resolvedCost;
++        if (CanonicalEnergyCost < 0 || IsXEnergyCost)
++            return CanonicalEnergyCost;
++        int resolvedCost = ApplyLocalEnergyModifiers();
+ 
+         if (CombatState is not ICombatState combatState)
+-        {
+-            return resolvedCost;
+-        }
++            return Math.Max(0, resolvedCost);
+ 
+         decimal modified = Hook.ModifyEnergyCostInCombat(
+             combatState, this, resolvedCost, out hookModified);
+-        return hookModified ? (int)Math.Max(0m, modified) : resolvedCost;
+-    }
+-
+-    private int ResolveLocalEnergyCost()
+-    {
+-        if (CanonicalEnergyCost < 0)
+-            return CanonicalEnergyCost;
+-        // Native CardEnergyCost.GetWithModifiers returns the base cost for CostsX.
+-        if (IsXEnergyCost)
+-            return CanonicalEnergyCost;
++        return (int)Math.Max(0m, modified);
++    }
++
++    private int ApplyLocalEnergyModifiers()
++    {
+         int cost = Math.Max(0, CanonicalEnergyCost - _energyCostUpgradeDelta);
+         if (_localEnergyModifiers is { } modifiers)
+         {
+@@ -175,7 +169,7 @@
+                     : cost + modifier.Amount;
+             }
+         }
+-        return Math.Max(0, cost);
++        return cost;
+     }
+ 
+     private void AddLocalEnergyModifier(LocalEnergyModifier modifier)

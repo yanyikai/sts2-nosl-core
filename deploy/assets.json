@@ -1,0 +1,119 @@
+{
+  "refs": {
+    "0Harmony.dll": {
+      "sha256": "ef1898322c9f5c86dc1b0758b272a9c440823b4a41ca9a0b82a3aa6b3d206387",
+      "targets": [
+        "spirelens/mod/refs/0Harmony.dll",
+        "spirecombat/mod/refs/0Harmony.dll",
+        "spiretrace/mod/refs/0Harmony.dll"
+      ]
+    },
+    "GodotSharp.dll": {
+      "sha256": "0e4897ecdfb31456a97c7d8028dfb8d7dbdc632e2f73fc9b438d7b266a139289",
+      "targets": [
+        "spirelens/mod/refs/GodotSharp.dll",
+        "spirecombat/mod/refs/GodotSharp.dll",
+        "spiretrace/mod/refs/GodotSharp.dll"
+      ]
+    },
+    "sts2.publicized.dll": {
+      "sha256": "684fb1222ef5d81527a1d3693c85f37dfb34a4f653f58b9b88897cccfdc9b7e2",
+      "targets": [
+        "spirelens/mod/refs/sts2.publicized.dll",
+        "spirecombat/mod/refs/sts2.publicized.dll",
+        "spiretrace/mod/refs/sts2.publicized.dll"
+      ]
+    }
+  },
+  "vocab": {
+    "catalog.json": {
+      "sha256": "c97635b22832d751ebfddbe0856bd67aaaf82670565432e9020e1bd7430a5cf1",
+      "targets": [
+        "spirelens/vocab/catalog.json",
+        "spirecombat/vocab/catalog.json",
+        "spiretrace/vocab/catalog.json"
+      ]
+    },
+    "fair-localization-eng.json": {
+      "sha256": "dae3f5c34f045ef580fe2ae7731383d3eae8831fa8363829cca35f47e63373b2",
+      "targets": [
+        "spirelens/vocab/fair-localization-eng.json",
+        "spirecombat/vocab/fair-localization-eng.json"
+      ]
+    }
+  },
+  "models": {
+    "ArrivalHPHead_v21_DEFECT.pt": {
+      "sha256": "71414c74324b2b3cc6bad93fd2e0592979c7a5343f1219f76c2dedece4cc626f",
+      "targets": [
+        "spirelens/models/ArrivalHPHead_v21_DEFECT.pt"
+      ]
+    },
+    "ArrivalHPHead_v21_FOOL.pt": {
+      "sha256": "28eaa31b62f72f6b7e4477a1859453b13fe2f56beb48eece77509f439d75337b",
+      "targets": [
+        "spirelens/models/ArrivalHPHead_v21_FOOL.pt"
+      ]
+    },
+    "ArrivalHPHead_v21_IRONCLAD.pt": {
+      "sha256": "7a11a74ef1f199b3755c6bf251909081e529ede8fe98b1b290220f40bd300dfa",
+      "targets": [
+        "spirelens/models/ArrivalHPHead_v21_IRONCLAD.pt"
+      ]
+    },
+    "ArrivalHPHead_v21_NECROBINDER.pt": {
+      "sha256": "c2fd561558957f3690ad7569e948775b0f2080f9d3e44ef6f13249910baf830b",
+      "targets": [
+        "spirelens/models/ArrivalHPHead_v21_NECROBINDER.pt"
+      ]
+    },
+    "ArrivalHPHead_v21_REGENT.pt": {
+      "sha256": "7f3166d56ac8dc0e9f6ea5bbf6d5affec664fd86bc7507234f0b6fa605c7edc8",
+      "targets": [
+        "spirelens/models/ArrivalHPHead_v21_REGENT.pt"
+      ]
+    },
+    "ArrivalHPHead_v21_SILENT.pt": {
+      "sha256": "1a91745e5777b3736f7c75f4263d92af6036765aaa8a778ec2451e5387d2793d",
+      "targets": [
+        "spirelens/models/ArrivalHPHead_v21_SILENT.pt"
+      ]
+    },
+    "RadarNet_v21_DEFECT.pt": {
+      "sha256": "f81b3404fe242584970b82e8563ac1f5b1eca7c9de47dcaf8d1c0ea05422f5b6",
+      "targets": [
+        "spirelens/models/RadarNet_v21_DEFECT.pt"
+      ]
+    },
+    "RadarNet_v21_FOOL.pt": {
+      "sha256": "6855aae589c72fac137926fc30df062f04b25f50d6619bd7b1f38f8100d5a4e5",
+      "targets": [
+        "spirelens/models/RadarNet_v21_FOOL.pt"
+      ]
+    },
+    "RadarNet_v21_IRONCLAD.pt": {
+      "sha256": "a3b1ff332afc0a0dbe725188727d193636826944b82d637c1139d91d24bcec91",
+      "targets": [
+        "spirelens/models/RadarNet_v21_IRONCLAD.pt"
+      ]
+    },
+    "RadarNet_v21_NECROBINDER.pt": {
+      "sha256": "2ab341e412a4707b6b717584240e78f13891927afa9797c5c0f55bae62f7c740",
+      "targets": [
+        "spirelens/models/RadarNet_v21_NECROBINDER.pt"
+      ]
+    },
+    "RadarNet_v21_REGENT.pt": {
+      "sha256": "6ab856b8981f6a63cc2d5d31adcd04b70e8cbde7b7f78283089bcf5947755cf2",
+      "targets": [
+        "spirelens/models/RadarNet_v21_REGENT.pt"
+      ]
+    },
+    "RadarNet_v21_SILENT.pt": {
+      "sha256": "ff8b82fd42331182d24e4bc40841376122d47609cdea352cd6be6146e2945931",
+      "targets": [
+        "spirelens/models/RadarNet_v21_SILENT.pt"
+      ]
+    }
+  }
+}

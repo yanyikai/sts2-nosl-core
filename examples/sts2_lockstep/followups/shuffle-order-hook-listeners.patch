@@ -1,0 +1,21 @@
+diff --git a/src/Sts2Sim.Core/Commands/CardPileCmd.cs b/src/Sts2Sim.Core/Commands/CardPileCmd.cs
+index e6fcada..cb3553d 100644
+--- a/src/Sts2Sim.Core/Commands/CardPileCmd.cs
++++ b/src/Sts2Sim.Core/Commands/CardPileCmd.cs
+@@ -516,9 +516,14 @@ public static class CardPileCmd
+             ? concreteState.NextShuffleRng()
+             : combatState.RunState.Rng.Shuffle;
+         combined.StableShuffle(shuffleRng);
+-        foreach (EnchantmentModel enchantment in combined.SelectMany(card => card.Enchantments).ToList())
++        // Native CardPileCmd.Shuffle calls Hook.ModifyShuffleOrder, which iterates listeners in pre-shuffle
++        // pile order (Hand, Draw, Discard, Exhaust, Play) rather than post-shuffle order.
++        foreach (AbstractModel listener in combatState.IterateHookListeners())
+         {
+-            enchantment.ModifyShuffleOrder(player, combined, isInitialShuffle: false);
++            if (listener is EnchantmentModel enchantment)
++            {
++                enchantment.ModifyShuffleOrder(player, combined, isInitialShuffle: false);
++            }
+         }
+         foreach (CardModel card in state.DiscardPile.Cards.ToList())
+         {

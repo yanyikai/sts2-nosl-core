@@ -1,0 +1,14 @@
+{
+  "n_cases": 82,
+  "by_category": {
+    "EVENT": 22,
+    "CARD_REWARD": 23,
+    "SHOP": 13,
+    "MAP": 12,
+    "REST": 12
+  },
+  "n_significant_p05": 3,
+  "policy_sensitivity_total": 17,
+  "policy_sensitivity_flipped": 5,
+  "delayed_event_priors_count": 9
+}

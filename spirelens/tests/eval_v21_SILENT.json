@@ -1,0 +1,122 @@
+{
+  "version": "v2.1",
+  "character": "SILENT",
+  "radar": {
+    "n_test_records": 2844,
+    "d1_hp_mono": {
+      "n_pairs": 1706,
+      "inv_rate": 0.0041,
+      "max_inv_pp": 1.041,
+      "grid_7hp_inv_rate": 0.0,
+      "grid_7hp_max_inv_pp": 0.0,
+      "low_hp_trunc_viol_rate": 0.0037
+    },
+    "d2_split_invariance": {
+      "checked_states": 32,
+      "max_abs_delta_risk": 3.1e-05
+    },
+    "d3_upgrade_crn": {
+      "n_evals": 476,
+      "delta_death_r": 0.4245,
+      "delta_rem_hp_r": 0.4613,
+      "strict_dom_fp_gt05_rate": 0.0065,
+      "strict_dom_n": 460
+    },
+    "d4_relic_crn": {
+      "n_evals": 238,
+      "delta_death_r": 0.6511,
+      "delta_rem_hp_r": 0.5526,
+      "sign_acc_gt2pp": 0.7179
+    },
+    "d4_synergy_2nd": {
+      "n_evals": 177,
+      "pearson_r": 0.0028,
+      "sign_acc_gt2pp": 0.3913
+    },
+    "top1_elite_acc": 0.6573,
+    "top1_elite_m15": 0.775,
+    "overall_36": {
+      "n_evals": 6433,
+      "death_ece": 0.0102,
+      "death_mae": 0.0698,
+      "death_brier": 0.0238,
+      "exp_rem_hp_r": 0.9456,
+      "exp_rem_hp_mae": 0.0616,
+      "surv_hp_r": 0.8628,
+      "surv_hp_mae": 6.01,
+      "p10_mae": 6.12,
+      "p50_mae": 6.54,
+      "p90_mae": 6.8,
+      "pots_mae": 0.208
+    },
+    "orig_24": {
+      "n_evals": 5929,
+      "death_ece": 0.0109,
+      "death_mae": 0.0753,
+      "death_brier": 0.0257,
+      "exp_rem_hp_r": 0.9371,
+      "exp_rem_hp_mae": 0.063,
+      "surv_hp_r": 0.8447,
+      "surv_hp_mae": 6.41,
+      "p10_mae": 6.68,
+      "p50_mae": 6.99,
+      "p90_mae": 7.05,
+      "pots_mae": 0.211
+    },
+    "hard_normals_12": {
+      "n_evals": 504,
+      "death_ece": 0.0013,
+      "death_mae": 0.0057,
+      "death_brier": 0.0017,
+      "exp_rem_hp_r": 0.9503,
+      "exp_rem_hp_mae": 0.0454,
+      "surv_hp_r": 0.7967,
+      "surv_hp_mae": 2.95,
+      "p10_mae": 1.84,
+      "p50_mae": 3.12,
+      "p90_mae": 4.83,
+      "pots_mae": 0.176
+    },
+    "act3_cross_act": {
+      "n_evals": 2024,
+      "death_ece": 0.0207,
+      "death_mae": 0.0414,
+      "death_brier": 0.0118,
+      "exp_rem_hp_r": 0.718,
+      "exp_rem_hp_mae": 0.0084,
+      "surv_hp_r": 0.8192,
+      "surv_hp_mae": 6.93,
+      "p10_mae": 9.51,
+      "p50_mae": 7.12,
+      "p90_mae": 6.08,
+      "pots_mae": 0.124
+    },
+    "potion_subsets": {
+      "n_evals": 887,
+      "death_ece": 0.0188,
+      "death_mae": 0.0756,
+      "death_brier": 0.0289,
+      "exp_rem_hp_r": 0.9343,
+      "exp_rem_hp_mae": 0.0657,
+      "surv_hp_r": 0.8067,
+      "surv_hp_mae": 6.45,
+      "p10_mae": 6.84,
+      "p50_mae": 7.23,
+      "p90_mae": 6.89,
+      "pots_mae": 0.153
+    },
+    "train_wall_seconds": 247.2,
+    "n_params": 4426335
+  },
+  "arrival": {
+    "n_train": 40034,
+    "n_val": 7821,
+    "n_test": 8086,
+    "door_hp_mae": 7.45,
+    "door_hp_r": 0.8403,
+    "route_wipe_ece": 0.0025,
+    "route_wipe_brier": 0.0,
+    "wipe_temp": 0.85,
+    "wall_seconds": 35.0
+  }
+}

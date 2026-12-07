@@ -1,0 +1,383 @@
+{
+  "ABYSSAL_BATHS": {
+    "n_cases": 3,
+    "total_k2_pairs": 192,
+    "mean_best_delta_win_rate": 0.0052,
+    "mean_delayed_fulfill_rate": null,
+    "mean_delayed_delta_win_rate": null,
+    "delayed_option_label": null,
+    "sample_winner_label": "Event:Opt#0",
+    "note_zh": "实测 3 局同种子 CRN 整局对照（累计 K2=192）：最优选项平均 Δ整局胜率 +0.5%",
+    "note_en": "Empirical CRN full-run referee (3 cases, total K2=192): top option avg ΔWinRate +0.5%",
+    "cases": [
+      {
+        "case_id": "ic_010_event_abyssal_baths",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.015599999999999947,
+        "best_win_rate": 0.9531,
+        "other_win_rate": 0.9375,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      },
+      {
+        "case_id": "ic_011_event_abyssal_baths",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.0,
+        "best_win_rate": 0.9375,
+        "other_win_rate": 0.9375,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      },
+      {
+        "case_id": "ic_012_event_abyssal_baths",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.0,
+        "best_win_rate": 1.0,
+        "other_win_rate": 1.0,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      }
+    ]
+  },
+  "BYRDONIS_NEST": {
+    "n_cases": 3,
+    "total_k2_pairs": 224,
+    "mean_best_delta_win_rate": 0.0261,
+    "mean_delayed_fulfill_rate": 0.0399,
+    "mean_delayed_delta_win_rate": 0.0052,
+    "delayed_option_label": "Event:Opt#1",
+    "sample_winner_label": "Event:Opt#0",
+    "note_zh": "实测 3 局同种子 CRN 整局对照（累计 K2=224）：最优选项平均 Δ整局胜率 +2.6%，延迟分支(Event:Opt#1)终局兑现率（3 题等权）4.0%",
+    "note_en": "Empirical CRN full-run referee (3 cases, total K2=224): top option avg ΔWinRate +2.6%, delayed branch (Event:Opt#1) payoff rate (mean over 3 cases) 4.0%",
+    "cases": [
+      {
+        "case_id": "ic_004_event_byrdonis_nest",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.0,
+        "best_win_rate": 0.9271,
+        "other_win_rate": 0.9271,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": "Event:Opt#1",
+        "delayed_fulfill_rate": 0.0104,
+        "delayed_delta_win_rate": 0.0,
+        "k2": 96
+      },
+      {
+        "case_id": "ic_005_event_byrdonis_nest",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.031300000000000106,
+        "best_win_rate": 0.9844,
+        "other_win_rate": 0.9531,
+        "mcnemar_p": 0.625,
+        "delayed_option_label": "Event:Opt#1",
+        "delayed_fulfill_rate": 0.0781,
+        "delayed_delta_win_rate": -0.0313,
+        "k2": 64
+      },
+      {
+        "case_id": "ic_006_event_byrdonis_nest",
+        "best_label": "Event:Opt#1",
+        "delta_win_rate": 0.04690000000000005,
+        "best_win_rate": 0.9375,
+        "other_win_rate": 0.8906,
+        "mcnemar_p": 0.375,
+        "delayed_option_label": "Event:Opt#1",
+        "delayed_fulfill_rate": 0.0312,
+        "delayed_delta_win_rate": 0.0469,
+        "k2": 64
+      }
+    ]
+  },
+  "COLOSSAL_FLOWER": {
+    "n_cases": 3,
+    "total_k2_pairs": 224,
+    "mean_best_delta_win_rate": 0.0069,
+    "mean_delayed_fulfill_rate": 1.0,
+    "mean_delayed_delta_win_rate": -0.0069,
+    "delayed_option_label": "Event:Opt#1",
+    "sample_winner_label": "Event:Opt#0",
+    "note_zh": "实测 3 局同种子 CRN 整局对照（累计 K2=224）：最优选项平均 Δ整局胜率 +0.7%，延迟分支(Event:Opt#1)终局兑现率（3 题等权）100%",
+    "note_en": "Empirical CRN full-run referee (3 cases, total K2=224): top option avg ΔWinRate +0.7%, delayed branch (Event:Opt#1) payoff rate (mean over 3 cases) 100%",
+    "cases": [
+      {
+        "case_id": "ic_007_event_colossal_flower",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.02079999999999993,
+        "best_win_rate": 0.9479,
+        "other_win_rate": 0.9271,
+        "mcnemar_p": 0.72656,
+        "delayed_option_label": "Event:Opt#1",
+        "delayed_fulfill_rate": 1.0,
+        "delayed_delta_win_rate": -0.0208,
+        "k2": 96
+      },
+      {
+        "case_id": "ic_008_event_colossal_flower",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.0,
+        "best_win_rate": 1.0,
+        "other_win_rate": 1.0,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": "Event:Opt#1",
+        "delayed_fulfill_rate": 1.0,
+        "delayed_delta_win_rate": 0.0,
+        "k2": 64
+      },
+      {
+        "case_id": "ic_009_event_colossal_flower",
+        "best_label": "Event:Opt#1",
+        "delta_win_rate": 0.0,
+        "best_win_rate": 1.0,
+        "other_win_rate": 1.0,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": "Event:Opt#1",
+        "delayed_fulfill_rate": 1.0,
+        "delayed_delta_win_rate": 0.0,
+        "k2": 64
+      }
+    ]
+  },
+  "DARV": {
+    "n_cases": 1,
+    "total_k2_pairs": 64,
+    "mean_best_delta_win_rate": 0.0,
+    "mean_delayed_fulfill_rate": null,
+    "mean_delayed_delta_win_rate": null,
+    "delayed_option_label": null,
+    "sample_winner_label": "Event:Opt#1",
+    "note_zh": "实测 1 局同种子 CRN 整局对照（累计 K2=64）：最优选项平均 Δ整局胜率 +0.0%",
+    "note_en": "Empirical CRN full-run referee (1 cases, total K2=64): top option avg ΔWinRate +0.0%",
+    "cases": [
+      {
+        "case_id": "ic_020_event_darv",
+        "best_label": "Event:Opt#1",
+        "delta_win_rate": 0.0,
+        "best_win_rate": 0.9688,
+        "other_win_rate": 0.9688,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      }
+    ]
+  },
+  "NONUPEIPE": {
+    "n_cases": 1,
+    "total_k2_pairs": 64,
+    "mean_best_delta_win_rate": 0.0312,
+    "mean_delayed_fulfill_rate": null,
+    "mean_delayed_delta_win_rate": null,
+    "delayed_option_label": null,
+    "sample_winner_label": "Event:Opt#2",
+    "note_zh": "实测 1 局同种子 CRN 整局对照（累计 K2=64）：最优选项平均 Δ整局胜率 +3.1%",
+    "note_en": "Empirical CRN full-run referee (1 cases, total K2=64): top option avg ΔWinRate +3.1%",
+    "cases": [
+      {
+        "case_id": "ic_021_event_nonupeipe",
+        "best_label": "Event:Opt#2",
+        "delta_win_rate": 0.031200000000000006,
+        "best_win_rate": 0.9062,
+        "other_win_rate": 0.875,
+        "mcnemar_p": 0.77441,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      }
+    ]
+  },
+  "STONE_OF_ALL_TIME": {
+    "n_cases": 3,
+    "total_k2_pairs": 192,
+    "mean_best_delta_win_rate": 0.0208,
+    "mean_delayed_fulfill_rate": null,
+    "mean_delayed_delta_win_rate": null,
+    "delayed_option_label": null,
+    "sample_winner_label": "Event:Opt#0",
+    "note_zh": "实测 3 局同种子 CRN 整局对照（累计 K2=192）：最优选项平均 Δ整局胜率 +2.1%",
+    "note_en": "Empirical CRN full-run referee (3 cases, total K2=192): top option avg ΔWinRate +2.1%",
+    "cases": [
+      {
+        "case_id": "ic_016_event_stone_of_all_time",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.031300000000000106,
+        "best_win_rate": 0.9844,
+        "other_win_rate": 0.9531,
+        "mcnemar_p": 0.625,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      },
+      {
+        "case_id": "ic_017_event_stone_of_all_time",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.0,
+        "best_win_rate": 1.0,
+        "other_win_rate": 1.0,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      },
+      {
+        "case_id": "ic_018_event_stone_of_all_time",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.031200000000000006,
+        "best_win_rate": 0.9062,
+        "other_win_rate": 0.875,
+        "mcnemar_p": 0.75391,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      }
+    ]
+  },
+  "TABLET_OF_TRUTH": {
+    "n_cases": 3,
+    "total_k2_pairs": 192,
+    "mean_best_delta_win_rate": 0.0156,
+    "mean_delayed_fulfill_rate": null,
+    "mean_delayed_delta_win_rate": null,
+    "delayed_option_label": null,
+    "sample_winner_label": "Event:Opt#1",
+    "note_zh": "实测 3 局同种子 CRN 整局对照（累计 K2=192）：最优选项平均 Δ整局胜率 +1.6%",
+    "note_en": "Empirical CRN full-run referee (3 cases, total K2=192): top option avg ΔWinRate +1.6%",
+    "cases": [
+      {
+        "case_id": "ic_013_event_tablet_of_truth",
+        "best_label": "Event:Opt#1",
+        "delta_win_rate": 0.0,
+        "best_win_rate": 1.0,
+        "other_win_rate": 1.0,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      },
+      {
+        "case_id": "ic_014_event_tablet_of_truth",
+        "best_label": "Event:Opt#1",
+        "delta_win_rate": 0.015599999999999947,
+        "best_win_rate": 0.8906,
+        "other_win_rate": 0.875,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      },
+      {
+        "case_id": "ic_015_event_tablet_of_truth",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.031300000000000106,
+        "best_win_rate": 0.9844,
+        "other_win_rate": 0.9531,
+        "mcnemar_p": 0.5,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      }
+    ]
+  },
+  "TEZCATARA": {
+    "n_cases": 2,
+    "total_k2_pairs": 128,
+    "mean_best_delta_win_rate": 0.0157,
+    "mean_delayed_fulfill_rate": null,
+    "mean_delayed_delta_win_rate": null,
+    "delayed_option_label": null,
+    "sample_winner_label": "Event:Opt#2",
+    "note_zh": "实测 2 局同种子 CRN 整局对照（累计 K2=128）：最优选项平均 Δ整局胜率 +1.6%",
+    "note_en": "Empirical CRN full-run referee (2 cases, total K2=128): top option avg ΔWinRate +1.6%",
+    "cases": [
+      {
+        "case_id": "ic_019_event_tezcatara",
+        "best_label": "Event:Opt#2",
+        "delta_win_rate": 0.031300000000000106,
+        "best_win_rate": 0.9844,
+        "other_win_rate": 0.9531,
+        "mcnemar_p": 0.625,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      },
+      {
+        "case_id": "ic_022_event_tezcatara",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.0,
+        "best_win_rate": 0.9844,
+        "other_win_rate": 0.9844,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": null,
+        "delayed_fulfill_rate": null,
+        "delayed_delta_win_rate": null,
+        "k2": 64
+      }
+    ]
+  },
+  "THE_LANTERN_KEY": {
+    "n_cases": 3,
+    "total_k2_pairs": 224,
+    "mean_best_delta_win_rate": 0.059,
+    "mean_delayed_fulfill_rate": 0.9288,
+    "mean_delayed_delta_win_rate": -0.0451,
+    "delayed_option_label": "Event:Opt#1",
+    "sample_winner_label": "Event:Opt#1",
+    "note_zh": "实测 3 局同种子 CRN 整局对照（累计 K2=224）：最优选项平均 Δ整局胜率 +5.9%，延迟分支(Event:Opt#1)终局兑现率（3 题等权）92.9%",
+    "note_en": "Empirical CRN full-run referee (3 cases, total K2=224): top option avg ΔWinRate +5.9%, delayed branch (Event:Opt#1) payoff rate (mean over 3 cases) 92.9%",
+    "cases": [
+      {
+        "case_id": "ic_001_event_the_lantern_key",
+        "best_label": "Event:Opt#1",
+        "delta_win_rate": 0.02080000000000004,
+        "best_win_rate": 1.0,
+        "other_win_rate": 0.9792,
+        "mcnemar_p": 0.5,
+        "delayed_option_label": "Event:Opt#1",
+        "delayed_fulfill_rate": 0.9896,
+        "delayed_delta_win_rate": 0.0208,
+        "k2": 96
+      },
+      {
+        "case_id": "ic_002_event_the_lantern_key",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.0,
+        "best_win_rate": 1.0,
+        "other_win_rate": 1.0,
+        "mcnemar_p": 1.0,
+        "delayed_option_label": "Event:Opt#1",
+        "delayed_fulfill_rate": 0.9688,
+        "delayed_delta_win_rate": 0.0,
+        "k2": 64
+      },
+      {
+        "case_id": "ic_003_event_the_lantern_key",
+        "best_label": "Event:Opt#0",
+        "delta_win_rate": 0.1561999999999999,
+        "best_win_rate": 0.9531,
+        "other_win_rate": 0.7969,
+        "mcnemar_p": 0.01294,
+        "delayed_option_label": "Event:Opt#1",
+        "delayed_fulfill_rate": 0.8281,
+        "delayed_delta_win_rate": -0.1562,
+        "k2": 64
+      }
+    ]
+  }
+}

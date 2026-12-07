@@ -1,0 +1,99 @@
+diff --git a/src/Sts2Sim.Core/Models/Relics/PenNib.cs b/src/Sts2Sim.Core/Models/Relics/PenNib.cs
+index 3318ddc..5c8defb 100644
+--- a/src/Sts2Sim.Core/Models/Relics/PenNib.cs
++++ b/src/Sts2Sim.Core/Models/Relics/PenNib.cs
+@@ -8,7 +8,7 @@ namespace Sts2Sim.Core.Models.Relics;
+ public sealed class PenNib : RelicModel
+ {
+     private int _attacksPlayed;
+-    private CardPlay? _doubleDamagePlay;
++    private CardModel? _attackToDouble;
+ 
+     public override RelicRarity Rarity => RelicRarity.Uncommon;
+     public override int DisplayAmount => _attacksPlayed % 10;
+@@ -27,7 +27,7 @@ public sealed class PenNib : RelicModel
+             Status = _attacksPlayed % 10 == 9 ? RelicStatus.Active : RelicStatus.Normal;
+             if (_attacksPlayed % 10 == 0)
+             {
+-                _doubleDamagePlay = cardPlay;
++                _attackToDouble = cardPlay.Card;
+             }
+         }
+ 
+@@ -40,30 +40,53 @@ public sealed class PenNib : RelicModel
+         ValueProp props,
+         Creature? dealer,
+         CardModel? cardSource,
+-        CardPlay? cardPlay) =>
+-        ReferenceEquals(cardPlay, _doubleDamagePlay) &&
+-        ReferenceEquals(cardSource, cardPlay?.Card) &&
+-        (dealer == Owner.Creature || dealer == Owner.Osty) &&
+-        cardSource?.Owner == Owner &&
+-        props.IsPoweredAttack()
+-            ? 2m
+-            : 1m;
++        CardPlay? cardPlay)
++    {
++        if (!props.IsPoweredAttack() ||
++            cardSource is null ||
++            (dealer != Owner.Creature && dealer != Owner.Osty))
++        {
++            return 1m;
++        }
++
++        if (_attackToDouble is null)
++        {
++            return cardSource.Pile?.Type != PileType.Play && _attacksPlayed % 10 == 9 ? 2m : 1m;
++        }
++
++        return ReferenceEquals(cardSource, _attackToDouble) ? 2m : 1m;
++    }
+ 
+     public override Task AfterCardPlayed(CardPlay cardPlay)
+     {
+-        if (ReferenceEquals(cardPlay, _doubleDamagePlay))
++        if (_attackToDouble is not null && ReferenceEquals(cardPlay.Card, _attackToDouble))
+         {
+-            _doubleDamagePlay = null;
++            _attackToDouble = null;
+         }
+ 
+         return Task.CompletedTask;
+     }
+ 
++    internal override void RestoreCombatCloneReferencesFrom(
++        RelicModel source,
++        IReadOnlyDictionary<CardModel, CardModel> cardMap)
++    {
++        base.RestoreCombatCloneReferencesFrom(source, cardMap);
++        if (source is PenNib { _attackToDouble: { } original } && cardMap.TryGetValue(original, out CardModel? clone))
++        {
++            _attackToDouble = clone;
++        }
++        else
++        {
++            _attackToDouble = null;
++        }
++    }
++
+     internal override void AppendCombatStateDescription(
+         ref global::Sts2Sim.Core.Combat.StateDescription.CombatStateDescriptionBuilder builder,
+         global::Sts2Sim.Core.Combat.StateDescription.CombatStateDescriptionContext context)
+     {
+         builder.Append(_attacksPlayed);
+-        context.AssertTransientEmpty(_doubleDamagePlay is null, nameof(_doubleDamagePlay));
++        context.AssertTransientEmpty(_attackToDouble is null, nameof(_attackToDouble));
+     }
+ }
+diff --git a/src/Sts2Sim.Core/Combat/StateDescription/CombatPrivateStateRegistry.cs b/src/Sts2Sim.Core/Combat/StateDescription/CombatPrivateStateRegistry.cs
+--- a/src/Sts2Sim.Core/Combat/StateDescription/CombatPrivateStateRegistry.cs
++++ b/src/Sts2Sim.Core/Combat/StateDescription/CombatPrivateStateRegistry.cs
+@@ -180,7 +180,7 @@
+     [
+         "GigantificationPower._claimedCommand", "GigantificationPower._claimedCard",
+         "VigorPower._commandBeingModified", "VigorPower._amountWhenAttackStarted",
+-        "PenNib._doubleDamagePlay", "Regret._cardsInHand", "BeaconOfHopePower._isSharingBlock",
++        "PenNib._attackToDouble", "Regret._cardsInHand", "BeaconOfHopePower._isSharingBlock",
+         "CalamityPower._eligibleCardPlays", "MonologuePower._amountsForPlayedCards",
+         "StranglePower._amountsForPlayedCards", "AfterimagePower._amountsForPlayedCards",
+         "SerpentFormPower._amountsForPlayedCards",

@@ -1,0 +1,235 @@
+{
+  "version": "3.4.1",
+  "radar_weights_version": "v2.2",
+  "verified_characters": [
+    "IRONCLAD",
+    "SILENT",
+    "DEFECT",
+    "REGENT",
+    "NECROBINDER",
+    "FOOL"
+  ],
+  "bare_split_diff_pd": 6e-08,
+  "bare_defect_7hp_max_inv_pp": 0.0137,
+  "bare_defect_zap_act1_dr": -9.506,
+  "eternal_unremovable_guard_verified": true,
+  "n_frames": 6,
+  "screen_kinds": [
+    "CARD_REWARD",
+    "COMBAT",
+    "EVENT",
+    "MAP",
+    "REST",
+    "SHOP"
+  ],
+  "timing": {
+    "threads": 4,
+    "device": "cpu",
+    "cold_aggregation": "median_of_3_cache_resets",
+    "warm_screen": "MAP",
+    "warm_count": 20,
+    "warm_wishlist": false,
+    "warm_attribution": false,
+    "startup_included": false
+  },
+  "cold_frame_ms_by_screen": {
+    "MAP": 123.16,
+    "CARD_REWARD": 129.69,
+    "SHOP": 177.53,
+    "REST": 185.21,
+    "EVENT": 123.78,
+    "COMBAT": 7.26
+  },
+  "cold_rounds_ms": [
+    {
+      "MAP": 125.02,
+      "CARD_REWARD": 114.69,
+      "SHOP": 174.58,
+      "REST": 187.41,
+      "EVENT": 122.21,
+      "COMBAT": 14.22
+    },
+    {
+      "MAP": 123.16,
+      "CARD_REWARD": 140.33,
+      "SHOP": 181.05,
+      "REST": 185.21,
+      "EVENT": 123.78,
+      "COMBAT": 7.26
+    },
+    {
+      "MAP": 110.12,
+      "CARD_REWARD": 129.69,
+      "SHOP": 177.53,
+      "REST": 162.48,
+      "EVENT": 133.1,
+      "COMBAT": 7.2
+    }
+  ],
+  "single_frame_p50_ms": 7.69,
+  "single_frame_p95_ms": 10.25,
+  "wishlist_cold_ms": 67.63,
+  "wishlist_cached_roundtrip_ms": 17.23,
+  "dual_slot_hotswap_verified": true,
+  "dual_slot_info": {
+    "source": "models",
+    "model_file": "IRONCLAD-s49r4-h18-v97070-ema.pt",
+    "p_win": 0.8773,
+    "slot2_max_diff": 0.0,
+    "cpu_deferred_by_screen": {
+      "MAP": {
+        "first_ms": 201.21,
+        "complete_ms": 1922.89,
+        "attribution_ms": 1719.97,
+        "mode": "isolated_scores"
+      },
+      "CARD_REWARD": {
+        "first_ms": 194.63,
+        "complete_ms": 5550.44,
+        "attribution_ms": 5353.74,
+        "mode": "isolated_scores"
+      },
+      "SHOP": {
+        "first_ms": 265.19,
+        "complete_ms": 4784.39,
+        "attribution_ms": 4510.21,
+        "mode": "isolated_scores"
+      },
+      "REST": {
+        "first_ms": 272.75,
+        "complete_ms": 1730.89,
+        "attribution_ms": 1461.12,
+        "mode": "isolated_scores"
+      },
+      "EVENT": {
+        "first_ms": 211.35,
+        "complete_ms": 2352.2,
+        "attribution_ms": 2134.63,
+        "mode": "isolated_scores"
+      },
+      "COMBAT": {
+        "first_ms": 70.6,
+        "complete_ms": 70.66,
+        "attribution_ms": 0,
+        "mode": "combat_skipped"
+      }
+    },
+    "cpu_deferred_rounds": [
+      {
+        "MAP": {
+          "first_ms": 201.21,
+          "complete_ms": 1922.89,
+          "attribution_ms": 1719.97,
+          "mode": "isolated_scores"
+        },
+        "CARD_REWARD": {
+          "first_ms": 196.04,
+          "complete_ms": 5417.57,
+          "attribution_ms": 5219.66,
+          "mode": "isolated_scores"
+        },
+        "SHOP": {
+          "first_ms": 271.07,
+          "complete_ms": 4784.39,
+          "attribution_ms": 4510.21,
+          "mode": "isolated_scores"
+        },
+        "REST": {
+          "first_ms": 268.18,
+          "complete_ms": 1730.89,
+          "attribution_ms": 1461.12,
+          "mode": "isolated_scores"
+        },
+        "EVENT": {
+          "first_ms": 211.35,
+          "complete_ms": 2371.41,
+          "attribution_ms": 2159.0,
+          "mode": "isolated_scores"
+        },
+        "COMBAT": {
+          "first_ms": 57.38,
+          "complete_ms": 57.41,
+          "attribution_ms": 0,
+          "mode": "combat_skipped"
+        }
+      },
+      {
+        "MAP": {
+          "first_ms": 164.73,
+          "complete_ms": 1747.6,
+          "attribution_ms": 1581.04,
+          "mode": "isolated_scores"
+        },
+        "CARD_REWARD": {
+          "first_ms": 192.69,
+          "complete_ms": 5642.02,
+          "attribution_ms": 5447.72,
+          "mode": "isolated_scores"
+        },
+        "SHOP": {
+          "first_ms": 265.19,
+          "complete_ms": 4936.7,
+          "attribution_ms": 4668.69,
+          "mode": "isolated_scores"
+        },
+        "REST": {
+          "first_ms": 274.13,
+          "complete_ms": 1671.65,
+          "attribution_ms": 1395.86,
+          "mode": "isolated_scores"
+        },
+        "EVENT": {
+          "first_ms": 205.19,
+          "complete_ms": 2193.46,
+          "attribution_ms": 1986.98,
+          "mode": "isolated_scores"
+        },
+        "COMBAT": {
+          "first_ms": 74.09,
+          "complete_ms": 74.15,
+          "attribution_ms": 0,
+          "mode": "combat_skipped"
+        }
+      },
+      {
+        "MAP": {
+          "first_ms": 208.61,
+          "complete_ms": 2262.29,
+          "attribution_ms": 2051.78,
+          "mode": "isolated_scores"
+        },
+        "CARD_REWARD": {
+          "first_ms": 194.63,
+          "complete_ms": 5550.44,
+          "attribution_ms": 5353.74,
+          "mode": "isolated_scores"
+        },
+        "SHOP": {
+          "first_ms": 254.06,
+          "complete_ms": 4471.29,
+          "attribution_ms": 4214.91,
+          "mode": "isolated_scores"
+        },
+        "REST": {
+          "first_ms": 272.75,
+          "complete_ms": 1751.79,
+          "attribution_ms": 1477.51,
+          "mode": "isolated_scores"
+        },
+        "EVENT": {
+          "first_ms": 216.14,
+          "complete_ms": 2352.2,
+          "attribution_ms": 2134.63,
+          "mode": "isolated_scores"
+        },
+        "COMBAT": {
+          "first_ms": 70.6,
+          "complete_ms": 70.66,
+          "attribution_ms": 0,
+          "mode": "combat_skipped"
+        }
+      }
+    ],
+    "attribution_mode": "isolated_scores"
+  }
+}

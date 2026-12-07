@@ -1,0 +1,486 @@
+diff --git a/src/Sts2Sim.Core/Models/RelicModel.cs b/src/Sts2Sim.Core/Models/RelicModel.cs
+index 14a2499..91c955f 100644
+--- a/src/Sts2Sim.Core/Models/RelicModel.cs
++++ b/src/Sts2Sim.Core/Models/RelicModel.cs
+@@ -83,6 +83,8 @@ public abstract class RelicModel : AbstractModel, ICombatStateDescriptionContrib
+ 
+     public int StackCount { get; private set; } = 1;
+ 
++    public virtual int DisplayAmount => StackCount;
++
+     public void IncrementStackCount()
+     {
+         AssertMutable();
+diff --git a/src/Sts2Sim.Core/Rl/ObservationEncoder.cs b/src/Sts2Sim.Core/Rl/ObservationEncoder.cs
+index 23c5ca2..1c42d5a 100644
+--- a/src/Sts2Sim.Core/Rl/ObservationEncoder.cs
++++ b/src/Sts2Sim.Core/Rl/ObservationEncoder.cs
+@@ -411,8 +411,7 @@ public static class ObservationEncoder
+             enemies,
+             EncodeMap(runState),
+             player.Relics
+-                .Select(relic => new RelicSnapshot(relic.Id.ToString(),
+-                    relic is Models.Relics.PaelsWing wing ? wing.DisplayAmount : relic.StackCount))
++                .Select(relic => new RelicSnapshot(relic.Id.ToString(), relic.DisplayAmount))
+                 .ToList(),
+             player.PotionSlots
+                 .OfType<PotionModel>()
+diff --git a/src/Sts2Sim.Core/Models/Relics/BoneTea.cs b/src/Sts2Sim.Core/Models/Relics/BoneTea.cs
+index 75a1980..8abc407 100644
+--- a/src/Sts2Sim.Core/Models/Relics/BoneTea.cs
++++ b/src/Sts2Sim.Core/Models/Relics/BoneTea.cs
+@@ -11,6 +11,7 @@ public sealed class BoneTea : RelicModel
+     private int _combatsLeft = 1;
+ 
+     public override RelicRarity Rarity => RelicRarity.Event;
++    public override int DisplayAmount => CombatsLeft;
+ 
+     public override bool IsUsedUp => _combatsLeft <= 0;
+ 
+diff --git a/src/Sts2Sim.Core/Models/Relics/BookOfFiveRings.cs b/src/Sts2Sim.Core/Models/Relics/BookOfFiveRings.cs
+index 075878c..9a72147 100644
+--- a/src/Sts2Sim.Core/Models/Relics/BookOfFiveRings.cs
++++ b/src/Sts2Sim.Core/Models/Relics/BookOfFiveRings.cs
+@@ -10,7 +10,7 @@ public sealed class BookOfFiveRings : RelicModel
+ 
+     public override RelicRarity Rarity => RelicRarity.Common;
+ 
+-    public int DisplayAmount => _cardsAdded % 5;
++    public override int DisplayAmount => _cardsAdded % 5;
+ 
+     public override async Task AfterCardChangedPiles(
+         CardModel card,
+diff --git a/src/Sts2Sim.Core/Models/Relics/BrilliantScarf.cs b/src/Sts2Sim.Core/Models/Relics/BrilliantScarf.cs
+index cc0f70f..390a3c2 100644
+--- a/src/Sts2Sim.Core/Models/Relics/BrilliantScarf.cs
++++ b/src/Sts2Sim.Core/Models/Relics/BrilliantScarf.cs
+@@ -7,6 +7,7 @@ public sealed class BrilliantScarf : RelicModel
+ {
+     private int _cardsPlayed;
+     public override RelicRarity Rarity => RelicRarity.Ancient;
++    public override int DisplayAmount => _cardsPlayed;
+     public override bool TryModifyEnergyCostInCombatLate(CardModel card, decimal originalCost, out decimal modifiedCost)
+     {
+         modifiedCost = originalCost;
+diff --git a/src/Sts2Sim.Core/Models/Relics/Byrdpip.cs b/src/Sts2Sim.Core/Models/Relics/Byrdpip.cs
+index fcf4454..43b981a 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Byrdpip.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Byrdpip.cs
+@@ -34,6 +34,7 @@ public sealed class Byrdpip : RelicModel
+     }
+ 
+     public override RelicRarity Rarity => RelicRarity.Event;
++    public override int DisplayAmount => Math.Min(_swoopsPlayed, PlaysToEvolve);
+ 
+     /// <summary>Source [SavedProperty] setter recompute on load (field restore bypasses the setter).</summary>
+     internal override void RefreshStatusAfterLoad() =>
+diff --git a/src/Sts2Sim.Core/Models/Relics/EmberTea.cs b/src/Sts2Sim.Core/Models/Relics/EmberTea.cs
+index b509d13..ad1a8fe 100644
+--- a/src/Sts2Sim.Core/Models/Relics/EmberTea.cs
++++ b/src/Sts2Sim.Core/Models/Relics/EmberTea.cs
+@@ -10,6 +10,7 @@ public sealed class EmberTea : RelicModel
+     private int _combatsLeft = 5;
+ 
+     public override RelicRarity Rarity => RelicRarity.Event;
++    public override int DisplayAmount => CombatsLeft;
+ 
+     public override bool IsUsedUp => _combatsLeft <= 0;
+ 
+diff --git a/src/Sts2Sim.Core/Models/Relics/FakeHappyFlower.cs b/src/Sts2Sim.Core/Models/Relics/FakeHappyFlower.cs
+index c4fbcb6..e4d0729 100644
+--- a/src/Sts2Sim.Core/Models/Relics/FakeHappyFlower.cs
++++ b/src/Sts2Sim.Core/Models/Relics/FakeHappyFlower.cs
+@@ -16,6 +16,7 @@ public sealed class FakeHappyFlower : RelicModel
+     private bool _grantEnergyThisTurn;
+ 
+     public override RelicRarity Rarity => RelicRarity.Event;
++    public override int DisplayAmount => _turnsSeen;
+ 
+     public override int MerchantCost => 50;
+ 
+diff --git a/src/Sts2Sim.Core/Models/Relics/FishingRod.cs b/src/Sts2Sim.Core/Models/Relics/FishingRod.cs
+index b4e7bc0..e319c82 100644
+--- a/src/Sts2Sim.Core/Models/Relics/FishingRod.cs
++++ b/src/Sts2Sim.Core/Models/Relics/FishingRod.cs
+@@ -7,6 +7,7 @@ namespace Sts2Sim.Core.Models.Relics;
+ public sealed class FishingRod : RelicModel
+ {
+     public override RelicRarity Rarity => RelicRarity.Ancient;
++    public override int DisplayAmount => CombatsSeen % 3;
+ 
+     public int CombatsSeen { get; private set; }
+ 
+diff --git a/src/Sts2Sim.Core/Models/Relics/GalacticDust.cs b/src/Sts2Sim.Core/Models/Relics/GalacticDust.cs
+index 9828366..eb5d52a 100644
+--- a/src/Sts2Sim.Core/Models/Relics/GalacticDust.cs
++++ b/src/Sts2Sim.Core/Models/Relics/GalacticDust.cs
+@@ -16,6 +16,7 @@ public sealed class GalacticDust : RelicModel
+         Status = _starsSpent == StarsThreshold - 1 ? RelicStatus.Active : RelicStatus.Normal;
+ 
+     public override RelicRarity Rarity => RelicRarity.Uncommon;
++    public override int DisplayAmount => _starsSpent % StarsThreshold;
+ 
+     /// <summary>Source [SavedProperty] setter recompute on load (field restore bypasses the setter).</summary>
+     internal override void RefreshStatusAfterLoad() => UpdateStatus();
+diff --git a/src/Sts2Sim.Core/Models/Relics/Girya.cs b/src/Sts2Sim.Core/Models/Relics/Girya.cs
+index 14b554d..1912e1e 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Girya.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Girya.cs
+@@ -18,6 +18,7 @@ public sealed class Girya : RelicModel
+     }
+ 
+     public override RelicRarity Rarity => RelicRarity.Rare;
++    public override int DisplayAmount => _timesLifted;
+ 
+     public override void ModifyAvailableRestSiteDecisions(IRunState runState, Player player, List<RestSiteDecision> decisions)
+     {
+diff --git a/src/Sts2Sim.Core/Models/Relics/HappyFlower.cs b/src/Sts2Sim.Core/Models/Relics/HappyFlower.cs
+index 0b8e32d..2118937 100644
+--- a/src/Sts2Sim.Core/Models/Relics/HappyFlower.cs
++++ b/src/Sts2Sim.Core/Models/Relics/HappyFlower.cs
+@@ -16,6 +16,7 @@ public sealed class HappyFlower : RelicModel
+     private bool _grantEnergyThisTurn;
+ 
+     public override RelicRarity Rarity => RelicRarity.Common;
++    public override int DisplayAmount => _turnCounter;
+ 
+     public override Task BeforeSideTurnStart(
+         CombatSide side,
+diff --git a/src/Sts2Sim.Core/Models/Relics/IronClub.cs b/src/Sts2Sim.Core/Models/Relics/IronClub.cs
+index 945a774..a484789 100644
+--- a/src/Sts2Sim.Core/Models/Relics/IronClub.cs
++++ b/src/Sts2Sim.Core/Models/Relics/IronClub.cs
+@@ -11,6 +11,7 @@ public sealed class IronClub : RelicModel
+ 
+     private int _cardsPlayed;
+     public override RelicRarity Rarity => RelicRarity.Ancient;
++    public override int DisplayAmount => _cardsPlayed % CardsThreshold;
+ 
+     /// <summary>Source [SavedProperty] setter recompute on load (field restore bypasses the setter).</summary>
+     internal override void RefreshStatusAfterLoad() =>
+diff --git a/src/Sts2Sim.Core/Models/Relics/JossPaper.cs b/src/Sts2Sim.Core/Models/Relics/JossPaper.cs
+index af5467d..56198d0 100644
+--- a/src/Sts2Sim.Core/Models/Relics/JossPaper.cs
++++ b/src/Sts2Sim.Core/Models/Relics/JossPaper.cs
+@@ -19,6 +19,7 @@ public sealed class JossPaper : RelicModel
+         Status = _cardsExhausted == ExhaustsPerDraw - 1 ? RelicStatus.Active : RelicStatus.Normal;
+ 
+     public override RelicRarity Rarity => RelicRarity.Uncommon;
++    public override int DisplayAmount => _cardsExhausted;
+ 
+     /// <summary>Source [SavedProperty] setter recompute on load (field restore bypasses the setter).</summary>
+     internal override void RefreshStatusAfterLoad() => UpdateStatus();
+diff --git a/src/Sts2Sim.Core/Models/Relics/Kunai.cs b/src/Sts2Sim.Core/Models/Relics/Kunai.cs
+index 87d48ed..fd34060 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Kunai.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Kunai.cs
+@@ -20,6 +20,7 @@ public sealed class Kunai : RelicModel
+             : RelicStatus.Normal;
+ 
+     public override RelicRarity Rarity => RelicRarity.Rare;
++    public override int DisplayAmount => _attacksThisTurn % AttacksThreshold;
+ 
+     public override Task BeforeSideTurnStart(
+         CombatSide side,
+diff --git a/src/Sts2Sim.Core/Models/Relics/Kusarigama.cs b/src/Sts2Sim.Core/Models/Relics/Kusarigama.cs
+index c03826c..77201fa 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Kusarigama.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Kusarigama.cs
+@@ -20,6 +20,7 @@ public sealed class Kusarigama : RelicModel
+             : RelicStatus.Normal;
+ 
+     public override RelicRarity Rarity => RelicRarity.Uncommon;
++    public override int DisplayAmount => _attacksThisTurn % AttacksThreshold;
+ 
+     public override Task BeforeCombatStart()
+     {
+diff --git a/src/Sts2Sim.Core/Models/Relics/LastingCandy.cs b/src/Sts2Sim.Core/Models/Relics/LastingCandy.cs
+index 1405d61..b2f1c82 100644
+--- a/src/Sts2Sim.Core/Models/Relics/LastingCandy.cs
++++ b/src/Sts2Sim.Core/Models/Relics/LastingCandy.cs
+@@ -13,6 +13,7 @@ public sealed class LastingCandy : RelicModel
+     private int _combatRewardsSeen;
+ 
+     public override RelicRarity Rarity => RelicRarity.Uncommon;
++    public override int DisplayAmount => _combatRewardsSeen % 2;
+ 
+     // The source excludes the first Ironclad run when NumberOfRuns == 0. Our all-unlocked
+     // perfect-save assumption implies prior runs, and we do not track cross-run counts.
+diff --git a/src/Sts2Sim.Core/Models/Relics/LetterOpener.cs b/src/Sts2Sim.Core/Models/Relics/LetterOpener.cs
+index 2edb946..ce7a892 100644
+--- a/src/Sts2Sim.Core/Models/Relics/LetterOpener.cs
++++ b/src/Sts2Sim.Core/Models/Relics/LetterOpener.cs
+@@ -20,6 +20,7 @@ public sealed class LetterOpener : RelicModel
+             : RelicStatus.Normal;
+ 
+     public override RelicRarity Rarity => RelicRarity.Uncommon;
++    public override int DisplayAmount => _skillsThisTurn % SkillsThreshold;
+ 
+     public override Task BeforeCombatStart()
+     {
+diff --git a/src/Sts2Sim.Core/Models/Relics/Metronome.cs b/src/Sts2Sim.Core/Models/Relics/Metronome.cs
+index d4a6d80..f494343 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Metronome.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Metronome.cs
+@@ -18,6 +18,7 @@ public sealed class Metronome : RelicModel
+         Status = _orbsChanneled == OrbCount - 1 ? RelicStatus.Active : RelicStatus.Normal;
+ 
+     public override RelicRarity Rarity => RelicRarity.Rare;
++    public override int DisplayAmount => Math.Min(_orbsChanneled, OrbCount);
+ 
+     public override Task AfterRoomEntered(AbstractRoom room)
+     {
+diff --git a/src/Sts2Sim.Core/Models/Relics/Nunchaku.cs b/src/Sts2Sim.Core/Models/Relics/Nunchaku.cs
+index 0859387..9e93070 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Nunchaku.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Nunchaku.cs
+@@ -10,6 +10,7 @@ public sealed class Nunchaku : RelicModel
+     private int _attacksPlayed;
+ 
+     public override RelicRarity Rarity => RelicRarity.Uncommon;
++    public override int DisplayAmount => _attacksPlayed % AttacksThreshold;
+ 
+     /// <summary>Source [SavedProperty] setter recompute on load (field restore bypasses the setter).</summary>
+     internal override void RefreshStatusAfterLoad() =>
+diff --git a/src/Sts2Sim.Core/Models/Relics/OrnamentalFan.cs b/src/Sts2Sim.Core/Models/Relics/OrnamentalFan.cs
+index 6785810..ed5e432 100644
+--- a/src/Sts2Sim.Core/Models/Relics/OrnamentalFan.cs
++++ b/src/Sts2Sim.Core/Models/Relics/OrnamentalFan.cs
+@@ -22,6 +22,7 @@ public sealed class OrnamentalFan : RelicModel
+                 : RelicStatus.Normal;
+ 
+     public override RelicRarity Rarity => RelicRarity.Uncommon;
++    public override int DisplayAmount => _attacksThisTurn % AttacksThreshold;
+ 
+     public override Task BeforeSideTurnStart(
+         CombatSide side,
+diff --git a/src/Sts2Sim.Core/Models/Relics/PaelsFlesh.cs b/src/Sts2Sim.Core/Models/Relics/PaelsFlesh.cs
+index 5b8057e..2671f0c 100644
+--- a/src/Sts2Sim.Core/Models/Relics/PaelsFlesh.cs
++++ b/src/Sts2Sim.Core/Models/Relics/PaelsFlesh.cs
+@@ -8,6 +8,7 @@ namespace Sts2Sim.Core.Models.Relics;
+ public sealed class PaelsFlesh : RelicModel
+ {
+     public override RelicRarity Rarity => RelicRarity.Ancient;
++    public override int DisplayAmount => Owner?.PlayerCombatState?.TurnNumber ?? 1;
+     public override decimal ModifyMaxEnergy(Player player, decimal amount) =>
+         player == Owner && player.PlayerCombatState?.TurnNumber >= 3 ? amount + 1m : amount;
+ 
+diff --git a/src/Sts2Sim.Core/Models/Relics/PaelsLegion.cs b/src/Sts2Sim.Core/Models/Relics/PaelsLegion.cs
+index 8400059..8f3b1c1 100644
+--- a/src/Sts2Sim.Core/Models/Relics/PaelsLegion.cs
++++ b/src/Sts2Sim.Core/Models/Relics/PaelsLegion.cs
+@@ -15,6 +15,7 @@ public sealed class PaelsLegion : RelicModel
+     private int _cooldown;
+     private CardPlay? _affectedCardPlay;
+     public override RelicRarity Rarity => RelicRarity.Ancient;
++    public override int DisplayAmount => IsCanonical || Owner?.Creature.CombatState?.IsLiveCombat() != true || _cooldown <= 0 ? -1 : _cooldown;
+     public override bool AddsPet => true;
+ 
+ 
+diff --git a/src/Sts2Sim.Core/Models/Relics/PaelsTooth.cs b/src/Sts2Sim.Core/Models/Relics/PaelsTooth.cs
+index 36dd974..2a502c8 100644
+--- a/src/Sts2Sim.Core/Models/Relics/PaelsTooth.cs
++++ b/src/Sts2Sim.Core/Models/Relics/PaelsTooth.cs
+@@ -14,6 +14,7 @@ public sealed class PaelsTooth : RelicModel
+     private List<CardModel> _removedCards = new();
+ 
+     public override RelicRarity Rarity => RelicRarity.Ancient;
++    public override int DisplayAmount => IsMutable ? _removedCards.Count : 0;
+     public override bool HasUponPickupEffect => true;
+ 
+     public override async Task AfterObtained()
+diff --git a/src/Sts2Sim.Core/Models/Relics/PaelsWing.cs b/src/Sts2Sim.Core/Models/Relics/PaelsWing.cs
+index f179b4a..0bbc2a7 100644
+--- a/src/Sts2Sim.Core/Models/Relics/PaelsWing.cs
++++ b/src/Sts2Sim.Core/Models/Relics/PaelsWing.cs
+@@ -13,7 +13,7 @@ public sealed class PaelsWing : RelicModel
+     private int _rewardsSacrificed;
+     public override RelicRarity Rarity => RelicRarity.Ancient;
+     public int RewardsSacrificed => _rewardsSacrificed;
+-    public int DisplayAmount => _rewardsSacrificed % 2;
++    public override int DisplayAmount => _rewardsSacrificed % 2;
+ 
+     public override bool TryModifyCardRewardAlternatives(
+         Player player, CardReward reward, List<CardRewardAlternative> alternatives)
+diff --git a/src/Sts2Sim.Core/Models/Relics/PenNib.cs b/src/Sts2Sim.Core/Models/Relics/PenNib.cs
+index 0575ddd..3318ddc 100644
+--- a/src/Sts2Sim.Core/Models/Relics/PenNib.cs
++++ b/src/Sts2Sim.Core/Models/Relics/PenNib.cs
+@@ -11,6 +11,7 @@ public sealed class PenNib : RelicModel
+     private CardPlay? _doubleDamagePlay;
+ 
+     public override RelicRarity Rarity => RelicRarity.Uncommon;
++    public override int DisplayAmount => _attacksPlayed % 10;
+ 
+     /// <summary>Source [SavedProperty] setter recompute on load (field restore bypasses the setter).</summary>
+     internal override void RefreshStatusAfterLoad() =>
+diff --git a/src/Sts2Sim.Core/Models/Relics/Pendulum.cs b/src/Sts2Sim.Core/Models/Relics/Pendulum.cs
+index 7f339d3..3e5a6a2 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Pendulum.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Pendulum.cs
+@@ -11,6 +11,7 @@ public sealed class Pendulum : RelicModel
+     private int _turnCounter;
+ 
+     public override RelicRarity Rarity => RelicRarity.Common;
++    public override int DisplayAmount => _turnCounter;
+ 
+     // 原版 Pendulum.BeforeHandDraw：TurnsSeen = (TurnsSeen + 1) % Turns，初值 0（新获得的遗物第 3、6… 次抽手牌时归零）；
+     // 计数只在持有者抽手牌前推进，Status 在 TurnsSeen == Turns - 1 时为 Active。
+diff --git a/src/Sts2Sim.Core/Models/Relics/Pocketwatch.cs b/src/Sts2Sim.Core/Models/Relics/Pocketwatch.cs
+index 18a8b2c..89662c9 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Pocketwatch.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Pocketwatch.cs
+@@ -31,6 +31,7 @@ public sealed class Pocketwatch : RelicModel
+     public bool CanStillTriggerThisTurnSnapshot => CanStillTriggerThisTurn;
+ 
+     public override RelicRarity Rarity => RelicRarity.Rare;
++    public override int DisplayAmount => _cardsPlayedThisTurn;
+ 
+     public override Task AfterCardPlayed(CardPlay cardPlay)
+     {
+diff --git a/src/Sts2Sim.Core/Models/Relics/PollinousCore.cs b/src/Sts2Sim.Core/Models/Relics/PollinousCore.cs
+index 84e6261..604ab10 100644
+--- a/src/Sts2Sim.Core/Models/Relics/PollinousCore.cs
++++ b/src/Sts2Sim.Core/Models/Relics/PollinousCore.cs
+@@ -14,6 +14,7 @@ public sealed class PollinousCore : RelicModel
+         Status = _handsSeen == TurnsThreshold - 1 ? RelicStatus.Active : RelicStatus.Normal;
+ 
+     public override RelicRarity Rarity => RelicRarity.Event;
++    public override int DisplayAmount => _handsSeen;
+ 
+     /// <summary>Source [SavedProperty] setter recompute on load (field restore bypasses the setter).</summary>
+     internal override void RefreshStatusAfterLoad() => UpdateStatus();
+diff --git a/src/Sts2Sim.Core/Models/Relics/PumpkinCandle.cs b/src/Sts2Sim.Core/Models/Relics/PumpkinCandle.cs
+index 1321a96..240ee68 100644
+--- a/src/Sts2Sim.Core/Models/Relics/PumpkinCandle.cs
++++ b/src/Sts2Sim.Core/Models/Relics/PumpkinCandle.cs
+@@ -9,6 +9,7 @@ public sealed class PumpkinCandle : RelicModel
+ {
+     public int KindleCount { get; private set; }
+     public override RelicRarity Rarity => RelicRarity.Ancient;
++    public override int DisplayAmount => KindleCount;
+     public override Task AfterObtained() { Rekindle(); return Task.CompletedTask; }
+     public void Rekindle() { AssertMutable(); KindleCount += 5; }
+     public override void ModifyAvailableRestSiteDecisions(IRunState runState, Player player, List<RestSiteDecision> decisions)
+diff --git a/src/Sts2Sim.Core/Models/Relics/Shuriken.cs b/src/Sts2Sim.Core/Models/Relics/Shuriken.cs
+index 1c65f97..9a2ce05 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Shuriken.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Shuriken.cs
+@@ -20,6 +20,7 @@ public sealed class Shuriken : RelicModel
+             : RelicStatus.Normal;
+ 
+     public override RelicRarity Rarity => RelicRarity.Rare;
++    public override int DisplayAmount => _attacksThisTurn % AttacksThreshold;
+ 
+     public override Task BeforeSideTurnStart(
+         CombatSide side,
+diff --git a/src/Sts2Sim.Core/Models/Relics/SilverCrucible.cs b/src/Sts2Sim.Core/Models/Relics/SilverCrucible.cs
+index c92f57c..dc29f21 100644
+--- a/src/Sts2Sim.Core/Models/Relics/SilverCrucible.cs
++++ b/src/Sts2Sim.Core/Models/Relics/SilverCrucible.cs
+@@ -9,6 +9,7 @@ namespace Sts2Sim.Core.Models.Relics;
+ public sealed class SilverCrucible : RelicModel
+ {
+     public override RelicRarity Rarity => RelicRarity.Ancient;
++    public override int DisplayAmount => 3 - TimesUsed;
+ 
+     public int TimesUsed { get; private set; }
+ 
+diff --git a/src/Sts2Sim.Core/Models/Relics/StoneCalendar.cs b/src/Sts2Sim.Core/Models/Relics/StoneCalendar.cs
+index 4538323..24c64a1 100644
+--- a/src/Sts2Sim.Core/Models/Relics/StoneCalendar.cs
++++ b/src/Sts2Sim.Core/Models/Relics/StoneCalendar.cs
+@@ -12,6 +12,7 @@ public sealed class StoneCalendar : RelicModel
+     private bool _shouldTriggerThisTurn;
+ 
+     public override RelicRarity Rarity => RelicRarity.Rare;
++    public override int DisplayAmount => IsCanonical || Owner?.Creature.CombatState?.IsLiveCombat() != true ? -1 : Owner.PlayerCombatState is { TurnNumber: < 7 } pcs ? pcs.TurnNumber : -1;
+ 
+     public override Task AfterSideTurnStart(
+         CombatSide side,
+diff --git a/src/Sts2Sim.Core/Models/Relics/SwordOfStone.cs b/src/Sts2Sim.Core/Models/Relics/SwordOfStone.cs
+index 13a9fac..cec16a2 100644
+--- a/src/Sts2Sim.Core/Models/Relics/SwordOfStone.cs
++++ b/src/Sts2Sim.Core/Models/Relics/SwordOfStone.cs
+@@ -9,6 +9,7 @@ public sealed class SwordOfStone : RelicModel
+     private int _eliteVictories;
+ 
+     public override RelicRarity Rarity => RelicRarity.Event;
++    public override int DisplayAmount => _eliteVictories;
+ 
+     public override async Task AfterCombatVictory()
+     {
+diff --git a/src/Sts2Sim.Core/Models/Relics/ToyBox.cs b/src/Sts2Sim.Core/Models/Relics/ToyBox.cs
+index 67fad4e..b2dc05f 100644
+--- a/src/Sts2Sim.Core/Models/Relics/ToyBox.cs
++++ b/src/Sts2Sim.Core/Models/Relics/ToyBox.cs
+@@ -13,7 +13,7 @@ public sealed class ToyBox : RelicModel
+     public override bool HasUponPickupEffect => true;
+     public override bool IsUsedUp => CombatsSeen >= RelicCount * CombatsPerMelt;
+     public int CombatsSeen { get; private set; }
+-    public int DisplayAmount => CombatsSeen % CombatsPerMelt;
++    public override int DisplayAmount => CombatsSeen % CombatsPerMelt;
+ 
+     public override async Task AfterObtained()
+     {
+diff --git a/src/Sts2Sim.Core/Models/Relics/TuningFork.cs b/src/Sts2Sim.Core/Models/Relics/TuningFork.cs
+index 8f3dde8..a9e48d0 100644
+--- a/src/Sts2Sim.Core/Models/Relics/TuningFork.cs
++++ b/src/Sts2Sim.Core/Models/Relics/TuningFork.cs
+@@ -16,6 +16,7 @@ public sealed class TuningFork : RelicModel
+         Status = _skillsPlayed == SkillsThreshold - 1 ? RelicStatus.Active : RelicStatus.Normal;
+ 
+     public override RelicRarity Rarity => RelicRarity.Uncommon;
++    public override int DisplayAmount => _skillsPlayed;
+ 
+     /// <summary>Source [SavedProperty] setter recompute on load (field restore bypasses the setter).</summary>
+     internal override void RefreshStatusAfterLoad() => UpdateStatus();
+diff --git a/src/Sts2Sim.Core/Models/Relics/VelvetChoker.cs b/src/Sts2Sim.Core/Models/Relics/VelvetChoker.cs
+index 1334b60..92d3228 100644
+--- a/src/Sts2Sim.Core/Models/Relics/VelvetChoker.cs
++++ b/src/Sts2Sim.Core/Models/Relics/VelvetChoker.cs
+@@ -12,6 +12,7 @@ public sealed class VelvetChoker : RelicModel
+     private const int MaxCardsPerTurn = 6;
+ 
+     public override RelicRarity Rarity => RelicRarity.Ancient;
++    public override int DisplayAmount => IsCanonical ? 0 : CardPlaysStartedThisTurn;
+     public override decimal ModifyMaxEnergy(Player player, decimal amount) => player == Owner ? amount + 1m : amount;
+     public override bool ShouldPlay(CardModel card, bool isAutoPlay) =>
+         card.Owner != Owner || CardPlaysStartedThisTurn < MaxCardsPerTurn;
+diff --git a/src/Sts2Sim.Core/Models/Relics/WingedBoots.cs b/src/Sts2Sim.Core/Models/Relics/WingedBoots.cs
+index b7676ac..2903756 100644
+--- a/src/Sts2Sim.Core/Models/Relics/WingedBoots.cs
++++ b/src/Sts2Sim.Core/Models/Relics/WingedBoots.cs
+@@ -8,6 +8,7 @@ namespace Sts2Sim.Core.Models.Relics;
+ public sealed class WingedBoots : RelicModel
+ {
+     public override RelicRarity Rarity => RelicRarity.Ancient;
++    public override int DisplayAmount => 3 - TimesUsed;
+ 
+     public int TimesUsed { get; private set; }
+ 
+diff --git a/src/Sts2Sim.Core/Models/Relics/WongosMysteryTicket.cs b/src/Sts2Sim.Core/Models/Relics/WongosMysteryTicket.cs
+index 37d2287..78f1fb0 100644
+--- a/src/Sts2Sim.Core/Models/Relics/WongosMysteryTicket.cs
++++ b/src/Sts2Sim.Core/Models/Relics/WongosMysteryTicket.cs
+@@ -15,6 +15,7 @@ public sealed class WongosMysteryTicket : RelicModel
+     private bool _gaveRelics;
+ 
+     public override RelicRarity Rarity => RelicRarity.Event;
++    public override int DisplayAmount => CombatsToActivate - _combatsFinished;
+ 
+     public override bool IsUsedUp => _gaveRelics;
+ 
+diff --git a/src/Sts2Sim.Core/Models/Relics/Wuppy.cs b/src/Sts2Sim.Core/Models/Relics/Wuppy.cs
+index aab722f..11b5d1b 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Wuppy.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Wuppy.cs
+@@ -27,6 +27,7 @@ public sealed class Wuppy : RelicModel
+     private Creature? _combatWuppy;
+ 
+     public override RelicRarity Rarity => RelicRarity.Event;
++    public override int DisplayAmount => CurrentHp;
+     public override bool AddsPet => true;
+ 
+     public int CurrentHp

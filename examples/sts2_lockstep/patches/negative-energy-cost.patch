@@ -1,0 +1,12 @@
+diff --git a/src/Sts2Sim.Core/Models/CardModel.cs b/src/Sts2Sim.Core/Models/CardModel.cs
+--- a/src/Sts2Sim.Core/Models/CardModel.cs
++++ b/src/Sts2Sim.Core/Models/CardModel.cs
+@@ -144,7 +144,7 @@ public abstract class CardModel : AbstractModel
+     {
+         hookModified = false;
+         int resolvedCost = ResolveLocalEnergyCost();
+-        if (IsXEnergyCost)
++        if (resolvedCost < 0 || IsXEnergyCost)
+             return resolvedCost;
+ 
+         if (CombatState is not ICombatState combatState)

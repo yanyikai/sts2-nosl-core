@@ -1,0 +1,27 @@
+{
+  "sha256": "f80436535d2fb6af15754542602ff54d406a6d3bd6ca5f06ef4de960ccfd757a",
+  "input_sha256": {
+    "formal02.jsonl.gz": "849bc7e97c514e2f598c306e50667c7ded4d6581dbaa5e7fded6744f7448b1dc",
+    "holdout02.jsonl.gz": "c14e66aeb89565d6974aa5624be7ac6539d6e356f3803dd94ca52523e368ae2c"
+  },
+  "holdout": {
+    "opening": {
+      "sampled": 3061,
+      "shown": 3056,
+      "survivors": 3004,
+      "covered": 2750,
+      "one_potion": 910,
+      "belt_n": 2544,
+      "belt_mae": 0.387611
+    },
+    "ongoing": {
+      "sampled": 3079,
+      "shown": 3062,
+      "survivors": 3009,
+      "covered": 2746,
+      "one_potion": 1268,
+      "belt_n": 2372,
+      "belt_mae": 0.181157
+    }
+  }
+}

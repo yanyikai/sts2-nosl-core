@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(Sts2SimSource)/src/Sts2Sim.Core/Rooms/ISoloTreasureScreenSource.cs')">
+    <DefineConstants>$(DefineConstants);SOLO_TREASURE_SCREENS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(Sts2SimSource)/src/Sts2Sim.Core/Events/CrystalSphereVisibleCell.cs')">
+    <DefineConstants>$(DefineConstants);CRYSTAL_VISIBLE_CELLS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="Exists('$(Sts2SimSource)/src/Sts2Sim.Core/Models/MonsterModel.PlayerVisibleIntents.cs')">
+    <DefineConstants>$(DefineConstants);PLAYER_VISIBLE_INTENTS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(Sts2SimSource)/src/Sts2Sim.Core/Sts2Sim.Core.csproj" />
+  </ItemGroup>
+</Project>

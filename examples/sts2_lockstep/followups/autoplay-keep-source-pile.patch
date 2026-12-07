@@ -1,0 +1,18 @@
+diff --git a/src/Sts2Sim.Core/Commands/AutoPlayCmd.cs b/src/Sts2Sim.Core/Commands/AutoPlayCmd.cs
+index d2009b7..eb7232b 100644
+--- a/src/Sts2Sim.Core/Commands/AutoPlayCmd.cs
++++ b/src/Sts2Sim.Core/Commands/AutoPlayCmd.cs
+@@ -222,9 +222,10 @@ public static class AutoPlayCmd
+                 continue;
+             }
+ 
+-            // Generic CardCmd.AutoPlay attempts reject terminal combat before entering a pile.
+-            // Only the draw-pile command preloads the complete batch.
+-            if (moveToPlay) CardPileCmd.Add(card, PileType.Play);
++            // Native CardCmd.AutoPlay only adds cards with Pile == null to Play before ResourceInfo capture;
++            // cards already in Exhaust/Draw/Discard stay in their pile while EnergyValue is resolved (e.g. Bombardment
++            // and Uproar under VoidFormPower), and OnPlayWrapper moves them to Play afterwards.
++            if (moveToPlay && card.Pile is null) CardPileCmd.Add(card, PileType.Play);
+ 
+             if (card.HasKeyword(CardKeyword.Unplayable))
+             {

@@ -1,0 +1,1869 @@
+{
+  "split": "test",
+  "device": "cuda",
+  "precision": "fp32",
+  "excluded_legacy": {
+    "IRONCLAD": {
+      "train": 0,
+      "val": 0,
+      "test": 0
+    },
+    "SILENT": {
+      "train": 0,
+      "val": 0,
+      "test": 0
+    },
+    "DEFECT": {
+      "train": 0,
+      "val": 0,
+      "test": 0
+    },
+    "REGENT": {
+      "train": 0,
+      "val": 0,
+      "test": 0
+    },
+    "NECROBINDER": {
+      "train": 0,
+      "val": 0,
+      "test": 0
+    },
+    "FOOL": {
+      "train": 0,
+      "val": 0,
+      "test": 0
+    }
+  },
+  "sha256": {
+    "vocab.json": "a6a7f3fac51541e404aaca4e13ded146d4f642fa353ca2480e8d37cab1ab4c77",
+    "catalog.json": "c97635b22832d751ebfddbe0856bd67aaaf82670565432e9020e1bd7430a5cf1"
+  },
+  "method": "Raw calibrated checkpoints. Pooled metrics weight cells or arrival rows equally. Potion arms use common terminal indices. Direction excludes observed ties. CI95 uses seed-clustered normal approximation. Low HP is <=35, before UI correction.",
+  "characters": {
+    "IRONCLAD": {
+      "sha256": {
+        "radar_test": "38e7c76ec0174a43d648e0963d2bf66b5fc2a1658011d19704165f37e9308342",
+        "arrival_test": "fbebd16544c504c9cc4af182e38cb1fc2b7244ce6d950e942e0bd410c651a71a",
+        "old": {
+          "RadarNet_v21_IRONCLAD.pt": "a3b1ff332afc0a0dbe725188727d193636826944b82d637c1139d91d24bcec91",
+          "ArrivalHPHead_v21_IRONCLAD.pt": "7a11a74ef1f199b3755c6bf251909081e529ede8fe98b1b290220f40bd300dfa"
+        },
+        "new": {
+          "RadarNet_v21_IRONCLAD.pt": "d5d8f9df1bcdecb6d452618b89a8b6b3cf86a56165cb01b01675f2b4f026c6fb",
+          "ArrivalHPHead_v21_IRONCLAD.pt": "5752c21b5163be55a1347b35888c32faf005f84afab0b2ba04bd142e5888301f"
+        }
+      },
+      "radar_rows": 7089,
+      "potion": {
+        "cells": 180,
+        "seeds": 20,
+        "valid_matched_repeats": 1440,
+        "dropped_repeat_indices": 0,
+        "natural_death": 0.16111111111111112,
+        "allin_death": 0.16875,
+        "increase": 13,
+        "tie": 160,
+        "decrease": 7,
+        "zero_delta_mae": 0.021527777777777778
+      },
+      "arrival": {
+        "rows": 3576,
+        "seeds": 40
+      },
+      "old": {
+        "overall": {
+          "n": 23779,
+          "death_mae": 0.06587263196706772,
+          "death_cell_mse": 0.018175773322582245,
+          "death_ece": 0.008610400567395609,
+          "death_mean": 0.4023432433605194,
+          "survivor_cells": 16599,
+          "surv_loss_mae": 5.960176944732666,
+          "low_hp_cells": 347,
+          "raw_p90_ge_hp": 0
+        },
+        "natural": {
+          "n": 180,
+          "death_mae": 0.04932992948849157,
+          "death_cell_mse": 0.010967407545198794,
+          "death_ece": 0.018845113563454825,
+          "death_mean": 0.1714286208152771
+        },
+        "allin_minus_natural": {
+          "mae": 0.04421368230815056,
+          "mean": -0.017785297706723213,
+          "pearson": -0.1947851693231986,
+          "direction_n": 20,
+          "direction_accuracy": 0.25
+        },
+        "arrival": {
+          "n_reached": 3552,
+          "n_wipes": 24,
+          "n_above_max": 310,
+          "door_hp_mae": 8.077791,
+          "door_hp_r": 0.7691,
+          "door_hp_mae_raw": 8.077791,
+          "door_hp_mae_clipped": 7.214052,
+          "door_hp_r_clipped": 0.7787,
+          "route_wipe_ece": 0.0011094970591116274,
+          "route_wipe_brier": 0.006564129421329776,
+          "route_wipe_both_classes": true
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 714,
+            "inv_rate": 0.0042,
+            "max_inv_pp": 2.771,
+            "grid_7hp_inv_rate": 0.0162,
+            "grid_7hp_max_inv_pp": 0.823,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 3.1e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 714,
+            "delta_death_r": 0.5128,
+            "delta_rem_hp_r": 0.4097,
+            "strict_dom_fp_gt05_rate": 0.0042,
+            "strict_dom_n": 706
+          },
+          "d4_relic_crn": {
+            "n_evals": 556,
+            "delta_death_r": 0.5883,
+            "delta_rem_hp_r": 0.5738,
+            "sign_acc_gt2pp": 0.8317
+          }
+        }
+      },
+      "new": {
+        "overall": {
+          "n": 23779,
+          "death_mae": 0.06363026797771454,
+          "death_cell_mse": 0.01702689565718174,
+          "death_ece": 0.004988001787427888,
+          "death_mean": 0.4002746045589447,
+          "survivor_cells": 16599,
+          "surv_loss_mae": 5.860178470611572,
+          "low_hp_cells": 347,
+          "raw_p90_ge_hp": 0
+        },
+        "natural": {
+          "n": 180,
+          "death_mae": 0.05072398530351165,
+          "death_cell_mse": 0.013218221682560578,
+          "death_ece": 0.016035827259636593,
+          "death_mean": 0.17169132828712463
+        },
+        "allin_minus_natural": {
+          "mae": 0.0412154194619739,
+          "mean": -0.006219418253749609,
+          "pearson": -0.14245824821144012,
+          "direction_n": 20,
+          "direction_accuracy": 0.35
+        },
+        "arrival": {
+          "n_reached": 3552,
+          "n_wipes": 24,
+          "n_above_max": 310,
+          "door_hp_mae": 8.148721,
+          "door_hp_r": 0.7698,
+          "door_hp_mae_raw": 8.148721,
+          "door_hp_mae_clipped": 7.284982,
+          "door_hp_r_clipped": 0.7813,
+          "route_wipe_ece": 0.009229569727142384,
+          "route_wipe_brier": 0.006789584434720249,
+          "route_wipe_both_classes": true
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 714,
+            "inv_rate": 0.0056,
+            "max_inv_pp": 1.351,
+            "grid_7hp_inv_rate": 0.0185,
+            "grid_7hp_max_inv_pp": 0.951,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 4.2e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 714,
+            "delta_death_r": 0.52,
+            "delta_rem_hp_r": 0.4058,
+            "strict_dom_fp_gt05_rate": 0.0085,
+            "strict_dom_n": 706
+          },
+          "d4_relic_crn": {
+            "n_evals": 556,
+            "delta_death_r": 0.5947,
+            "delta_rem_hp_r": 0.5578,
+            "sign_acc_gt2pp": 0.8317
+          }
+        },
+        "gates_training_gpu": {
+          "d1_hp_mono": {
+            "n_pairs": 714,
+            "inv_rate": 0.0056,
+            "max_inv_pp": 1.34,
+            "grid_7hp_inv_rate": 0.0185,
+            "grid_7hp_max_inv_pp": 0.952,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 2.3e-05
+          },
+          "d7_potion_policy_crn": {
+            "n_triples": 180,
+            "allin_vs_nat_delta_death_r": -0.1426,
+            "allin_vs_nat_delta_rem_hp_r": 0.52,
+            "allin_vs_nat_delta_pots_r": 0.8986,
+            "allin_vs_nopot_delta_death_r": 0.7268,
+            "allin_vs_nopot_delta_rem_hp_r": 0.7273,
+            "pred_allin_gt_nat_count": 71,
+            "true_allin_gt_nat_count": 13,
+            "true_allin_lt_nat_count": 7,
+            "true_allin_eq_nat_count": 160,
+            "mono_inv_allin_gt_nat_rate": 0.3944,
+            "mono_inv_nat_gt_nopot_rate": 0.0944,
+            "mono_inv_pots_rate": 0.0444
+          }
+        }
+      },
+      "new_minus_old": {
+        "door_hp_mae_raw": {
+          "n": 3552,
+          "clusters": 40,
+          "change": 0.07093025589579935,
+          "ci95": [
+            -0.17420916642465384,
+            0.31606967821625254
+          ]
+        },
+        "route_wipe_brier": {
+          "n": 3576,
+          "clusters": 40,
+          "change": 0.00022545501339047162,
+          "ci95": [
+            0.00016158162533810334,
+            0.0002893284014428399
+          ]
+        },
+        "overall_death_mae": {
+          "n": 23779,
+          "clusters": 237,
+          "change": -0.0022423586025765905,
+          "ci95": [
+            -0.003445118721830537,
+            -0.001039598483322644
+          ]
+        },
+        "natural_death_mae": {
+          "n": 180,
+          "clusters": 20,
+          "change": 0.0013940558150200863,
+          "ci95": [
+            -0.004975848414865482,
+            0.007763960044905654
+          ]
+        },
+        "delta_death_mae": {
+          "n": 180,
+          "clusters": 20,
+          "change": -0.002998262846176658,
+          "ci95": [
+            -0.009698719781646131,
+            0.0037021940892928143
+          ]
+        }
+      },
+      "collection": {
+        "n_seeds": 400,
+        "rows": {
+          "test": 3576,
+          "val": 3450,
+          "train": 28326
+        },
+        "sha256": "17a59fd49c328171f69898e32a7bef7269ed6027a15dc8cd1d3f713cb9ae7fbc",
+        "character": "IRONCLAD",
+        "device": "cpu",
+        "dtype": "bfloat16",
+        "workers": 50,
+        "shard_size": 1,
+        "train_only_smoke": false,
+        "manifest_sha256": "6680289c63c65c980f5485c2d5eb1d506ecfd1bb0866466c3d4d73f968ee4eb6",
+        "collector_sha256": "33a9bb2b81e98d654f7641ebb177496804bbcb15fc4338708a2c69d0757a51b8",
+        "matching_legacy_seed_sequences": 400,
+        "original_seed_count": 400,
+        "test": {
+          "rows": 3576,
+          "wipes": 24,
+          "above": 310,
+          "excess": 3068
+        },
+        "distinct_values": {
+          "elites_won": 13,
+          "bosses_won": 3,
+          "combats_won": 28,
+          "max_energy": 1,
+          "total_floor": 48,
+          "last_elite_encounter": 13
+        },
+        "legacy_sha256": "8f5507b985264fe4ab2007ff7918cfe03dcdf70f1944dc28e565c85539314d15"
+      }
+    },
+    "SILENT": {
+      "sha256": {
+        "radar_test": "5b138ec892ffc36c2c4424a8bed5dff48479d1138fd9ceeca818e51582782aa1",
+        "arrival_test": "8fdce2aca07d8a4346bb2f37c2b162bb4de518b5bd2aff6d8b238c79647494d8",
+        "old": {
+          "RadarNet_v21_SILENT.pt": "ff8b82fd42331182d24e4bc40841376122d47609cdea352cd6be6146e2945931",
+          "ArrivalHPHead_v21_SILENT.pt": "1a91745e5777b3736f7c75f4263d92af6036765aaa8a778ec2451e5387d2793d"
+        },
+        "new": {
+          "RadarNet_v21_SILENT.pt": "88f5a564be2622ad9d70bcbdbd0709dc683f092f7d533d3e1f2db06eee887676",
+          "ArrivalHPHead_v21_SILENT.pt": "07ea9d264023f40fa9fd0872876d769a37d6370f4b66773744f9b891f4221f51"
+        }
+      },
+      "radar_rows": 3021,
+      "potion": {
+        "cells": 177,
+        "seeds": 20,
+        "valid_matched_repeats": 1416,
+        "dropped_repeat_indices": 0,
+        "natural_death": 0.1362994350282486,
+        "allin_death": 0.1419491525423729,
+        "increase": 20,
+        "tie": 145,
+        "decrease": 12,
+        "zero_delta_mae": 0.03248587570621469
+      },
+      "arrival": {
+        "rows": 3626,
+        "seeds": 40
+      },
+      "old": {
+        "overall": {
+          "n": 6964,
+          "death_mae": 0.0698675587773323,
+          "death_cell_mse": 0.02314852550625801,
+          "death_ece": 0.008514329922529412,
+          "death_mean": 0.38322722911834717,
+          "survivor_cells": 4827,
+          "surv_loss_mae": 5.871938705444336,
+          "low_hp_cells": 453,
+          "raw_p90_ge_hp": 0
+        },
+        "natural": {
+          "n": 177,
+          "death_mae": 0.06544621195066262,
+          "death_cell_mse": 0.02148527475136248,
+          "death_ece": 0.028508053092801643,
+          "death_mean": 0.1444568932056427
+        },
+        "allin_minus_natural": {
+          "mae": 0.050030765190237185,
+          "mean": 0.005694829858839512,
+          "pearson": -0.0023880300810174117,
+          "direction_n": 32,
+          "direction_accuracy": 0.59375
+        },
+        "arrival": {
+          "n_reached": 3626,
+          "n_wipes": 0,
+          "n_above_max": 354,
+          "door_hp_mae": 9.10573,
+          "door_hp_r": 0.8474,
+          "door_hp_mae_raw": 9.10573,
+          "door_hp_mae_clipped": 8.153717,
+          "door_hp_r_clipped": 0.8502,
+          "route_wipe_ece": 0.0021673250012099743,
+          "route_wipe_brier": 2.8548247146077673e-05,
+          "route_wipe_both_classes": false
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1706,
+            "inv_rate": 0.0018,
+            "max_inv_pp": 0.632,
+            "grid_7hp_inv_rate": 0.0,
+            "grid_7hp_max_inv_pp": 0.0,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 7.6e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 476,
+            "delta_death_r": 0.4664,
+            "delta_rem_hp_r": 0.4807,
+            "strict_dom_fp_gt05_rate": 0.0022,
+            "strict_dom_n": 460
+          },
+          "d4_relic_crn": {
+            "n_evals": 238,
+            "delta_death_r": 0.5639,
+            "delta_rem_hp_r": 0.5804,
+            "sign_acc_gt2pp": 0.6667
+          }
+        }
+      },
+      "new": {
+        "overall": {
+          "n": 6964,
+          "death_mae": 0.07035656273365021,
+          "death_cell_mse": 0.022590434178709984,
+          "death_ece": 0.010268471878832916,
+          "death_mean": 0.38674408197402954,
+          "survivor_cells": 4827,
+          "surv_loss_mae": 5.977756500244141,
+          "low_hp_cells": 453,
+          "raw_p90_ge_hp": 2
+        },
+        "natural": {
+          "n": 177,
+          "death_mae": 0.0656811023223153,
+          "death_cell_mse": 0.02196725405030441,
+          "death_ece": 0.029586970669317383,
+          "death_mean": 0.1417756974697113
+        },
+        "allin_minus_natural": {
+          "mae": 0.04702717406309438,
+          "mean": 0.01417198684066534,
+          "pearson": 0.0525326787260366,
+          "direction_n": 32,
+          "direction_accuracy": 0.75
+        },
+        "arrival": {
+          "n_reached": 3626,
+          "n_wipes": 0,
+          "n_above_max": 354,
+          "door_hp_mae": 8.517748,
+          "door_hp_r": 0.841,
+          "door_hp_mae_raw": 8.517748,
+          "door_hp_mae_clipped": 7.565735,
+          "door_hp_r_clipped": 0.8476,
+          "route_wipe_ece": 0.004749284125864506,
+          "route_wipe_brier": 7.494920120552645e-05,
+          "route_wipe_both_classes": false
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1706,
+            "inv_rate": 0.0064,
+            "max_inv_pp": 2.534,
+            "grid_7hp_inv_rate": 0.0093,
+            "grid_7hp_max_inv_pp": 0.022,
+            "low_hp_trunc_viol_rate": 0.0068
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 0.000153
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 476,
+            "delta_death_r": 0.502,
+            "delta_rem_hp_r": 0.4172,
+            "strict_dom_fp_gt05_rate": 0.0109,
+            "strict_dom_n": 460
+          },
+          "d4_relic_crn": {
+            "n_evals": 238,
+            "delta_death_r": 0.5719,
+            "delta_rem_hp_r": 0.5807,
+            "sign_acc_gt2pp": 0.641
+          }
+        },
+        "gates_training_gpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1706,
+            "inv_rate": 0.0064,
+            "max_inv_pp": 2.547,
+            "grid_7hp_inv_rate": 0.0093,
+            "grid_7hp_max_inv_pp": 0.022,
+            "low_hp_trunc_viol_rate": 0.0068
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 0.000122
+          },
+          "d7_potion_policy_crn": {
+            "n_triples": 177,
+            "allin_vs_nat_delta_death_r": 0.0533,
+            "allin_vs_nat_delta_rem_hp_r": 0.3287,
+            "allin_vs_nat_delta_pots_r": 0.8885,
+            "allin_vs_nopot_delta_death_r": 0.4945,
+            "allin_vs_nopot_delta_rem_hp_r": 0.5185,
+            "pred_allin_gt_nat_count": 105,
+            "true_allin_gt_nat_count": 20,
+            "true_allin_lt_nat_count": 12,
+            "true_allin_eq_nat_count": 145,
+            "mono_inv_allin_gt_nat_rate": 0.5932,
+            "mono_inv_nat_gt_nopot_rate": 0.0791,
+            "mono_inv_pots_rate": 0.0282
+          }
+        }
+      },
+      "new_minus_old": {
+        "door_hp_mae_raw": {
+          "n": 3626,
+          "clusters": 40,
+          "change": -0.5879820790152095,
+          "ci95": [
+            -1.4403230730222103,
+            0.2643589149917914
+          ]
+        },
+        "route_wipe_brier": {
+          "n": 3626,
+          "clusters": 40,
+          "change": 4.640095405944878e-05,
+          "ci95": [
+            3.499421864701782e-05,
+            5.7807689471879746e-05
+          ]
+        },
+        "overall_death_mae": {
+          "n": 6964,
+          "clusters": 90,
+          "change": 0.0004890034762586526,
+          "ci95": [
+            -0.002245220990757023,
+            0.0032232279432743284
+          ]
+        },
+        "natural_death_mae": {
+          "n": 177,
+          "clusters": 20,
+          "change": 0.00023489037165267033,
+          "ci95": [
+            -0.005329346468922381,
+            0.005799127212227722
+          ]
+        },
+        "delta_death_mae": {
+          "n": 177,
+          "clusters": 20,
+          "change": -0.0030035911271428005,
+          "ci95": [
+            -0.007826672078373871,
+            0.0018194898240882704
+          ]
+        }
+      },
+      "collection": {
+        "n_seeds": 400,
+        "rows": {
+          "test": 3626,
+          "val": 3382,
+          "train": 27846
+        },
+        "sha256": "dbeff5e811add2a495462466aa2d18a5387bdee69483ed6c9d9519b829e0a662",
+        "character": "SILENT",
+        "device": "cpu",
+        "dtype": "bfloat16",
+        "workers": 50,
+        "shard_size": 1,
+        "train_only_smoke": false,
+        "manifest_sha256": "6680289c63c65c980f5485c2d5eb1d506ecfd1bb0866466c3d4d73f968ee4eb6",
+        "collector_sha256": "33a9bb2b81e98d654f7641ebb177496804bbcb15fc4338708a2c69d0757a51b8",
+        "matching_legacy_seed_sequences": 400,
+        "original_seed_count": 400,
+        "test": {
+          "rows": 3626,
+          "wipes": 0,
+          "above": 354,
+          "excess": 3452
+        },
+        "distinct_values": {
+          "elites_won": 13,
+          "bosses_won": 3,
+          "combats_won": 28,
+          "max_energy": 1,
+          "total_floor": 46,
+          "last_elite_encounter": 13
+        },
+        "legacy_sha256": "36904de226e3afde231ab23309f0b4fa57ca7de6e8f0de0477b1ea015bba4c7c"
+      }
+    },
+    "DEFECT": {
+      "sha256": {
+        "radar_test": "af221e68b906c12e8f08fb7a3f880112646b8ae1bff8d8dc766a1a71e6702351",
+        "arrival_test": "2f090586d76c2eeee87bef82081e598c0df1156f5d97e636826e622e8e2fdc1d",
+        "old": {
+          "RadarNet_v21_DEFECT.pt": "f81b3404fe242584970b82e8563ac1f5b1eca7c9de47dcaf8d1c0ea05422f5b6",
+          "ArrivalHPHead_v21_DEFECT.pt": "71414c74324b2b3cc6bad93fd2e0592979c7a5343f1219f76c2dedece4cc626f"
+        },
+        "new": {
+          "RadarNet_v21_DEFECT.pt": "38584292c0483a64bb991385b19af766647daf13c735f914c73989f75d69f6c1",
+          "ArrivalHPHead_v21_DEFECT.pt": "32565c968d839d9e588c2d7424a579b77c5b45728cc80a775c8a76e39fe19fdc"
+        }
+      },
+      "radar_rows": 2692,
+      "potion": {
+        "cells": 180,
+        "seeds": 20,
+        "valid_matched_repeats": 1440,
+        "dropped_repeat_indices": 0,
+        "natural_death": 0.14722222222222223,
+        "allin_death": 0.14305555555555555,
+        "increase": 7,
+        "tie": 157,
+        "decrease": 16,
+        "zero_delta_mae": 0.025
+      },
+      "arrival": {
+        "rows": 4032,
+        "seeds": 45
+      },
+      "old": {
+        "overall": {
+          "n": 5950,
+          "death_mae": 0.055750772356987,
+          "death_cell_mse": 0.01565227098762989,
+          "death_ece": 0.007252061325555839,
+          "death_mean": 0.34832286834716797,
+          "survivor_cells": 4387,
+          "surv_loss_mae": 5.625828266143799,
+          "low_hp_cells": 300,
+          "raw_p90_ge_hp": 0
+        },
+        "natural": {
+          "n": 180,
+          "death_mae": 0.048770053093839326,
+          "death_cell_mse": 0.01075470753971081,
+          "death_ece": 0.012875440442520711,
+          "death_mean": 0.13718856871128082
+        },
+        "allin_minus_natural": {
+          "mae": 0.03363476920238284,
+          "mean": 0.005159449763596058,
+          "pearson": 0.19212848649737138,
+          "direction_n": 23,
+          "direction_accuracy": 0.5652173913043478
+        },
+        "arrival": {
+          "n_reached": 4032,
+          "n_wipes": 0,
+          "n_above_max": 435,
+          "door_hp_mae": 8.369561,
+          "door_hp_r": 0.8063,
+          "door_hp_mae_raw": 8.369561,
+          "door_hp_mae_clipped": 7.322438,
+          "door_hp_r_clipped": 0.8259,
+          "route_wipe_ece": 0.008380173402584326,
+          "route_wipe_brier": 0.000736632399555914,
+          "route_wipe_both_classes": false
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1784,
+            "inv_rate": 0.0017,
+            "max_inv_pp": 1.803,
+            "grid_7hp_inv_rate": 0.0,
+            "grid_7hp_max_inv_pp": 0.0,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 1.5e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 532,
+            "delta_death_r": 0.3251,
+            "delta_rem_hp_r": 0.4212,
+            "strict_dom_fp_gt05_rate": 0.0038,
+            "strict_dom_n": 532
+          },
+          "d4_relic_crn": {
+            "n_evals": 266,
+            "delta_death_r": 0.7197,
+            "delta_rem_hp_r": 0.7216,
+            "sign_acc_gt2pp": 0.7586
+          }
+        }
+      },
+      "new": {
+        "overall": {
+          "n": 5950,
+          "death_mae": 0.057631801813840866,
+          "death_cell_mse": 0.016008155420422554,
+          "death_ece": 0.008173585629262844,
+          "death_mean": 0.3521350622177124,
+          "survivor_cells": 4387,
+          "surv_loss_mae": 5.880506992340088,
+          "low_hp_cells": 300,
+          "raw_p90_ge_hp": 1
+        },
+        "natural": {
+          "n": 180,
+          "death_mae": 0.04971325744841153,
+          "death_cell_mse": 0.010963156560602216,
+          "death_ece": 0.018054618562261263,
+          "death_mean": 0.14289385080337524
+        },
+        "allin_minus_natural": {
+          "mae": 0.03607870580867499,
+          "mean": 0.006770357023924589,
+          "pearson": 0.1759185143545103,
+          "direction_n": 23,
+          "direction_accuracy": 0.4782608695652174
+        },
+        "arrival": {
+          "n_reached": 4032,
+          "n_wipes": 0,
+          "n_above_max": 435,
+          "door_hp_mae": 8.298533,
+          "door_hp_r": 0.8174,
+          "door_hp_mae_raw": 8.298533,
+          "door_hp_mae_clipped": 7.25141,
+          "door_hp_r_clipped": 0.8371,
+          "route_wipe_ece": 0.005098838098915405,
+          "route_wipe_brier": 0.0005002441259375115,
+          "route_wipe_both_classes": false
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1784,
+            "inv_rate": 0.0107,
+            "max_inv_pp": 0.236,
+            "grid_7hp_inv_rate": 0.0185,
+            "grid_7hp_max_inv_pp": 0.02,
+            "low_hp_trunc_viol_rate": 0.0051
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 1.9e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 532,
+            "delta_death_r": 0.4138,
+            "delta_rem_hp_r": 0.4264,
+            "strict_dom_fp_gt05_rate": 0.0056,
+            "strict_dom_n": 532
+          },
+          "d4_relic_crn": {
+            "n_evals": 266,
+            "delta_death_r": 0.7519,
+            "delta_rem_hp_r": 0.7147,
+            "sign_acc_gt2pp": 0.7586
+          }
+        },
+        "gates_training_gpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1784,
+            "inv_rate": 0.0112,
+            "max_inv_pp": 0.298,
+            "grid_7hp_inv_rate": 0.0185,
+            "grid_7hp_max_inv_pp": 0.02,
+            "low_hp_trunc_viol_rate": 0.0051
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 1.5e-05
+          },
+          "d7_potion_policy_crn": {
+            "n_triples": 180,
+            "allin_vs_nat_delta_death_r": 0.1764,
+            "allin_vs_nat_delta_rem_hp_r": 0.4639,
+            "allin_vs_nat_delta_pots_r": 0.9103,
+            "allin_vs_nopot_delta_death_r": 0.7881,
+            "allin_vs_nopot_delta_rem_hp_r": 0.6945,
+            "pred_allin_gt_nat_count": 115,
+            "true_allin_gt_nat_count": 7,
+            "true_allin_lt_nat_count": 16,
+            "true_allin_eq_nat_count": 157,
+            "mono_inv_allin_gt_nat_rate": 0.6389,
+            "mono_inv_nat_gt_nopot_rate": 0.0556,
+            "mono_inv_pots_rate": 0.0167
+          }
+        }
+      },
+      "new_minus_old": {
+        "door_hp_mae_raw": {
+          "n": 4032,
+          "clusters": 45,
+          "change": -0.07102869694963806,
+          "ci95": [
+            -0.3933331628128366,
+            0.2512757689135605
+          ]
+        },
+        "route_wipe_brier": {
+          "n": 4032,
+          "clusters": 45,
+          "change": -0.00023638827361840268,
+          "ci95": [
+            -0.001295676283564987,
+            0.0008228997363281817
+          ]
+        },
+        "overall_death_mae": {
+          "n": 5950,
+          "clusters": 80,
+          "change": 0.001881028133566189,
+          "ci95": [
+            0.00013161252483163814,
+            0.0036304437423007397
+          ]
+        },
+        "natural_death_mae": {
+          "n": 180,
+          "clusters": 20,
+          "change": 0.0009432043545722146,
+          "ci95": [
+            -0.004995851467048153,
+            0.0068822601761925825
+          ]
+        },
+        "delta_death_mae": {
+          "n": 180,
+          "clusters": 20,
+          "change": 0.002443936606292149,
+          "ci95": [
+            -0.0018196779387597986,
+            0.006707551151344097
+          ]
+        }
+      },
+      "collection": {
+        "n_seeds": 450,
+        "rows": {
+          "test": 4032,
+          "val": 4072,
+          "train": 32664
+        },
+        "sha256": "9c720e142c6c29ffff5085a48beb0f6456eaea8a3ad7760f28910f3b11b302f5",
+        "character": "DEFECT",
+        "device": "cpu",
+        "dtype": "bfloat16",
+        "workers": 50,
+        "shard_size": 1,
+        "train_only_smoke": false,
+        "manifest_sha256": "6680289c63c65c980f5485c2d5eb1d506ecfd1bb0866466c3d4d73f968ee4eb6",
+        "collector_sha256": "33a9bb2b81e98d654f7641ebb177496804bbcb15fc4338708a2c69d0757a51b8",
+        "matching_legacy_seed_sequences": 450,
+        "original_seed_count": 450,
+        "test": {
+          "rows": 4032,
+          "wipes": 0,
+          "above": 435,
+          "excess": 4222
+        },
+        "distinct_values": {
+          "elites_won": 14,
+          "bosses_won": 3,
+          "combats_won": 28,
+          "max_energy": 1,
+          "total_floor": 48,
+          "last_elite_encounter": 13
+        },
+        "legacy_sha256": "f934d901cced4ec7e648f253d37ab575d5e657dda53e304415de73232427a13c"
+      }
+    },
+    "REGENT": {
+      "sha256": {
+        "radar_test": "62974520e5157f91729c03507263abc0ea6d05d7731a076b32172c076fac2f44",
+        "arrival_test": "3cf3812da4dd92d60cae6260dca3351fcab88ee81ea6287e59fdae18e2f486fe",
+        "old": {
+          "RadarNet_v21_REGENT.pt": "6ab856b8981f6a63cc2d5d31adcd04b70e8cbde7b7f78283089bcf5947755cf2",
+          "ArrivalHPHead_v21_REGENT.pt": "7f3166d56ac8dc0e9f6ea5bbf6d5affec664fd86bc7507234f0b6fa605c7edc8"
+        },
+        "new": {
+          "RadarNet_v21_REGENT.pt": "3ba56ff1f2ab9659b7fce8fe21f494a2afbb47378870987d6ef1ff641baa31a1",
+          "ArrivalHPHead_v21_REGENT.pt": "9bb2b82b122a269f474bec802393476339514289a3b64ec909e68fd346b84112"
+        }
+      },
+      "radar_rows": 2425,
+      "potion": {
+        "cells": 165,
+        "seeds": 20,
+        "valid_matched_repeats": 1319,
+        "dropped_repeat_indices": 1,
+        "natural_death": 0.1393939393939394,
+        "allin_death": 0.15378787878787878,
+        "increase": 21,
+        "tie": 137,
+        "decrease": 7,
+        "zero_delta_mae": 0.026515151515151516
+      },
+      "arrival": {
+        "rows": 4462,
+        "seeds": 50
+      },
+      "old": {
+        "overall": {
+          "n": 5112,
+          "death_mae": 0.0602244958281517,
+          "death_cell_mse": 0.016603983938694,
+          "death_ece": 0.01704626370488093,
+          "death_mean": 0.3411705791950226,
+          "survivor_cells": 3821,
+          "surv_loss_mae": 5.5973334312438965,
+          "low_hp_cells": 368,
+          "raw_p90_ge_hp": 0
+        },
+        "natural": {
+          "n": 165,
+          "death_mae": 0.051963029468637005,
+          "death_cell_mse": 0.013922485840324645,
+          "death_ece": 0.023278765098163574,
+          "death_mean": 0.132973313331604
+        },
+        "allin_minus_natural": {
+          "mae": 0.036982270093088146,
+          "mean": -0.009678184986114502,
+          "pearson": 0.018000210312685408,
+          "direction_n": 28,
+          "direction_accuracy": 0.6071428571428571
+        },
+        "arrival": {
+          "n_reached": 4462,
+          "n_wipes": 0,
+          "n_above_max": 527,
+          "door_hp_mae": 9.285997,
+          "door_hp_r": 0.8429,
+          "door_hp_mae_raw": 9.285997,
+          "door_hp_mae_clipped": 8.14839,
+          "door_hp_r_clipped": 0.8492,
+          "route_wipe_ece": 0.002381216734647751,
+          "route_wipe_brier": 1.4972138147349983e-05,
+          "route_wipe_both_classes": false
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1846,
+            "inv_rate": 0.0011,
+            "max_inv_pp": 0.135,
+            "grid_7hp_inv_rate": 0.0046,
+            "grid_7hp_max_inv_pp": 0.013,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 2.3e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 580,
+            "delta_death_r": 0.3812,
+            "delta_rem_hp_r": 0.3268,
+            "strict_dom_fp_gt05_rate": 0.0,
+            "strict_dom_n": 564
+          },
+          "d4_relic_crn": {
+            "n_evals": 290,
+            "delta_death_r": 0.5993,
+            "delta_rem_hp_r": 0.5354,
+            "sign_acc_gt2pp": 0.8113
+          }
+        }
+      },
+      "new": {
+        "overall": {
+          "n": 5112,
+          "death_mae": 0.061008770018815994,
+          "death_cell_mse": 0.016934679821133614,
+          "death_ece": 0.01830484239670196,
+          "death_mean": 0.3388254642486572,
+          "survivor_cells": 3821,
+          "surv_loss_mae": 5.664798259735107,
+          "low_hp_cells": 368,
+          "raw_p90_ge_hp": 1
+        },
+        "natural": {
+          "n": 165,
+          "death_mae": 0.04690324958221137,
+          "death_cell_mse": 0.010844922732502826,
+          "death_ece": 0.01713851105534669,
+          "death_mean": 0.12972775101661682
+        },
+        "allin_minus_natural": {
+          "mae": 0.03815642305375094,
+          "mean": -0.004648935049772263,
+          "pearson": 0.13886541027091234,
+          "direction_n": 28,
+          "direction_accuracy": 0.6785714285714286
+        },
+        "arrival": {
+          "n_reached": 4462,
+          "n_wipes": 0,
+          "n_above_max": 527,
+          "door_hp_mae": 9.032205,
+          "door_hp_r": 0.8491,
+          "door_hp_mae_raw": 9.032205,
+          "door_hp_mae_clipped": 7.894599,
+          "door_hp_r_clipped": 0.856,
+          "route_wipe_ece": 0.0026235098484903574,
+          "route_wipe_brier": 2.0721646983781342e-05,
+          "route_wipe_both_classes": false
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1846,
+            "inv_rate": 0.0022,
+            "max_inv_pp": 0.232,
+            "grid_7hp_inv_rate": 0.0139,
+            "grid_7hp_max_inv_pp": 0.033,
+            "low_hp_trunc_viol_rate": 0.0039
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 2.3e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 580,
+            "delta_death_r": 0.3969,
+            "delta_rem_hp_r": 0.3237,
+            "strict_dom_fp_gt05_rate": 0.0018,
+            "strict_dom_n": 564
+          },
+          "d4_relic_crn": {
+            "n_evals": 290,
+            "delta_death_r": 0.5797,
+            "delta_rem_hp_r": 0.5135,
+            "sign_acc_gt2pp": 0.8113
+          }
+        },
+        "gates_training_gpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1846,
+            "inv_rate": 0.0027,
+            "max_inv_pp": 0.243,
+            "grid_7hp_inv_rate": 0.0139,
+            "grid_7hp_max_inv_pp": 0.033,
+            "low_hp_trunc_viol_rate": 0.0039
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 1.5e-05
+          },
+          "d7_potion_policy_crn": {
+            "n_triples": 165,
+            "allin_vs_nat_delta_death_r": 0.1391,
+            "allin_vs_nat_delta_rem_hp_r": 0.3053,
+            "allin_vs_nat_delta_pots_r": 0.8734,
+            "allin_vs_nopot_delta_death_r": 0.6708,
+            "allin_vs_nopot_delta_rem_hp_r": 0.5543,
+            "pred_allin_gt_nat_count": 92,
+            "true_allin_gt_nat_count": 21,
+            "true_allin_lt_nat_count": 7,
+            "true_allin_eq_nat_count": 137,
+            "mono_inv_allin_gt_nat_rate": 0.5576,
+            "mono_inv_nat_gt_nopot_rate": 0.0667,
+            "mono_inv_pots_rate": 0.0545
+          }
+        }
+      },
+      "new_minus_old": {
+        "door_hp_mae_raw": {
+          "n": 4462,
+          "clusters": 50,
+          "change": -0.2537915641846864,
+          "ci95": [
+            -0.46331443509628767,
+            -0.04426869327308516
+          ]
+        },
+        "route_wipe_brier": {
+          "n": 4462,
+          "clusters": 50,
+          "change": 5.749508836431358e-06,
+          "ci95": [
+            1.7497837740692233e-06,
+            9.749233898793493e-06
+          ]
+        },
+        "overall_death_mae": {
+          "n": 5112,
+          "clusters": 74,
+          "change": 0.0007842708837570533,
+          "ci95": [
+            -0.0012591110977506277,
+            0.0028276528652647344
+          ]
+        },
+        "natural_death_mae": {
+          "n": 165,
+          "clusters": 20,
+          "change": -0.005059779886425642,
+          "ci95": [
+            -0.008882836706112632,
+            -0.001236723066738651
+          ]
+        },
+        "delta_death_mae": {
+          "n": 165,
+          "clusters": 20,
+          "change": 0.0011741529606627988,
+          "ci95": [
+            -0.002869991358751962,
+            0.0052182972800775594
+          ]
+        }
+      },
+      "collection": {
+        "n_seeds": 500,
+        "rows": {
+          "test": 4462,
+          "val": 4461,
+          "train": 35447
+        },
+        "sha256": "f858787860f34a137317f0d6b405f2cb846b3b53c4dcbfd70518a9bf3223669b",
+        "character": "REGENT",
+        "device": "cpu",
+        "dtype": "bfloat16",
+        "workers": 50,
+        "shard_size": 1,
+        "train_only_smoke": false,
+        "manifest_sha256": "6680289c63c65c980f5485c2d5eb1d506ecfd1bb0866466c3d4d73f968ee4eb6",
+        "collector_sha256": "33a9bb2b81e98d654f7641ebb177496804bbcb15fc4338708a2c69d0757a51b8",
+        "matching_legacy_seed_sequences": 500,
+        "original_seed_count": 500,
+        "test": {
+          "rows": 4462,
+          "wipes": 0,
+          "above": 527,
+          "excess": 5076
+        },
+        "distinct_values": {
+          "elites_won": 14,
+          "bosses_won": 3,
+          "combats_won": 28,
+          "max_energy": 1,
+          "total_floor": 48,
+          "last_elite_encounter": 13
+        },
+        "legacy_sha256": "3164a3a70fc01b571dfe75992fcad02688ea2da9b2ae8fe1e53dad7696772210"
+      }
+    },
+    "NECROBINDER": {
+      "sha256": {
+        "radar_test": "6036d10891d2ac316591a48ce5f8b2ff861c40b6c2c70def5567ced1ee6b8881",
+        "arrival_test": "4cfd2ab56a2e750ebfd5c3a75cb51493ae9e2cfaa0782b76afd85439db1f6fc8",
+        "old": {
+          "RadarNet_v21_NECROBINDER.pt": "2ab341e412a4707b6b717584240e78f13891927afa9797c5c0f55bae62f7c740",
+          "ArrivalHPHead_v21_NECROBINDER.pt": "c2fd561558957f3690ad7569e948775b0f2080f9d3e44ef6f13249910baf830b"
+        },
+        "new": {
+          "RadarNet_v21_NECROBINDER.pt": "c36499322ca144837cd3d7ae9852b3e400b9d96082c6b342a7f09f6fe90c6b6b",
+          "ArrivalHPHead_v21_NECROBINDER.pt": "d0f915625563b01e324dbd6e5111386f25017de00d1b6200d866002138576267"
+        }
+      },
+      "radar_rows": 2386,
+      "potion": {
+        "cells": 174,
+        "seeds": 20,
+        "valid_matched_repeats": 1392,
+        "dropped_repeat_indices": 0,
+        "natural_death": 0.15589080459770116,
+        "allin_death": 0.15589080459770116,
+        "increase": 16,
+        "tie": 140,
+        "decrease": 18,
+        "zero_delta_mae": 0.034482758620689655
+      },
+      "arrival": {
+        "rows": 4434,
+        "seeds": 50
+      },
+      "old": {
+        "overall": {
+          "n": 5032,
+          "death_mae": 0.07691487669944763,
+          "death_cell_mse": 0.02369065210223198,
+          "death_ece": 0.008060396232513417,
+          "death_mean": 0.391129732131958,
+          "survivor_cells": 3552,
+          "surv_loss_mae": 5.636040687561035,
+          "low_hp_cells": 615,
+          "raw_p90_ge_hp": 0
+        },
+        "natural": {
+          "n": 174,
+          "death_mae": 0.0762033157814418,
+          "death_cell_mse": 0.02006961875230441,
+          "death_ece": 0.02009445148381009,
+          "death_mean": 0.15924401581287384
+        },
+        "allin_minus_natural": {
+          "mae": 0.048569183138588205,
+          "mean": -0.006089549511671066,
+          "pearson": -0.08788963891479852,
+          "direction_n": 34,
+          "direction_accuracy": 0.5
+        },
+        "arrival": {
+          "n_reached": 4382,
+          "n_wipes": 52,
+          "n_above_max": 211,
+          "door_hp_mae": 8.147553,
+          "door_hp_r": 0.8043,
+          "door_hp_mae_raw": 8.147553,
+          "door_hp_mae_clipped": 7.692053,
+          "door_hp_r_clipped": 0.8122,
+          "route_wipe_ece": 0.003614014569110411,
+          "route_wipe_brier": 0.01152659432871916,
+          "route_wipe_both_classes": true
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1828,
+            "inv_rate": 0.0164,
+            "max_inv_pp": 3.076,
+            "grid_7hp_inv_rate": 0.0046,
+            "grid_7hp_max_inv_pp": 0.027,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 1.9e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 576,
+            "delta_death_r": 0.5497,
+            "delta_rem_hp_r": 0.3884,
+            "strict_dom_fp_gt05_rate": 0.0017,
+            "strict_dom_n": 574
+          },
+          "d4_relic_crn": {
+            "n_evals": 288,
+            "delta_death_r": 0.615,
+            "delta_rem_hp_r": 0.4079,
+            "sign_acc_gt2pp": 0.725
+          }
+        }
+      },
+      "new": {
+        "overall": {
+          "n": 5032,
+          "death_mae": 0.07988528907299042,
+          "death_cell_mse": 0.02492036484181881,
+          "death_ece": 0.008391804304655005,
+          "death_mean": 0.3887493312358856,
+          "survivor_cells": 3552,
+          "surv_loss_mae": 5.6619672775268555,
+          "low_hp_cells": 615,
+          "raw_p90_ge_hp": 0
+        },
+        "natural": {
+          "n": 174,
+          "death_mae": 0.07616357514696616,
+          "death_cell_mse": 0.019191775757642804,
+          "death_ece": 0.019105748059335112,
+          "death_mean": 0.16063222289085388
+        },
+        "allin_minus_natural": {
+          "mae": 0.0486647513917187,
+          "mean": -0.0022310265339910984,
+          "pearson": 0.021888865008304698,
+          "direction_n": 34,
+          "direction_accuracy": 0.5588235294117647
+        },
+        "arrival": {
+          "n_reached": 4382,
+          "n_wipes": 52,
+          "n_above_max": 211,
+          "door_hp_mae": 7.684215,
+          "door_hp_r": 0.8092,
+          "door_hp_mae_raw": 7.684215,
+          "door_hp_mae_clipped": 7.228715,
+          "door_hp_r_clipped": 0.8177,
+          "route_wipe_ece": 0.006236884393046636,
+          "route_wipe_brier": 0.01101125379093136,
+          "route_wipe_both_classes": true
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1828,
+            "inv_rate": 0.0005,
+            "max_inv_pp": 2.371,
+            "grid_7hp_inv_rate": 0.0,
+            "grid_7hp_max_inv_pp": 0.0,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 3.1e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 576,
+            "delta_death_r": 0.5424,
+            "delta_rem_hp_r": 0.3379,
+            "strict_dom_fp_gt05_rate": 0.0017,
+            "strict_dom_n": 574
+          },
+          "d4_relic_crn": {
+            "n_evals": 288,
+            "delta_death_r": 0.5393,
+            "delta_rem_hp_r": 0.3317,
+            "sign_acc_gt2pp": 0.725
+          }
+        },
+        "gates_training_gpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1828,
+            "inv_rate": 0.0005,
+            "max_inv_pp": 2.411,
+            "grid_7hp_inv_rate": 0.0,
+            "grid_7hp_max_inv_pp": 0.0,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 1.5e-05
+          },
+          "d7_potion_policy_crn": {
+            "n_triples": 174,
+            "allin_vs_nat_delta_death_r": 0.0195,
+            "allin_vs_nat_delta_rem_hp_r": 0.2732,
+            "allin_vs_nat_delta_pots_r": 0.8114,
+            "allin_vs_nopot_delta_death_r": 0.5101,
+            "allin_vs_nopot_delta_rem_hp_r": 0.496,
+            "pred_allin_gt_nat_count": 69,
+            "true_allin_gt_nat_count": 16,
+            "true_allin_lt_nat_count": 18,
+            "true_allin_eq_nat_count": 140,
+            "mono_inv_allin_gt_nat_rate": 0.3966,
+            "mono_inv_nat_gt_nopot_rate": 0.1207,
+            "mono_inv_pots_rate": 0.0345
+          }
+        }
+      },
+      "new_minus_old": {
+        "door_hp_mae_raw": {
+          "n": 4382,
+          "clusters": 49,
+          "change": -0.46333784166942826,
+          "ci95": [
+            -0.8299860819265583,
+            -0.09668960141229821
+          ]
+        },
+        "route_wipe_brier": {
+          "n": 4434,
+          "clusters": 50,
+          "change": -0.0005153405377878016,
+          "ci95": [
+            -0.0022087451892684063,
+            0.001178064113692803
+          ]
+        },
+        "overall_death_mae": {
+          "n": 5032,
+          "clusters": 74,
+          "change": 0.002970414188044336,
+          "ci95": [
+            0.0004785483415799723,
+            0.0054622800345087
+          ]
+        },
+        "natural_death_mae": {
+          "n": 174,
+          "clusters": 20,
+          "change": -3.97406344756286e-05,
+          "ci95": [
+            -0.006881399617974761,
+            0.006801918349023504
+          ]
+        },
+        "delta_death_mae": {
+          "n": 174,
+          "clusters": 20,
+          "change": 9.556825313049411e-05,
+          "ci95": [
+            -0.005800226013243993,
+            0.005991362519504981
+          ]
+        }
+      },
+      "collection": {
+        "n_seeds": 500,
+        "rows": {
+          "test": 4434,
+          "val": 4522,
+          "train": 35081
+        },
+        "sha256": "a90f760f0407d3afacfad2ddd6224d732e54b45c922515b40069bf656d1bbdec",
+        "character": "NECROBINDER",
+        "device": "cpu",
+        "dtype": "bfloat16",
+        "workers": 50,
+        "shard_size": 1,
+        "train_only_smoke": false,
+        "manifest_sha256": "6680289c63c65c980f5485c2d5eb1d506ecfd1bb0866466c3d4d73f968ee4eb6",
+        "collector_sha256": "33a9bb2b81e98d654f7641ebb177496804bbcb15fc4338708a2c69d0757a51b8",
+        "matching_legacy_seed_sequences": 484,
+        "original_seed_count": 500,
+        "test": {
+          "rows": 4434,
+          "wipes": 52,
+          "above": 211,
+          "excess": 1996
+        },
+        "distinct_values": {
+          "elites_won": 12,
+          "bosses_won": 3,
+          "combats_won": 29,
+          "max_energy": 1,
+          "total_floor": 46,
+          "last_elite_encounter": 13
+        },
+        "legacy_sha256": "638842debab40feb6f9c053df26e4eb454ea433ff1cbbf5a4f22bb76a231b6d0"
+      }
+    },
+    "FOOL": {
+      "sha256": {
+        "radar_test": "e476b6e7f3364a8048319236d152d6a33d2fea4ca4a2701ae784ba61aa764b83",
+        "arrival_test": "5567939d1126906da32088744bd9168fb013beee192badfc07c14ef92d44c834",
+        "old": {
+          "RadarNet_v21_FOOL.pt": "6855aae589c72fac137926fc30df062f04b25f50d6619bd7b1f38f8100d5a4e5",
+          "ArrivalHPHead_v21_FOOL.pt": "28eaa31b62f72f6b7e4477a1859453b13fe2f56beb48eece77509f439d75337b"
+        },
+        "new": {
+          "RadarNet_v21_FOOL.pt": "33b2bd870f3a6cc19c6aa72cd6a6e6d30547dd5843e2ce5f37cc9906784bbf5b",
+          "ArrivalHPHead_v21_FOOL.pt": "b9881aa684cc78529b75538aa6ce0e20ee7bb31580f34ba2fc6b9b85330b7960"
+        }
+      },
+      "radar_rows": 2377,
+      "potion": {
+        "cells": 165,
+        "seeds": 20,
+        "valid_matched_repeats": 1320,
+        "dropped_repeat_indices": 0,
+        "natural_death": 0.18484848484848485,
+        "allin_death": 0.18181818181818182,
+        "increase": 13,
+        "tie": 137,
+        "decrease": 15,
+        "zero_delta_mae": 0.024242424242424242
+      },
+      "arrival": {
+        "rows": 4122,
+        "seeds": 50
+      },
+      "old": {
+        "overall": {
+          "n": 5060,
+          "death_mae": 0.06687702238559723,
+          "death_cell_mse": 0.018769636750221252,
+          "death_ece": 0.009701783849081033,
+          "death_mean": 0.40273192524909973,
+          "survivor_cells": 3462,
+          "surv_loss_mae": 6.6968817710876465,
+          "low_hp_cells": 302,
+          "raw_p90_ge_hp": 0
+        },
+        "natural": {
+          "n": 165,
+          "death_mae": 0.05116449344102214,
+          "death_cell_mse": 0.00957333448890942,
+          "death_ece": 0.012930100428109815,
+          "death_mean": 0.1850724071264267
+        },
+        "allin_minus_natural": {
+          "mae": 0.029017581905838707,
+          "mean": 0.001100098597817123,
+          "pearson": 0.1912224074184576,
+          "direction_n": 28,
+          "direction_accuracy": 0.6428571428571429
+        },
+        "arrival": {
+          "n_reached": 4054,
+          "n_wipes": 68,
+          "n_above_max": 495,
+          "door_hp_mae": 9.452638,
+          "door_hp_r": 0.7994,
+          "door_hp_mae_raw": 9.452638,
+          "door_hp_mae_clipped": 8.430438,
+          "door_hp_r_clipped": 0.8076,
+          "route_wipe_ece": 0.0003969252813555025,
+          "route_wipe_brier": 0.016253995183714065,
+          "route_wipe_both_classes": true
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1762,
+            "inv_rate": 0.0017,
+            "max_inv_pp": 0.46,
+            "grid_7hp_inv_rate": 0.0093,
+            "grid_7hp_max_inv_pp": 0.015,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 2.3e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 552,
+            "delta_death_r": 0.2506,
+            "delta_rem_hp_r": 0.4269,
+            "strict_dom_fp_gt05_rate": 0.0,
+            "strict_dom_n": 534
+          },
+          "d4_relic_crn": {
+            "n_evals": 276,
+            "delta_death_r": 0.5138,
+            "delta_rem_hp_r": 0.6725,
+            "sign_acc_gt2pp": 0.8529
+          }
+        }
+      },
+      "new": {
+        "overall": {
+          "n": 5060,
+          "death_mae": 0.0683058425784111,
+          "death_cell_mse": 0.019216684624552727,
+          "death_ece": 0.013261943569465764,
+          "death_mean": 0.4097224771976471,
+          "survivor_cells": 3462,
+          "surv_loss_mae": 6.531071662902832,
+          "low_hp_cells": 302,
+          "raw_p90_ge_hp": 0
+        },
+        "natural": {
+          "n": 165,
+          "death_mae": 0.05248580450235309,
+          "death_cell_mse": 0.010605424446054822,
+          "death_ece": 0.010274012584352126,
+          "death_mean": 0.18907548487186432
+        },
+        "allin_minus_natural": {
+          "mae": 0.03280795635812066,
+          "mean": 0.009838578291237354,
+          "pearson": 0.2563017314853965,
+          "direction_n": 28,
+          "direction_accuracy": 0.6428571428571429
+        },
+        "arrival": {
+          "n_reached": 4054,
+          "n_wipes": 68,
+          "n_above_max": 495,
+          "door_hp_mae": 9.430786,
+          "door_hp_r": 0.7937,
+          "door_hp_mae_raw": 9.430786,
+          "door_hp_mae_clipped": 8.408586,
+          "door_hp_r_clipped": 0.8031,
+          "route_wipe_ece": 0.012600765095400994,
+          "route_wipe_brier": 0.017673997893331253,
+          "route_wipe_both_classes": true
+        },
+        "gates_cpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1762,
+            "inv_rate": 0.0057,
+            "max_inv_pp": 0.101,
+            "grid_7hp_inv_rate": 0.0231,
+            "grid_7hp_max_inv_pp": 0.19,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 2.3e-05
+          },
+          "d3_upgrade_crn": {
+            "n_evals": 552,
+            "delta_death_r": 0.2418,
+            "delta_rem_hp_r": 0.4286,
+            "strict_dom_fp_gt05_rate": 0.0037,
+            "strict_dom_n": 534
+          },
+          "d4_relic_crn": {
+            "n_evals": 276,
+            "delta_death_r": 0.4577,
+            "delta_rem_hp_r": 0.6283,
+            "sign_acc_gt2pp": 0.7941
+          }
+        },
+        "gates_training_gpu": {
+          "d1_hp_mono": {
+            "n_pairs": 1762,
+            "inv_rate": 0.0057,
+            "max_inv_pp": 0.102,
+            "grid_7hp_inv_rate": 0.0231,
+            "grid_7hp_max_inv_pp": 0.19,
+            "low_hp_trunc_viol_rate": 0.0
+          },
+          "d2_split_invariance": {
+            "checked_states": 32,
+            "max_abs_delta_risk": 1.5e-05
+          },
+          "d7_potion_policy_crn": {
+            "n_triples": 165,
+            "allin_vs_nat_delta_death_r": 0.2556,
+            "allin_vs_nat_delta_rem_hp_r": 0.4024,
+            "allin_vs_nat_delta_pots_r": 0.8338,
+            "allin_vs_nopot_delta_death_r": 0.7603,
+            "allin_vs_nopot_delta_rem_hp_r": 0.6637,
+            "pred_allin_gt_nat_count": 94,
+            "true_allin_gt_nat_count": 13,
+            "true_allin_lt_nat_count": 15,
+            "true_allin_eq_nat_count": 137,
+            "mono_inv_allin_gt_nat_rate": 0.5697,
+            "mono_inv_nat_gt_nopot_rate": 0.0909,
+            "mono_inv_pots_rate": 0.0545
+          }
+        }
+      },
+      "new_minus_old": {
+        "door_hp_mae_raw": {
+          "n": 4054,
+          "clusters": 48,
+          "change": -0.02185170934684887,
+          "ci95": [
+            -0.3417323173223788,
+            0.29802889862868104
+          ]
+        },
+        "route_wipe_brier": {
+          "n": 4122,
+          "clusters": 50,
+          "change": 0.0014200027096171839,
+          "ci95": [
+            0.0004025810625133432,
+            0.0024374243567210248
+          ]
+        },
+        "overall_death_mae": {
+          "n": 5060,
+          "clusters": 74,
+          "change": 0.0014288223738726845,
+          "ci95": [
+            -0.0011163983147810203,
+            0.0039740430625263895
+          ]
+        },
+        "natural_death_mae": {
+          "n": 165,
+          "clusters": 20,
+          "change": 0.0013213110613309474,
+          "ci95": [
+            -0.0051791287108793995,
+            0.007821750833541294
+          ]
+        },
+        "delta_death_mae": {
+          "n": 165,
+          "clusters": 20,
+          "change": 0.0037903744522819497,
+          "ci95": [
+            -0.0013516936905578333,
+            0.008932442595121732
+          ]
+        }
+      },
+      "collection": {
+        "n_seeds": 500,
+        "rows": {
+          "test": 4122,
+          "val": 4455,
+          "train": 34351
+        },
+        "sha256": "3f9988e37d0c0a2ceed67a1a3d96944fc94d90629549eaf96088036a82a3a321",
+        "character": "FOOL",
+        "device": "cpu",
+        "dtype": "bfloat16",
+        "workers": 50,
+        "shard_size": 1,
+        "train_only_smoke": false,
+        "manifest_sha256": "6680289c63c65c980f5485c2d5eb1d506ecfd1bb0866466c3d4d73f968ee4eb6",
+        "collector_sha256": "33a9bb2b81e98d654f7641ebb177496804bbcb15fc4338708a2c69d0757a51b8",
+        "matching_legacy_seed_sequences": 500,
+        "original_seed_count": 500,
+        "test": {
+          "rows": 4122,
+          "wipes": 68,
+          "above": 495,
+          "excess": 4144
+        },
+        "distinct_values": {
+          "elites_won": 14,
+          "bosses_won": 3,
+          "combats_won": 28,
+          "max_energy": 1,
+          "total_floor": 48,
+          "last_elite_encounter": 13
+        },
+        "legacy_sha256": "0190afb1837f4db7b7691cccadceeea8251a3c8cbfaacb5dab640a196cea3335"
+      }
+    }
+  },
+  "pooled": {
+    "potion": {
+      "cells": 1041,
+      "seeds": 120,
+      "valid_matched_repeats": 8327,
+      "dropped_repeat_indices": 1,
+      "natural_death": 0.15393852065321806,
+      "allin_death": 0.15730067243035542,
+      "increase": 90,
+      "tie": 876,
+      "decrease": 75,
+      "zero_delta_mae": 0.027377521613832854
+    },
+    "arrival": {
+      "rows": 24252,
+      "seeds": 275
+    },
+    "old": {
+      "overall": {
+        "n": 51897,
+        "death_mae": 0.06586047261953354,
+        "death_cell_mse": 0.01899154856801033,
+        "death_ece": 0.0027252560362665147,
+        "death_mean": 0.38650962710380554,
+        "survivor_cells": 36648,
+        "surv_loss_mae": 5.908878326416016,
+        "low_hp_cells": 2385,
+        "raw_p90_ge_hp": 0
+      },
+      "natural": {
+        "n": 1041,
+        "death_mae": 0.057173289727330906,
+        "death_cell_mse": 0.014487798620076344,
+        "death_ece": 0.008112003666229769,
+        "death_mean": 0.15495289862155914
+      },
+      "allin_minus_natural": {
+        "mae": 0.04054676287848729,
+        "mean": -0.0035923474933952093,
+        "pearson": -0.01810423133255003,
+        "direction_n": 165,
+        "direction_accuracy": 0.5393939393939394
+      },
+      "arrival": {
+        "n_reached": 24108,
+        "n_wipes": 144,
+        "n_above_max": 2332,
+        "door_hp_mae": 8.748691,
+        "door_hp_r": 0.8284,
+        "door_hp_mae_raw": 8.748691,
+        "door_hp_mae_clipped": 7.837873,
+        "door_hp_r_clipped": 0.838,
+        "route_wipe_ece": 0.0016582887639894804,
+        "route_wipe_brier": 0.005967410426812636,
+        "route_wipe_both_classes": true
+      }
+    },
+    "new": {
+      "overall": {
+        "n": 51897,
+        "death_mae": 0.06561888754367828,
+        "death_cell_mse": 0.018626445904374123,
+        "death_ece": 0.0037725536331243235,
+        "death_mean": 0.38669052720069885,
+        "survivor_cells": 36648,
+        "surv_loss_mae": 5.901893138885498,
+        "low_hp_cells": 2385,
+        "raw_p90_ge_hp": 4
+      },
+      "natural": {
+        "n": 1041,
+        "death_mae": 0.057018169842383504,
+        "death_cell_mse": 0.01452404257153222,
+        "death_ece": 0.007410358387966148,
+        "death_mean": 0.15588104724884033
+      },
+      "allin_minus_natural": {
+        "mae": 0.04074307560326837,
+        "mean": 0.0029545659199357033,
+        "pearson": 0.05734115025808514,
+        "direction_n": 165,
+        "direction_accuracy": 0.593939393939394
+      },
+      "arrival": {
+        "n_reached": 24108,
+        "n_wipes": 144,
+        "n_above_max": 2332,
+        "door_hp_mae": 8.52396,
+        "door_hp_r": 0.8349,
+        "door_hp_mae_raw": 8.52396,
+        "door_hp_mae_clipped": 7.613142,
+        "door_hp_r_clipped": 0.8454,
+        "route_wipe_ece": 0.0021986990913462415,
+        "route_wipe_brier": 0.006116480400464028,
+        "route_wipe_both_classes": true
+      }
+    },
+    "new_minus_old": {
+      "door_hp_mae_raw": {
+        "n": 24108,
+        "clusters": 272,
+        "change": -0.22473111278197452,
+        "ci95": [
+          -0.39677101282300853,
+          -0.05269121274094049
+        ]
+      },
+      "route_wipe_brier": {
+        "n": 24252,
+        "clusters": 275,
+        "change": 0.00014906997365139222,
+        "ci95": [
+          -0.00024755450042125487,
+          0.0005456944477240393
+        ]
+      },
+      "overall_death_mae": {
+        "n": 51897,
+        "clusters": 629,
+        "change": -0.00024158139089896754,
+        "ci95": [
+          -0.001055815270934011,
+          0.0005726524891360759
+        ]
+      },
+      "natural_death_mae": {
+        "n": 1041,
+        "clusters": 120,
+        "change": -0.0001551198849474036,
+        "ci95": [
+          -0.002567105354545904,
+          0.002256865584651097
+        ]
+      },
+      "delta_death_mae": {
+        "n": 1041,
+        "clusters": 120,
+        "change": 0.00019631272478107785,
+        "ci95": [
+          -0.001955902550159431,
+          0.0023485279997215863
+        ]
+      }
+    }
+  },
+  "candidate": "retrain-341-1207a",
+  "training": {
+    "potion_loss": "observed_signed_deltas",
+    "warm_start_sha256": "c8237767d804b2bbbd9f969b1397abd597977001a006df38d41a036ed37cfade",
+    "door_hp_mae_target": "uncapped_boss_frame_hp"
+  },
+  "cpu": {
+    "torch": "2.8.0a0+5228986c39.nv25.06",
+    "precision": "fp32",
+    "threads": 2
+  },
+  "inputs": {
+    "collection.json": "7a43acc615b8c0a2d5799ccbba6cbe6e150fdd6444f14faefb9b90933ef54215",
+    "cpu_eval.json": "6085d218a20db13d0b0fa6995f71813d3ea008079125d8335a0f96291b4e3610",
+    "paired_eval.json": "8ec024f0b1d7ea284c5514875ce600b387fa18e80cab3180307125624873139c",
+    "models/eval_v22_all_chars_summary.json": "4efb728f4878a6252bfa04e1e1b5173a6ab63c572a45b592d5e2478a189c4188"
+  },
+  "kit_sha256": {
+    "check_retrain_cpu.py": "acc369662a8bd6ea2975f7c225a595a4962b6a51a9f23c4a99b898c690429e53",
+    "collect_arrival_cpu.py": "396255d37b83e1881a834d70eb42dd2601e9cfc08a81ce4cfebf90c34b3a36b6",
+    "collect_arrival_only.py": "37af17e1b1cf1f908c8a0f47dfae46a173a39024e0be97bcdc0b0bc0f295b3b5",
+    "compare_retrain.py": "649d9951ecee34ca5c7f897a8e9de57962bbec60b1a9a9f0c97cc695ea79ed19",
+    "radar_dataset.py": "ecdd972b149391dc231d8fef5e6f7a5668951c2c57e25e977399f3970673afc7",
+    "radar_model.py": "fd05419cc0f2294e430e17169a38c0c2e50306d8881b3109cbce772469b95996",
+    "run_arrival_cpu.sh": "f0a1ff587bfed30b31452d252e792d9287016a586a901ae3f3ad7e1d4381a0f2",
+    "run_retrain.sh": "62f95fa526692e218d68b202dfc3269f6d0afa1157020b9fa649e206c9202b78",
+    "train_radarnet_v22.py": "1ca1d318215f4150bc0ff5a906b015b0eaabe6860f63f7e79ed140bed1e33697",
+    "upgrade_arrival_collector.py": "d632064b1109d8e22f668e384485e1cebc618a6f5f306c08a89320fdd5dc2ff7",
+    "verify_arrivals.py": "066201c8e778d05801b045c0bb553c59a6b982c5e535dc6ba6fc414b3edff258"
+  }
+}

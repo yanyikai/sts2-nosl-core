@@ -1,0 +1,55 @@
+diff --git a/src/Sts2Sim.Core/Rooms/CombatRoom.cs b/src/Sts2Sim.Core/Rooms/CombatRoom.cs
+--- a/src/Sts2Sim.Core/Rooms/CombatRoom.cs
++++ b/src/Sts2Sim.Core/Rooms/CombatRoom.cs
+@@ -483,25 +483,13 @@
+             _insideLifecycle.Value = previous;
+         }
+     }
+-    /// <summary>偏离 #311（2026-09-08）：权威 <c>RewardsSet.WithRewardsFromRoom</c> 的第一件事就是
+-    /// 在最终幕 Boss 房会直接返回原奖励集合，不生成任何奖励。此前本仓库整条门缺失。
+-    ///
+-    /// 对 A10 是直接影响：DoubleBoss 的两场都在最终幕，按权威两场都应零奖励，
+-    /// 缺门会让终局白得一次完整奖励（含一张卡进牌组），并多消耗金币/药水 roll/卡牌抽取三处 RNG。
+-    ///
+-    /// 用模式匹配而非给 <c>IRunState</c> 加成员：幕信息只在 <see cref="RunState"/> 上，
+-    /// 而 <c>IRunState</c> 有大量测试替身实现。</summary>
+-    private bool IsFinalActBoss() =>
+-        RoomType == RoomType.Boss &&
+-        Engine.State.RunState is RunState runState &&
+-        runState.CurrentActIndex >= runState.Acts.Count - 1;
+ 
+     private async Task ResolveVictoryOnceAsync(bool generateRewards)
+     {
+         Won = true;
+         await CompleteCombatAsync();
+         await Sts2Sim.Core.Hooks.Hook.AfterCombatVictory(Engine.State);
+-        if (generateRewards && !IsFinalActBoss())
++        if (generateRewards)
+         {
+             GoldProportion = Encounter?.CalculateGoldProportion(Engine.State)
+                 ?? EncounterDefinition.CalculateDefaultGoldProportion(Engine.State);
+diff --git a/src/Sts2Sim.Core/Rewards/RewardsSet.cs b/src/Sts2Sim.Core/Rewards/RewardsSet.cs
+--- a/src/Sts2Sim.Core/Rewards/RewardsSet.cs
++++ b/src/Sts2Sim.Core/Rewards/RewardsSet.cs
+@@ -82,7 +82,11 @@
+                   encounter?.IsWeak ?? false,
+                   (runState as RunState)?.CurrentActIndex ?? 0);
+ 
+-        if (isReplaced)
++        // Final-act bosses offer a terminal reward sheet. They omit only the
++        // default loot rolls, preserving replacements, added rewards and offer hooks.
++        bool finalBoss = roomType == RoomType.Boss && runState is RunState run &&
++                         run.CurrentActIndex >= run.Acts.Count - 1;
++        if (isReplaced || finalBoss)
+         {
+             return GenerateReplacedRewards(
+                 player,
+@@ -92,7 +96,7 @@
+                 keyed,
+                 replaced,
+                 pendingExtraRewards,
+-                fixedGoldAmount,
++                finalBoss ? null : fixedGoldAmount,
+                 encounter);
+         }
+ 

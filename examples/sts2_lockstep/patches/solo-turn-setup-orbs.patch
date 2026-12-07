@@ -1,0 +1,46 @@
+diff --git a/src/Sts2Sim.Core/Combat/CombatEngine.cs b/src/Sts2Sim.Core/Combat/CombatEngine.cs
+--- a/src/Sts2Sim.Core/Combat/CombatEngine.cs
++++ b/src/Sts2Sim.Core/Combat/CombatEngine.cs
+@@ -190,19 +190,24 @@
+         }
+ 
+         bool sideStartCompleted = false;
+-        async Task RunSideStart()
++        async Task RunSideAndOrbs(IReadOnlyList<Player> players)
+         {
+             if (sideStartCompleted)
+                 return;
+             await Hook.AfterSideTurnStart(State, State.CurrentSide, participants);
++            foreach (Player player in players)
++            {
++                if (player.PlayerCombatState is not null)
++                    await player.PlayerCombatState.OrbQueue.AfterTurnStart(State);
++            }
+             sideStartCompleted = true;
+         }
+         Task RunSetupPhase(Player player, Func<Task> setup)
+         {
+-            // This headless pause handles single-player setup with no orb-trigger choice queue.
+-            if (sideStartCompleted || State.Players.Count != 1 || player.PlayerCombatState?.OrbQueue.Orbs.Count != 0)
++            // Solo StartTurn settles the side-start effects and orb queue before resuming setup.
++            if (sideStartCompleted || State.Players.Count != 1)
+                 return setup();
+-            return TurnSetupChoicePause.Run(setup, RunSideStart);
++            return TurnSetupChoicePause.Run(setup, () => RunSideAndOrbs(new[] { player }));
+         }
+ 
+         if (State.CurrentSide == CombatSide.Player)
+@@ -230,12 +235,7 @@
+                 {
+                     await RunSetupPhase(player, () => Hook.AfterPlayerTurnStart(State, player));
+                 }
+-                await RunSideStart();
+-                foreach (Player player in players)
+-                {
+-                    if (player.PlayerCombatState is not null)
+-                        await player.PlayerCombatState.OrbQueue.AfterTurnStart(State);
+-                }
++                await RunSideAndOrbs(players);
+                 foreach (Player player in players.Where(player => player.Creature.IsAlive))
+                 {
+                     player.PlayerCombatState!.Phase = PlayerTurnPhase.AutoPrePlay;

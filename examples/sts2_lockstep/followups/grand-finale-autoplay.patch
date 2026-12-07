@@ -1,0 +1,15 @@
+diff --git a/src/Sts2Sim.Core/Models/Cards/GrandFinale.cs b/src/Sts2Sim.Core/Models/Cards/GrandFinale.cs
+index 7b790f6..eab5439 100644
+--- a/src/Sts2Sim.Core/Models/Cards/GrandFinale.cs
++++ b/src/Sts2Sim.Core/Models/Cards/GrandFinale.cs
+@@ -20,8 +20,9 @@ public sealed class GrandFinale : CardModel, ICardDamageVariableProvider
+     public override CardRarity Rarity => CardRarity.Rare;
+     public override TargetType TargetType => TargetType.AllEnemies;
+     protected override int CanonicalEnergyCost => 0;
++    // Native GrandFinale overrides IsPlayable (manual play gate only), not Hook.ShouldPlay, so AutoPlay plays it.
+     public override bool ShouldPlay(CardModel card, bool isAutoPlay) =>
+-        !ReferenceEquals(card, this) || Owner.PlayerCombatState!.DrawPile.Cards.Count == 0;
++        isAutoPlay || !ReferenceEquals(card, this) || Owner.PlayerCombatState!.DrawPile.Cards.Count == 0;
+     protected override Task OnPlay(CardPlay cardPlay) => DamageCmd.Attack(_damage).FromCard(this, cardPlay)
+         .TargetingAllOpponents(CombatState!).Execute();
+     protected override void OnUpgrade() => _damage += 15m;

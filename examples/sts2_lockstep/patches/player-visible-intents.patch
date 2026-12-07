@@ -1,0 +1,136 @@
+diff --git a/src/Sts2Sim.Core/Models/Monsters/BattleFriendV1.cs b/src/Sts2Sim.Core/Models/Monsters/BattleFriendV1.cs
+--- a/src/Sts2Sim.Core/Models/Monsters/BattleFriendV1.cs
++++ b/src/Sts2Sim.Core/Models/Monsters/BattleFriendV1.cs
+@@ -5,7 +5,6 @@
+ using Sts2Sim.Core.Entities.Creatures;
+ using Sts2Sim.Core.Models.Powers;
+ using Sts2Sim.Core.MonsterMoves;
+-using Sts2Sim.Core.MonsterMoves.Intents;
+ 
+ public sealed class BattleFriendV1 : MonsterModel
+ {
+@@ -28,7 +27,7 @@
+ 
+     protected override MonsterMoveStateMachine GenerateMoveStateMachine()
+     {
+-        var idle = new MoveState("IDLE", _ => Task.CompletedTask, new StunIntent());
++        var idle = new MoveState("NOTHING_MOVE", _ => Task.CompletedTask);
+         idle.FollowUpState = idle;
+         return new MonsterMoveStateMachine([idle], idle);
+     }
+diff --git a/src/Sts2Sim.Core/Models/Monsters/BattleFriendV2.cs b/src/Sts2Sim.Core/Models/Monsters/BattleFriendV2.cs
+--- a/src/Sts2Sim.Core/Models/Monsters/BattleFriendV2.cs
++++ b/src/Sts2Sim.Core/Models/Monsters/BattleFriendV2.cs
+@@ -5,7 +5,6 @@
+ using Sts2Sim.Core.Entities.Creatures;
+ using Sts2Sim.Core.Models.Powers;
+ using Sts2Sim.Core.MonsterMoves;
+-using Sts2Sim.Core.MonsterMoves.Intents;
+ 
+ public sealed class BattleFriendV2 : MonsterModel
+ {
+@@ -28,7 +27,7 @@
+ 
+     protected override MonsterMoveStateMachine GenerateMoveStateMachine()
+     {
+-        var idle = new MoveState("IDLE", _ => Task.CompletedTask, new StunIntent());
++        var idle = new MoveState("NOTHING_MOVE", _ => Task.CompletedTask);
+         idle.FollowUpState = idle;
+         return new MonsterMoveStateMachine([idle], idle);
+     }
+diff --git a/src/Sts2Sim.Core/Models/Monsters/BattleFriendV3.cs b/src/Sts2Sim.Core/Models/Monsters/BattleFriendV3.cs
+--- a/src/Sts2Sim.Core/Models/Monsters/BattleFriendV3.cs
++++ b/src/Sts2Sim.Core/Models/Monsters/BattleFriendV3.cs
+@@ -5,7 +5,6 @@
+ using Sts2Sim.Core.Entities.Creatures;
+ using Sts2Sim.Core.Models.Powers;
+ using Sts2Sim.Core.MonsterMoves;
+-using Sts2Sim.Core.MonsterMoves.Intents;
+ 
+ public sealed class BattleFriendV3 : MonsterModel
+ {
+@@ -28,7 +27,7 @@
+ 
+     protected override MonsterMoveStateMachine GenerateMoveStateMachine()
+     {
+-        var idle = new MoveState("IDLE", _ => Task.CompletedTask, new StunIntent());
++        var idle = new MoveState("NOTHING_MOVE", _ => Task.CompletedTask);
+         idle.FollowUpState = idle;
+         return new MonsterMoveStateMachine([idle], idle);
+     }
+diff --git a/src/Sts2Sim.Core/Models/MonsterModel.cs b/src/Sts2Sim.Core/Models/MonsterModel.cs
+--- a/src/Sts2Sim.Core/Models/MonsterModel.cs
++++ b/src/Sts2Sim.Core/Models/MonsterModel.cs
+@@ -14,7 +14,7 @@
+ /// 同侧同类不重复）已实现于 <see cref="Creature"/>，并由 <c>CombatState</c> 在生产路径上以
+ /// <c>Rng.Niche</c> 调用；<c>MonsterHpRollingTests</c> 锁定该行为。
+ /// </summary>
+-public abstract class MonsterModel : AbstractModel, ICombatStateDescriptionContributor
++public abstract partial class MonsterModel : AbstractModel, ICombatStateDescriptionContributor
+ {
+     public abstract int MinInitialHp { get; }
+ 
+@@ -50,6 +50,7 @@
+     {
+         AssertMutable();
+         MoveStateMachine = GenerateMoveStateMachine();
++        LastIntentPerformedRound = -1;
+         SpawnedThisTurn = true;
+     }
+ 
+@@ -122,6 +123,7 @@
+         Rng = null!;
+         RunRng = null!;
+         IsPerformingMove = false;
++        LastIntentPerformedRound = -1;
+         MoveStateMachine = null;
+         NextMove = null;
+         SpawnedThisTurn = false;
+@@ -136,6 +138,7 @@
+         Rng = source.Rng.CloneExact();
+         RunRng = runRng;
+         IsPerformingMove = source.IsPerformingMove;
++        LastIntentPerformedRound = source.LastIntentPerformedRound;
+         SpawnedThisTurn = source.SpawnedThisTurn;
+         if (source.MoveStateMachine is null)
+         {
+diff --git a/src/Sts2Sim.Core/Combat/CombatEngine.cs b/src/Sts2Sim.Core/Combat/CombatEngine.cs
+--- a/src/Sts2Sim.Core/Combat/CombatEngine.cs
++++ b/src/Sts2Sim.Core/Combat/CombatEngine.cs
+@@ -588,6 +588,7 @@
+             }
+ 
+             MonsterModel monster = enemy.Monster!;
++            monster.LastIntentPerformedRound = State.RoundNumber;
+             // Creature.TakeTurn：本回合刚加入的怪物（换边前召唤的）不行动，它的第一招要到下个玩家回合开始才掷。
+             if (monster.SpawnedThisTurn)
+             {
+diff --git a/src/Sts2Sim.Core/Models/MonsterModel.PlayerVisibleIntents.cs b/src/Sts2Sim.Core/Models/MonsterModel.PlayerVisibleIntents.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Sts2Sim.Core/Models/MonsterModel.PlayerVisibleIntents.cs
+@@ -0,0 +1,24 @@
++using Sts2Sim.Core.Combat;
++using Sts2Sim.Core.Models.Powers;
++using Sts2Sim.Core.MonsterMoves.Intents;
++
++namespace Sts2Sim.Core.Models;
++
++public abstract partial class MonsterModel
++{
++    internal int LastIntentPerformedRound { get; set; } = -1;
++
++    public IReadOnlyList<AbstractIntent> PlayerVisibleIntents
++    {
++        get
++        {
++            var combat = Creature.CombatState;
++            if (combat is null || (combat.CurrentSide == CombatSide.Enemy && LastIntentPerformedRound == combat.RoundNumber))
++                return [];
++            if (!Creature.IsAlive && !Creature.HasPower<AdaptablePower>() && !Creature.HasPower<ReattachPower>()
++                && !Creature.HasPower<IllusionPower>())
++                return [];
++            return NextMove?.Intents ?? [];
++        }
++    }
++}

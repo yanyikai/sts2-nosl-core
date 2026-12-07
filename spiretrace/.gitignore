@@ -1,0 +1,11 @@
+mod/.dotnet/
+mod/.nuget/
+mod/bin/
+mod/obj/
+tools/WorkshopUploader/bin/
+tools/WorkshopUploader/obj/
+dist/
+releases/
+workshop/upload/
+**/__pycache__/
+*.pyc

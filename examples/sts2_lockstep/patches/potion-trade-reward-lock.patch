@@ -1,0 +1,14 @@
+diff --git a/src/Sts2Sim.Core/Models/Events/TheFutureOfPotions.cs b/src/Sts2Sim.Core/Models/Events/TheFutureOfPotions.cs
+--- a/src/Sts2Sim.Core/Models/Events/TheFutureOfPotions.cs
++++ b/src/Sts2Sim.Core/Models/Events/TheFutureOfPotions.cs
+@@ -66,7 +66,9 @@ public sealed class TheFutureOfPotions : EventModel
+         foreach (var card in reward.Options)
+             if (card.IsUpgradable) card.Upgrade();
+         OfferRewards(RewardsSet.CreateCustom(Owner, card: reward));
+-        Finish();
++        // End the option loop, keeping the belt locked until the queued card
++        // reward settles. DriveEventAsync then performs the normal cleanup.
++        SetOptions([]);
+     }
+ 
+     protected override void DeepCloneFields()

@@ -1,0 +1,110 @@
+diff --git a/src/Sts2Sim.Core/Commands/CardSelectCmd.cs b/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
+--- a/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
++++ b/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
+@@ -153,6 +153,7 @@
+             traceObserver?.AfterSelection(request, request.Candidates, automatic: true);
+             return request.Candidates;
+         }
++        await TurnSetupChoicePause.BeforeManualChoice();
+         IReadOnlyList<CardModel> selected =
+             await decisionSource.ChooseCardsAsync(request);
+         if ((!request.Cancelable && selected.Count < effectiveMin) ||
+diff --git a/src/Sts2Sim.Core/Combat/CombatEngine.cs b/src/Sts2Sim.Core/Combat/CombatEngine.cs
+--- a/src/Sts2Sim.Core/Combat/CombatEngine.cs
++++ b/src/Sts2Sim.Core/Combat/CombatEngine.cs
+@@ -189,6 +189,22 @@
+             await Hook.AfterBlockCleared(State, creature);
+         }
+ 
++        bool sideStartCompleted = false;
++        async Task RunSideStart()
++        {
++            if (sideStartCompleted)
++                return;
++            await Hook.AfterSideTurnStart(State, State.CurrentSide, participants);
++            sideStartCompleted = true;
++        }
++        Task RunSetupPhase(Player player, Func<Task> setup)
++        {
++            // This headless pause handles single-player setup with no orb-trigger choice queue.
++            if (sideStartCompleted || State.Players.Count != 1 || player.PlayerCombatState?.OrbQueue.Orbs.Count != 0)
++                return setup();
++            return TurnSetupChoicePause.Run(setup, RunSideStart);
++        }
++
+         if (State.CurrentSide == CombatSide.Player)
+         {
+             IReadOnlyList<Player> players = extraTurnPlayer is null
+@@ -196,7 +212,7 @@
+                 : new[] { extraTurnPlayer };
+             foreach (Player player in players)
+             {
+-                await SetupPlayerTurnAsync(player);
++                await RunSetupPhase(player, () => SetupPlayerTurnAsync(player));
+             }
+         }
+ 
+@@ -212,9 +228,9 @@
+                 // first, and keep all player phases inside the same outer action boundary.
+                 foreach (Player player in players)
+                 {
+-                    await Hook.AfterPlayerTurnStart(State, player);
+-                }
+-                await Hook.AfterSideTurnStart(State, State.CurrentSide, participants);
++                    await RunSetupPhase(player, () => Hook.AfterPlayerTurnStart(State, player));
++                }
++                await RunSideStart();
+                 foreach (Player player in players)
+                 {
+                     if (player.PlayerCombatState is not null)
+diff --git a/src/Sts2Sim.Core/Commands/TurnSetupChoicePause.cs b/src/Sts2Sim.Core/Commands/TurnSetupChoicePause.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Sts2Sim.Core/Commands/TurnSetupChoicePause.cs
+@@ -0,0 +1,46 @@
++namespace Sts2Sim.Core.Commands;
++
++// SetupPlayerTurn may stop at a manual card choice. The outer StartTurn then settles
++// side-start hooks before the player sees the options. Automatic selections never pause.
++internal sealed class TurnSetupChoicePause
++{
++    private static readonly AsyncLocal<TurnSetupChoicePause?> Active = new();
++    private readonly TaskCompletionSource _waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
++    private readonly TaskCompletionSource _resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
++
++    internal static Task BeforeManualChoice()
++    {
++        var pause = Active.Value;
++        if (pause == null)
++            return Task.CompletedTask;
++        pause._waiting.TrySetResult();
++        return pause._resume.Task;
++    }
++
++    internal static async Task Run(Func<Task> setup, Func<Task> whilePaused)
++    {
++        var pause = new TurnSetupChoicePause();
++        Task task = pause.RunSetup(setup);
++        if (!task.IsCompleted && await Task.WhenAny(task, pause._waiting.Task) == pause._waiting.Task)
++        {
++            try
++            {
++                await whilePaused();
++                pause._resume.SetResult();
++            }
++            catch (Exception error)
++            {
++                pause._resume.SetException(error);
++            }
++        }
++        await task;
++    }
++
++    private async Task RunSetup(Func<Task> setup)
++    {
++        var previous = Active.Value;
++        Active.Value = this;
++        try { await setup(); }
++        finally { Active.Value = previous; }
++    }
++}

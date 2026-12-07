@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>六职业 A10 NoSL 通关率</title>
+<style>
+:root{color-scheme:light;--ink:#172e34;--muted:#50676c;--faint:#dbe4e1;--paper:#f4f6f2;--card:#fff;--s:#006d70;--a:#a24c1b;--both:#293f50;--neither:#8a9696;--active:#eaf4f1;font-family:Inter,"Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--paper)}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1380px;margin:auto;padding:0 clamp(16px,4.5vw,64px)}.mast{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-bottom:1px solid var(--faint);font-size:13px;font-weight:650}.mast .date{color:var(--muted);font-weight:400}
+.hero{display:grid;grid-template-columns:minmax(290px,1fr) auto;gap:24px;align-items:center;padding:26px 0 24px}h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,3.3vw,47px);line-height:1.18;letter-spacing:-.04em}h2{font-size:22px;letter-spacing:-.035em;line-height:1.35}h3{font-size:15px;line-height:1.5}.sub,.meta,.micro{color:var(--muted);line-height:1.5}.sub{margin-top:9px;font-size:14px}.meta{font-size:13px}.micro{font-size:12px}.stats{display:flex;gap:clamp(16px,3vw,44px)}.stat{padding-left:16px;border-left:1px solid #c4d1cd}.stat .name{font-size:12px;font-weight:650}.stat strong{display:block;margin:2px 0;font-size:clamp(25px,2.4vw,38px);line-height:1.15;letter-spacing:-.055em}.stat small{font-size:12px;color:var(--muted)}.s{color:var(--s)}.a{color:var(--a)}
+.panes{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;gap:16px}.panel{min-width:0;border:1px solid var(--faint);border-radius:15px;background:var(--card);box-shadow:0 3px 14px #18342d08;padding:20px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}.key{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600}.key::before{content:"";width:11px;height:7px;border-radius:4px;background:var(--s)}.key.alpha::before{border-radius:0;background:var(--a)}.overview{margin-top:14px}.axis,.role{display:grid;grid-template-columns:minmax(88px,1fr) minmax(0,2.9fr) 57px;column-gap:12px;align-items:center}.axis{padding:0 12px 5px;color:var(--muted);font-size:11px}.axis-scale{display:flex;justify-content:space-between}.axis span:last-child{text-align:right}
+fieldset{min-width:0;border:0;padding:0;margin:0}.role{position:relative;min-height:58px;padding:8px 11px;cursor:pointer;border:1px solid transparent;border-top-color:#e4eae7;border-radius:0;transition:background .12s}.role:hover{background:#f5f9f7}.role[data-selected=true]{background:var(--active);border-color:#a8cebf;border-radius:8px}.role:focus-within{outline:2px solid #152f35;outline-offset:-2px}.role-name{font-size:15px;font-weight:700;white-space:nowrap}.role-name em{color:var(--a);font-style:normal}.twobars{display:grid;gap:5px;border-left:1px solid #afc0bb;background:linear-gradient(90deg,transparent calc(50% - 1px),#dce6e2 calc(50% - 1px),#dce6e2 50%,transparent 50%);border-right:1px solid #dce6e2;padding:2px 0}.track{height:9px}.fill{display:block;height:100%;width:var(--width);background:var(--s);border-radius:0 6px 6px 0}.fill.alpha{background:var(--a);border-radius:0}.rates{display:grid;gap:0;text-align:right;font-size:13px;font-weight:700;line-height:1.45}.note{margin-top:12px;padding:8px 10px;border-left:3px solid #ba835a;background:#fbf6ed;color:#604b34;font-size:12px;line-height:1.5}
+.domain{font-size:12px;font-weight:650;color:var(--muted);margin-bottom:3px}.paired{margin:15px 0 19px}.detail-meta{margin-top:3px}.segmented{height:16px;display:flex;overflow:hidden;background:#f1f4f3;border-radius:6px;margin:8px 0 9px}.segmented span{width:var(--width);background:var(--tone)}.values{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}.value{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px}.value .label{flex:1}.swatch{width:8px;height:8px;background:var(--tone);border-radius:2px;flex:none}.value strong{font-size:15px}.section{border-top:1px solid var(--faint);padding-top:14px}.deaths{width:100%;margin-top:7px;border-collapse:collapse;font-size:12px}.deaths th,.deaths td{padding:6px 4px;border-bottom:1px solid #eef2ef}.deaths th{font-weight:600;text-align:right}.deaths th:first-child{text-align:left}.deaths td{text-align:right}.deaths thead th{color:var(--muted)}.deaths tfoot th,.deaths tfoot td{border:0;font-weight:700}.dotlabel{font-weight:700}.interval{margin-top:10px;color:var(--muted);font-size:12px}.foot{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;padding:16px 0 24px;color:var(--muted);font-size:12px}.foot a{color:var(--s);text-underline-offset:3px;margin-right:16px}.sr{width:1px;height:1px;position:absolute;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:960px){.hero{grid-template-columns:1fr;gap:14px;padding:18px 0}.stats{gap:24px}.stat:first-child{padding-left:0;border-left:0}.panel{padding:15px}.panes{grid-template-columns:minmax(0,1.07fr) minmax(0,1fr);gap:10px}.role,.axis{column-gap:7px;grid-template-columns:85px minmax(0,1fr) 50px}}
+@media(max-width:730px){.panes{grid-template-columns:1fr}.hero{gap:13px}.mast{min-height:39px}.stats{gap:14px;justify-content:space-between}.stat{padding-left:10px}.stat strong{font-size:25px}.role{min-height:51px}.role-name{font-size:14px}.axis,.role{grid-template-columns:84px minmax(0,1fr) 53px}.panel{padding:14px}.foot{display:block}.foot .sources{margin-bottom:8px}.sub{font-size:12px}.stat small,.stat .name{font-size:11px}.foot a{display:inline-block;margin-bottom:3px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.i{color:#58458c}.fill.i,.key.i::before{background:#65519a;border-radius:0 2px 2px 0}.fill.a,.key.a::before{background:var(--a);border-radius:0}.pair-choice{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;font-size:12px;color:var(--muted)}.pair-choice[hidden]{display:none}.pair-choice select{font:inherit;font-weight:650;color:var(--ink);background:white;padding:5px 8px;border:1px solid #adbfbb;border-radius:4px}.wins-ci{font-size:12px;color:var(--muted);margin:3px 0 8px;line-height:1.5}.results-note{margin:6px 0 0;color:var(--muted);font-size:12px}
+.role-count{display:block;color:var(--muted);font-size:11px;font-weight:400;line-height:1.35}.sample-note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:4px}.foot a[hidden]{display:none}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="mast"><span>杀戮尖塔 2 · NoSL AI</span><span class="date">本机实测 · 2026-12-03</span></div>
+  <header class="hero">
+    <div><h1>六职业 A10 通关率</h1><p class="sub" id="study">v0.114.0 原游戏引擎 · 单人标准</p></div>
+    <div class="stats" id="stats" aria-label="合并配对样本的通关率"></div>
+  </header>
+  <div class="panes">
+    <section class="panel" aria-labelledby="overview-title">
+      <div class="panel-head"><h2 id="overview-title">职业对比</h2><span class="micro" id="panel-method"></span></div>
+      <div class="legend" id="legend"></div>
+      <div class="overview">
+        <div class="axis" aria-hidden="true"><span>选择职业</span><div class="axis-scale"><span>0%</span><span>50%</span><span>100%</span></div><span>通关率</span></div>
+        <fieldset id="roles"><legend class="sr">选择职业以查看同种子赛果和死亡幕数</legend></fieldset>
+      </div>
+      <p class="note">* 铁甲 AlphaDefect 使用旧宿主，可能暴露多张固有牌的未知顺序。原千局受影响的次数和胜负未知。</p>
+    </section>
+    <section class="panel" id="detail" aria-labelledby="detail-title">
+      <p class="domain">职业明细</p>
+      <h2 id="detail-title"></h2><p id="rate-detail" class="meta detail-meta"></p><p id="sample-note" class="sample-note"></p>
+      <p class="wins-ci" id="win-ci"></p><div class="paired"><h3>同一批种子的赛果</h3><label class="pair-choice" id="pair-choice" hidden>配对模型 <select id="pair"></select></label><div id="paired-bars" class="segmented" aria-hidden="true"></div><div id="paired-values" class="values"></div></div>
+      <div class="section"><h3>死亡与技术中断</h3><p class="micro" id="outcome-denominator"></p>
+        <table class="deaths" aria-label="配对样本中的分幕死亡数及技术中断数"><thead id="act-head"></thead><tbody id="act-rows"></tbody><tfoot id="act-total"></tfoot></table>
+        <p class="interval" id="interval"></p>
+      </div>
+    </section>
+  </div>
+  <div id="announcement" class="sr" role="status"></div>
+  <footer class="foot"><div class="sources"><a href="multiclass-three-policy-pairs.csv" id="three-report" hidden>三模型表</a><a href="multiclass-baseline-pairs.csv">双模型表</a><a id="data-link" href="multiclass-baseline-pairs.csv">匿名逐局数据</a></div><span id="settlement"></span></footer>
+</main>
+<script type="application/json" id="results">
+[
+ {"id":"IRONCLAD","name":"铁甲战士","excluded":[0,0],"pairs":[561,282,77,80],"spireInstinct":[601,242,78,79],"alphaInstinct":[485,153,194,168],"spireDeaths":[49,38,70],"alphaDeaths":[58,52,252],"instinctDeaths":[76,70,167],"interruptions":[0,0,8]},
+ {"id":"SILENT","name":"静默猎手","excluded":[3,359],"pairs":[380,175,32,51],"spireInstinct":[298,257,30,53],"alphaInstinct":[230,182,98,128],"spireDeaths":[29,19,35],"alphaDeaths":[58,46,122],"instinctDeaths":[75,80,147],"interruptions":[0,0,8]},
+ {"id":"DEFECT","name":"故障机器人","excluded":[3,342],"pairs":[433,148,45,29],"spireInstinct":[442,139,37,37],"alphaInstinct":[363,115,116,61],"spireDeaths":[15,13,46],"alphaDeaths":[19,20,138],"instinctDeaths":[24,40,109],"interruptions":[0,0,3]},
+ {"id":"REGENT","name":"储君","excluded":[3,259],"pairs":[455,162,71,50],"spireInstinct":[352,265,47,74],"alphaInstinct":[299,227,100,112],"spireDeaths":[25,24,72],"alphaDeaths":[34,37,141],"instinctDeaths":[67,94,148],"interruptions":[0,0,30]},
+ {"id":"NECROBINDER","name":"亡灵契约师","excluded":[3,248],"pairs":[377,216,63,93],"spireInstinct":[358,235,65,91],"alphaInstinct":[268,172,155,154],"spireDeaths":[49,48,59],"alphaDeaths":[102,67,140],"instinctDeaths":[96,105,123],"interruptions":[0,0,2]},
+ {"id":"FOOL","name":"愚者","excluded":[3,170],"pairs":[89,479,11,248],"spireInstinct":[161,407,40,219],"alphaInstinct":[39,61,162,565],"spireDeaths":[68,52,139],"alphaDeaths":[229,204,294],"instinctDeaths":[139,150,259],"interruptions":[0,0,78]}
+]
+</script>
+<script>
+'use strict';
+const records = JSON.parse(document.getElementById('results').textContent);
+const get = (id) => document.getElementById(id);
+const format = (n) => n.toLocaleString('en-US');
+const sum = (values) => values.reduce((total, n) => total + n, 0);
+const models = [
+  {name:'SpireNet', cls:'s', deaths:'spireDeaths'},
+  {name:'AlphaDefect', cls:'a', deaths:'alphaDeaths'}
+];
+const comparisons = [{field:'pairs', left:0, right:1}];
+const hasInstinct = records.every(r => Array.isArray(r.instinctDeaths));
+if (hasInstinct) {
+  models.push({name:'Spire Instinct', cls:'i', deaths:'instinctDeaths'});
+  comparisons.push({field:'spireInstinct',left:0,right:2}, {field:'alphaInstinct',left:1,right:2});
+  get('pair-choice').hidden = false;
+  get('three-report').hidden = false;
+  get('data-link').href = 'multiclass-three-policy-pairs.csv';
+}
+const percent = (x, digits=1) => (100*x).toFixed(digits)+'%';
+const signed = x => (x>0?'+':'')+x.toFixed(1);
+const nSeeds = r => sum(r.pairs);
+function victories(r) {
+  const counts = [r.pairs[0]+r.pairs[1], r.pairs[0]+r.pairs[2]];
+  if (hasInstinct) counts.push(r.spireInstinct[0]+r.spireInstinct[2]);
+  return counts;
+}
+function wilson(wins, n) {
+  if (!n) return '无样本';
+  const p=wins/n, z=1.959963984540054, d=1+z*z/n;
+  const center=(p+z*z/(2*n))/d;
+  const radius=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d;
+  return percent(Math.max(0,center-radius))+'–'+percent(Math.min(1,center+radius));
+}
+function stat(label,value,context,color) {
+  return '<div class="stat"><span class="name '+color+'">'+label+'</span><strong>'+value+'</strong><small>'+context+'</small></div>';
+}
+const total = sum(records.map(nSeeds));
+const allWins = models.map((m,j)=>sum(records.map(r=>victories(r)[j])));
+const allStops = sum(records.map(r=>sum(r.interruptions || [])));
+const excluded = [0,1].map(j=>sum(records.map(r=>r.excluded?.[j] || 0)));
+get('stats').innerHTML = models.map((m,j)=>stat(m.name,total?percent(allWins[j]/total,2):'—',format(allWins[j])+' / '+format(total)+' 胜',m.cls)).join('');
+if (!hasInstinct) {
+  const diff=100*(allWins[0]-allWins[1])/total;
+  get('stats').insertAdjacentHTML('beforeend',stat('六职业等权差值',(diff>0?'+':'')+diff.toFixed(2),'个百分点',''));
+}
+get('study').textContent='v0.114.0 原游戏引擎 · 单人标准 · '+format(total)+' 组职业与种子配对'+(hasInstinct?' · 三模型按配对数合并':' · 双模型');
+get('panel-method').textContent=hasInstinct?'同职业、同种子，n 为可比较组数':'每职业每模型 1,000 局';
+get('settlement').textContent=(hasInstinct?'Spire Instinct 已开未结 '+format(excluded[0])+' 局，未开 '+format(excluded[1])+' 局。':'')+(allStops?'配对样本含 '+format(allStops)+' 次技术中断。':'配对样本全部正常结算。');
+get('legend').innerHTML=models.map(m=>'<span class="key '+m.cls+'">'+m.name+'</span>').join('');
+get('pair').innerHTML=comparisons.map((p,j)=>'<option value="'+j+'">'+models[p.left].name+' / '+models[p.right].name+'</option>').join('');
+get('act-head').innerHTML='<tr><th scope="col">结局</th>'+models.map(m=>'<th scope="col" class="'+m.cls+'">'+m.name+'</th>').join('')+'</tr>';
+get('roles').insertAdjacentHTML('beforeend',records.map((r,i)=>{
+  const n=nSeeds(r), rates=victories(r).map(w=>n?percent(w/n):'—');
+  const aria=models.map((m,j)=>m.name+' '+rates[j]).join('，');
+  const tracks=models.map((m,j)=>'<span class="track"><span class="fill '+m.cls+'" style="--width:'+(n?rates[j]:'0%')+'"></span></span>').join('');
+  const labels=models.map((m,j)=>'<span class="'+m.cls+'">'+rates[j]+'</span>').join('');
+  return '<label class="role" data-id="'+r.id+'"><input class="sr" type="radio" name="character" value="'+r.id+'" aria-label="'+r.name+'，'+aria+'" '+(i===0?'checked':'')+'>'
+    +'<span class="role-name">'+r.name+(r.id==='IRONCLAD'?'<em>*</em>':'')+(hasInstinct?'<small class="role-count">n = '+format(n)+'</small>':'')+'</span><span class="twobars" aria-hidden="true">'+tracks+'</span><span class="rates">'+labels+'</span></label>';
+}).join(''));
+function tableRow(label, values) {
+  return '<tr><th scope="row">'+label+'</th>'+values.map(n=>'<td>'+n+'</td>').join('')+'</tr>';
+}
+function selectRole(id, announce=false) {
+  const r=records.find(role=>role.id===id), n=nSeeds(r), wins=victories(r);
+  const config=comparisons[Number(get('pair').value)];
+  const left=models[config.left], right=models[config.right], paired=r[config.field];
+  const delta=n?(paired[1]-paired[2])/n:0;
+  const half=n>1?1.959963984540054*Math.sqrt(Math.max(0,(paired[1]+paired[2])/n-delta*delta)/(n-1)):0;
+  const labels=['都通关','仅 '+left.name+' 通关','仅 '+right.name+' 通关','都未通关'];
+  const colors=['var(--both)',getComputedStyle(document.querySelector('.key.'+left.cls)).color,getComputedStyle(document.querySelector('.key.'+right.cls)).color,'var(--neither)'];
+  for(const label of get('roles').querySelectorAll('label')) label.dataset.selected=label.dataset.id===id;
+  get('detail-title').textContent=r.name;
+  get('rate-detail').textContent=models.map((m,j)=>m.name+' '+wins[j]+' 胜').join('，')+'，各 '+format(n)+' 局。';
+  get('sample-note').textContent=hasInstinct?'三模型仅比较 Spire Instinct 已记录结局的种子。本职业排除已开未结 '+format(r.excluded[0])+' 局、未开 '+format(r.excluded[1])+' 局。':'';
+  get('outcome-denominator').textContent='每列均取同一批 '+format(n)+' 个种子；技术中断计入分母。';
+  get('win-ci').textContent='胜率 Wilson 95% 区间 · '+models.map((m,j)=>m.name+' '+wilson(wins[j],n)).join(' · ');
+  get('paired-bars').innerHTML=paired.map((count,j)=>'<span style="--width:'+(n?percent(count/n):'0%')+';--tone:'+colors[j]+'"></span>').join('');
+  get('paired-values').innerHTML=paired.map((count,j)=>'<div class="value"><span aria-hidden="true" class="swatch" style="--tone:'+colors[j]+'"></span><span class="label">'+labels[j]+'</span><strong>'+count+'</strong></div>').join('');
+  get('act-rows').innerHTML=['第一幕','第二幕','第三幕'].map((name,j)=>tableRow(name,models.map(m=>r[m.deaths][j]))).join('');
+  get('act-total').innerHTML=tableRow('全部死亡',models.map(m=>sum(r[m.deaths])))+(r.interruptions?tableRow('技术中断',r.interruptions):'');
+  get('interval').textContent=n>1?left.name+' − '+right.name+' 通关率差 '+signed(100*delta)+' 个百分点（配对 95% 区间 '+(100*(delta-half)).toFixed(1)+' 至 '+(100*(delta+half)).toFixed(1)+'）。':'可比较样本不足，无法估计配对区间。';
+  if(announce) get('announcement').textContent='已显示'+r.name+'的'+left.name+'与'+right.name+'配对赛果。';
+}
+get('roles').addEventListener('change',e=>selectRole(e.target.value,true));
+get('pair').addEventListener('change',()=>selectRole(document.querySelector('input[name="character"]:checked').value,true));
+selectRole(records[0].id);
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+diff --git a/src/Sts2Sim.Core/Models/Relics/PandorasBox.cs b/src/Sts2Sim.Core/Models/Relics/PandorasBox.cs
+--- a/src/Sts2Sim.Core/Models/Relics/PandorasBox.cs
++++ b/src/Sts2Sim.Core/Models/Relics/PandorasBox.cs
+@@ -16,6 +16,13 @@
+             (card.Tags.Contains(CardTag.Strike) || card.Tags.Contains(CardTag.Defend)) && card.IsRemovable).ToArray();
+         IEnumerable<CardTransformation> transformations = originals.Select(original =>
+             new CardTransformation(original, CardFactory.CreateRandomCardForTransform(original, false, Owner.PlayerRng.Transformations)));
++        // Diagnostic comparison with the original measurements made through SpireNet's
++        // historical DrawPileKnowledgePatches.TransformPrefix. The uninstrumented game
++        // enumerates this deferred sequence only once.
++        if (Environment.GetEnvironmentVariable("STS2_COMPARE_LEGACY_PANDORA_OBSERVER") == "1")
++        {
++            foreach (CardTransformation ignored in transformations) { }
++        }
+         await CardCmd.Transform(transformations, null);
+     }
+ }

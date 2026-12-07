@@ -1,0 +1,68 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/AutomationPower.cs b/src/Sts2Sim.Core/Models/Powers/AutomationPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/AutomationPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/AutomationPower.cs
+@@ -13,6 +13,7 @@
+     public override PowerType Type => PowerType.Buff;
+ 
+     public override PowerStackType StackType => PowerStackType.Counter;
++    public override int DisplayAmount => CardsLeft;
+ 
+     public override PowerInstanceType InstanceType => PowerInstanceType.Instanced;
+ 
+diff --git a/src/Sts2Sim.Core/Models/Powers/PanachePower.cs b/src/Sts2Sim.Core/Models/Powers/PanachePower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/PanachePower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/PanachePower.cs
+@@ -16,6 +16,7 @@
+     public override PowerType Type => PowerType.Buff;
+ 
+     public override PowerStackType StackType => PowerStackType.Counter;
++    public override int DisplayAmount => _cardsLeft;
+ 
+     public override PowerInstanceType InstanceType => PowerInstanceType.Instanced;
+ 
+diff --git a/src/Sts2Sim.Core/Models/Powers/WitheringPresencePower.cs b/src/Sts2Sim.Core/Models/Powers/WitheringPresencePower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/WitheringPresencePower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/WitheringPresencePower.cs
+@@ -12,6 +12,7 @@
+ 
+     public override PowerType Type => PowerType.Buff;
+     public override PowerStackType StackType => PowerStackType.Counter;
++    public override int DisplayAmount => 6 - _cardsPlayed;
+     public override PowerInstanceType InstanceType => PowerInstanceType.Instanced;
+     public Creature Target { get; set; } = null!;
+ 
+diff --git a/src/Sts2Sim.Core/Models/Powers/PaleBlueDotPower.cs b/src/Sts2Sim.Core/Models/Powers/PaleBlueDotPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/PaleBlueDotPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/PaleBlueDotPower.cs
+@@ -20,6 +20,7 @@
+     public override PowerType Type => PowerType.Buff;
+ 
+     public override PowerStackType StackType => PowerStackType.Counter;
++    public override int DisplayAmount => Math.Max(0, Threshold - (Owner.Player?.PlayerCombatState?.CardsPlayedThisTurn ?? 0));
+ 
+     public override async Task AfterCardPlayed(CardPlay cardPlay)
+     {
+diff --git a/src/Sts2Sim.Core/Models/Powers/TenderPower.cs b/src/Sts2Sim.Core/Models/Powers/TenderPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/TenderPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/TenderPower.cs
+@@ -13,7 +13,7 @@
+ 
+     public override PowerType Type => PowerType.Debuff;
+     public override PowerStackType StackType => PowerStackType.Counter;
+-    public int DisplayAmount => _cardsPlayedThisTurn;
++    public override int DisplayAmount => _cardsPlayedThisTurn;
+ 
+     public override async Task AfterCardPlayed(CardPlay cardPlay)
+     {
+diff --git a/src/Sts2Sim.Core/Models/Powers/FeralPower.cs b/src/Sts2Sim.Core/Models/Powers/FeralPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/FeralPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/FeralPower.cs
+@@ -14,7 +14,7 @@
+     private int _zeroCostAttacksPlayed;
+     public override PowerType Type => PowerType.Buff;
+     public override PowerStackType StackType => PowerStackType.Counter;
+-    public int DisplayAmount => Math.Max(0, Amount - _zeroCostAttacksPlayed);
++    public override int DisplayAmount => Math.Max(0, Amount - _zeroCostAttacksPlayed);
+ 
+     public override Task AfterApplied(Creature? applier, CardModel? cardSource)
+     {

@@ -1,0 +1,77 @@
+{
+  "format": "research-project-1",
+  "external": [
+    {
+      "id": "host-and-runtime",
+      "version": "STS2 v0.114.0",
+      "purpose": "重跑上游实验需要授权游戏、相应宿主与模型、原始面板和逐局轨迹。匿名表不含这些输入。",
+      "required_for": "rerun"
+    }
+  ],
+  "results": [
+    {
+      "id": "anonymous-panel-statistics",
+      "population": "六职业每职 1,000 个位置，铁甲表为子集。胜负及技术中断计入已出结果，人工停止与未启动单列。重放两版按职业与序号配对。两次独立自主计时各 24 对。固定动作 18 局正式面板，24 局归档和 6 局预热分列。",
+      "command": "python -I -B analysis/recompute.py --out out/summary.json",
+      "comparison": "与 reference/summary.json 逐字节比较。计数精确一致，派生小数统一舍入至九位。",
+      "files": [
+        {
+          "role": "input",
+          "path": "docs/ironclad-a10-controlled-timing-pairs.csv",
+          "sha256": "2916e9e98ab681725edbb20b9f562addb6ce4131ce14d71c62cf73a3ad7790e9"
+        },
+        {
+          "role": "input",
+          "path": "docs/ironclad-a10-engine-timing-pairs.csv",
+          "sha256": "a2f452b8c9c2c5574b7f516f6c4cb027efe43020c71b7504e00ddfbad0b3ed3b"
+        },
+        {
+          "role": "input",
+          "path": "docs/ironclad-baseline-pairs.csv",
+          "sha256": "d1e4d18468eb3557141fe31330d32965e9a95068addc695f9bb226491f4cbe54"
+        },
+        {
+          "role": "input",
+          "path": "docs/ironclad-four-policy-pairs.csv",
+          "sha256": "335074e9360dae855d8653a7b41f65f08aed7d5e7e1997865c010cb2858f009b"
+        },
+        {
+          "role": "input",
+          "path": "docs/multiclass-baseline-pairs.csv",
+          "sha256": "fd40a94fec54e35d2e41f8664963e14cd62208b07e8cab6ef133dafc1725b2ad"
+        },
+        {
+          "role": "input",
+          "path": "docs/multiclass-three-policy-pairs.csv",
+          "sha256": "408ded9a9445b7d7bad5da662dd83aa3c5a63b9aa88f46780ee77709199a30ba"
+        },
+        {
+          "role": "input",
+          "path": "docs/spirenet-linux-parity-followup-pairs.csv",
+          "sha256": "102aa9205b40adb168f166865e69c8c9a98991ca140b3f1d9dae0c5b978e80d6"
+        },
+        {
+          "role": "input",
+          "path": "docs/spirenet-linux-parity-pairs.csv",
+          "sha256": "2237eb905c4965e5f210158952fe976228c432283289523aa929f10ad1180822"
+        },
+        {
+          "role": "input",
+          "path": "docs/sts2-fixed-action-samples.csv",
+          "sha256": "fd53fd56599a9e17c47a8cb5739806fa86673c7088a53509065b75e6c064864b"
+        },
+        {
+          "role": "script",
+          "path": "analysis/recompute.py",
+          "sha256": "bac85e2112970cafe51815517bb21f2c7d3c4485c07ebd12a8840b1079bd7758"
+        },
+        {
+          "role": "output",
+          "path": "reference/summary.json",
+          "sha256": "931bba88f1a367dd77736b8b77a64a4fbc7003ad966433a85b8c20f54c51d8b8"
+        }
+      ],
+      "requires": []
+    }
+  ]
+}

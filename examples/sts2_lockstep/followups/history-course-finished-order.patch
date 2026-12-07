@@ -1,0 +1,48 @@
+diff --git a/src/Sts2Sim.Core/Models/CardModel.cs b/src/Sts2Sim.Core/Models/CardModel.cs
+index 8eae4a3..83eaeb9 100644
+--- a/src/Sts2Sim.Core/Models/CardModel.cs
++++ b/src/Sts2Sim.Core/Models/CardModel.cs
+@@ -1413,6 +1413,12 @@ public abstract class CardModel : AbstractModel, ICombatStateDescriptionContribu
+                     _affliction.InvokeExecutionFinished();
+                 }
+                 playerCombatState.RecordCardPlayed(this, isAutoPlay);
++                // Native CardModel.OnPlayWrapper records CardPlayFinished before Hook.AfterCardPlayed so
++                // HistoryCourse observes outer cards before nested AfterCardPlayed auto-plays (e.g. LostLutePower).
++                foreach (Models.Relics.HistoryCourse historyCourse in Owner.Relics.OfType<Models.Relics.HistoryCourse>())
++                {
++                    historyCourse.RecordCardPlayFinished(cardPlay);
++                }
+                 // 原版 CardPlayFinishedEntry.WasEthereal 取打出结束那一刻牌上的关键字。
+                 if (HasKeyword(CardKeyword.Ethereal) && combatState is CombatState concreteCombat)
+                     concreteCombat.SemanticHistory.Record(concreteCombat,
+diff --git a/src/Sts2Sim.Core/Models/Relics/HistoryCourse.cs b/src/Sts2Sim.Core/Models/Relics/HistoryCourse.cs
+index d0a9633..9e01779 100644
+--- a/src/Sts2Sim.Core/Models/Relics/HistoryCourse.cs
++++ b/src/Sts2Sim.Core/Models/Relics/HistoryCourse.cs
+@@ -15,13 +15,14 @@ public sealed class HistoryCourse : RelicModel
+ 
+     public override RelicRarity Rarity => RelicRarity.Event;
+ 
+-    public override Task AfterCardPlayed(CardPlay cardPlay)
++    internal void RecordCardPlayFinished(CardPlay cardPlay)
+     {
+         if (ReferenceEquals(cardPlay.Player, Owner) &&
+             !cardPlay.Card.IsDupe &&
+-            cardPlay.Card.Type == CardType.Attack)
++            cardPlay.Card.Type == CardType.Attack &&
++            Owner.PlayerCombatState is { } pcs)
+         {
+-            int turn = Owner.PlayerCombatState!.TurnNumber;
++            int turn = pcs.TurnNumber;
+             if (_lastAttackTurn != turn)
+             {
+                 // Draw-triggered attacks can finish before this turn's AutoPrePlay phase.
+@@ -31,8 +32,6 @@ public sealed class HistoryCourse : RelicModel
+             _lastAttack = cardPlay.Card;
+             _lastAttackTurn = turn;
+         }
+-
+-        return Task.CompletedTask;
+     }
+ 
+     public override async Task AfterAutoPrePlayPhaseEntered(Player player)

@@ -1,0 +1,55 @@
+{
+  "n_records": 351,
+  "by_cf_type": {
+    "pot_probe_allow": {
+      "n_records": 117,
+      "n_evals": 234,
+      "mean_true_p_death": 0.2714,
+      "mean_pred_p_death": 0.2759,
+      "death_ece": 0.0302,
+      "death_mae": 0.0726,
+      "surv_hp_r": 0.8595,
+      "surv_hp_mae": 6.28,
+      "mean_true_pots_used": 0.731,
+      "mean_pred_pots_used": 0.719,
+      "active_spend_frac_ge05": 0.7692,
+      "hoarded_frac_lt05": 0.2308
+    },
+    "pot_probe_force": {
+      "n_records": 117,
+      "n_evals": 234,
+      "mean_true_p_death": 0.2879,
+      "mean_pred_p_death": 0.2759,
+      "death_ece": 0.0302,
+      "death_mae": 0.0808,
+      "surv_hp_r": 0.8463,
+      "surv_hp_mae": 6.31,
+      "mean_true_pots_used": 1.001,
+      "mean_pred_pots_used": 0.719,
+      "active_spend_frac_ge05": 0.9915,
+      "hoarded_frac_lt05": 0.0085
+    },
+    "pot_probe_none": {
+      "n_records": 117,
+      "n_evals": 234,
+      "mean_true_p_death": 0.3459,
+      "mean_pred_p_death": 0.3332,
+      "death_ece": 0.0265,
+      "death_mae": 0.0943,
+      "surv_hp_r": 0.8576,
+      "surv_hp_mae": 6.07,
+      "mean_true_pots_used": 0.009,
+      "mean_pred_pots_used": 0.026,
+      "active_spend_frac_ge05": 0.0128,
+      "hoarded_frac_lt05": 0.9872
+    }
+  },
+  "paired_potion_deltas": {
+    "n_death_pairs": 468,
+    "delta_death_r": 0.7989,
+    "delta_death_mae": 0.0486,
+    "n_hp_pairs": 368,
+    "delta_hp_r": 0.5622,
+    "delta_hp_mae": 3.24
+  }
+}

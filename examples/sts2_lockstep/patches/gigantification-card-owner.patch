@@ -1,0 +1,38 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/GigantificationPower.cs b/src/Sts2Sim.Core/Models/Powers/GigantificationPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/GigantificationPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/GigantificationPower.cs
+@@ -20,9 +20,9 @@ public sealed class GigantificationPower : PowerModel
+     public override Task BeforeAttack(AttackCommand command)
+     {
+         if (_claimedCommand is null &&
+-            command.Attacker == Owner &&
+             command.DamageProps.IsPoweredAttack() &&
+-            command.ModelSource is CardModel { Type: CardType.Attack } card)
++            command.ModelSource is CardModel { Type: CardType.Attack } card &&
++            card.Owner.Creature == Owner)
+         {
+             _claimedCommand = command;
+             _claimedCard = card;
+@@ -37,9 +37,9 @@ public sealed class GigantificationPower : PowerModel
+         Creature? dealer,
+         CardModel? cardSource,
+         CardPlay? cardPlay) =>
+-        dealer == Owner &&
++        cardSource is not null && cardSource.Owner.Creature == Owner &&
+         props.IsPoweredAttack() &&
+-        ReferenceEquals(cardSource, _claimedCard)
++        (_claimedCommand is null || ReferenceEquals(cardSource, _claimedCard))
+             ? 3m
+             : 1m;
+ 
+@@ -50,9 +50,9 @@ public sealed class GigantificationPower : PowerModel
+             return;
+         }
+ 
+-        await PowerCmd.TickDownDuration(Owner.CombatState!, this);
+         _claimedCommand = null;
+         _claimedCard = null;
++        await PowerCmd.TickDownDuration(Owner.CombatState!, this);
+     }
+ 
+     internal override void AppendCombatStateDescription(

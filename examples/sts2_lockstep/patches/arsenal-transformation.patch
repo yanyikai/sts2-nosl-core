@@ -1,0 +1,12 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/ArsenalPower.cs b/src/Sts2Sim.Core/Models/Powers/ArsenalPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/ArsenalPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/ArsenalPower.cs
+@@ -12,7 +12,7 @@ public sealed class ArsenalPower : PowerModel
+ 
+     public override PowerStackType StackType => PowerStackType.Counter;
+ 
+-    public override async Task AfterCardGenerated(CardModel card, Player? creator)
++    public override async Task AfterCardGeneratedForCombat(CardModel card, Player? creator)
+     {
+         if (creator?.Creature == Owner)
+         {

@@ -1,0 +1,19 @@
+diff --git a/sts2_sim_policy_probe/Program.cs b/sts2_sim_policy_probe/Program.cs
+--- a/sts2_sim_policy_probe/Program.cs
++++ b/sts2_sim_policy_probe/Program.cs
+@@ -51,14 +51,11 @@
+ sealed partial class PolicyBridge(RunState run, bool lockstep) : IRunDecisionSource
+ {
+     static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+-    // The original tag lacks the display flag. Bind once so both cores can use this probe.
+-    static readonly Func<CardModel, bool>? EmberHighlight = typeof(CardModel).GetProperty("ShowsEmberCostUpgrade")
+-        ?.GetMethod?.CreateDelegate<Func<CardModel, bool>>();
+     int sequence;
+     Player Player => run.Players[0];
+ 
+     static object Card(CardModel card) => new { id = card.Id.Entry, type = card.Type.ToString(), cost = card.EnergyCost,
+-        emberCostHighlight = EmberHighlight?.Invoke(card), baseCost = card.CanonicalEnergyCostValue, rarity = card.Rarity.ToString(), target = card.TargetType.ToString(),
++        emberCostHighlight = card.ShowsEmberCostUpgrade, baseCost = card.CanonicalEnergyCostValue, rarity = card.Rarity.ToString(), target = card.TargetType.ToString(),
+         upgrades = card.CurrentUpgradeLevel, xCost = card.CostsXEnergy, starCost = card.HasStarCost ? card.StarCost : -1,
+         keywords = card.Keywords.Select(k => k.ToString()).Order().ToArray(),
+         enchantments = card.Enchantments.Select(e => e.Id.Entry).ToArray(),

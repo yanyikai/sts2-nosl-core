@@ -1,0 +1,40 @@
+diff --git a/src/Sts2Sim.Core/Events/CrystalSphereVisibleCell.cs b/src/Sts2Sim.Core/Events/CrystalSphereVisibleCell.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Sts2Sim.Core/Events/CrystalSphereVisibleCell.cs
+@@ -0,0 +1,5 @@
++namespace Sts2Sim.Core.Events;
++
++/// <summary>Current fog and exposed item identity at one coordinate; numbering follows visible scan order.</summary>
++public readonly record struct CrystalSphereVisibleCell(int X, int Y, bool Hidden,
++    CrystalSphereItemKind? Kind, int ExposedItemIndex);
+diff --git a/src/Sts2Sim.Core/Events/CrystalSphereMinigame.cs b/src/Sts2Sim.Core/Events/CrystalSphereMinigame.cs
+--- a/src/Sts2Sim.Core/Events/CrystalSphereMinigame.cs
++++ b/src/Sts2Sim.Core/Events/CrystalSphereMinigame.cs
+@@ -55,6 +55,26 @@ public sealed class CrystalSphereMinigame
+ 
+     public bool IsHidden(int x, int y) { ValidateCell(x, y); return _hidden[x, y]; }
+ 
++    public IReadOnlyList<CrystalSphereVisibleCell> ReadVisibleCells()
++    {
++        var cells = new List<CrystalSphereVisibleCell>(Width * Height);
++        var visible = new Dictionary<CrystalSphereItem, int>(ReferenceEqualityComparer.Instance);
++        for (int y = 0; y < Height; y++)
++        for (int x = 0; x < Width; x++)
++        {
++            bool hidden = IsHidden(x, y);
++            var item = hidden ? null : _occupants[x, y];
++            int position = -1;
++            if (item is not null && !visible.TryGetValue(item, out position))
++            {
++                position = visible.Count;
++                visible.Add(item, position);
++            }
++            cells.Add(new(x, y, hidden, item?.Kind, position));
++        }
++        return cells;
++    }
++
+     public async Task RevealAsync(int x, int y, bool big = true)
+     {
+         ValidateCell(x, y);

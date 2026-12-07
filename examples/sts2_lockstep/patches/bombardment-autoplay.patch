@@ -1,0 +1,52 @@
+diff --git a/src/Sts2Sim.Core/Models/Cards/Bombardment.cs b/src/Sts2Sim.Core/Models/Cards/Bombardment.cs
+--- a/src/Sts2Sim.Core/Models/Cards/Bombardment.cs
++++ b/src/Sts2Sim.Core/Models/Cards/Bombardment.cs
+@@ -1,12 +1,9 @@
+ using Sts2Sim.Core.Commands;
+ using Sts2Sim.Core.Entities.Cards;
++using Sts2Sim.Core.Entities.Players;
+ 
+ namespace Sts2Sim.Core.Models.Cards;
+ 
+-/// <summary>Exhaust,18伤害;耗尽后自动回放一次。逐字移植核心行为（<c>MegaCrit.Sts2.Core.Models.Cards.Bombardment</c>），
+-/// 偏离 #103：真实源码用"自动出牌阶段"hook，在这张卡真正落进耗尽堆之后再触发一次新的出牌流程；本项目没有
+-/// 这套阶段划分,直接在同一次 OnPlay 内用一个"是否已回放过"标记再结算一次伤害,效果上等价于"打一次顶两次伤害"，
+-/// 但不会像真实游戏那样产生第二个独立的 CardPlay/出牌历史记录。</summary>
+ public sealed class Bombardment : CardModel, ICardDamageVariableProvider
+ {
+     public bool TryGetThrashDamageVariable(out decimal amount)
+@@ -16,7 +13,6 @@
+     }
+ 
+     private decimal _damage = 18m;
+-    private bool _hasReplayed;
+ 
+     public override CardType Type => CardType.Attack;
+ 
+@@ -32,19 +28,14 @@
+     {
+         ArgumentNullException.ThrowIfNull(cardPlay.Target);
+         await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+-        if (!_hasReplayed)
+-        {
+-            _hasReplayed = true;
+-            await DamageCmd.Attack(_damage).FromCard(this, cardPlay).Targeting(cardPlay.Target).Execute();
+-        }
++    }
++
++    public override Task AfterAutoPrePlayPhaseEnteredEarly(Player player)
++    {
++        if (Pile?.Type != PileType.Exhaust || player != Owner)
++            return Task.CompletedTask;
++        return AutoPlayCmd.FromCards(CombatState!, player, [this]);
+     }
+ 
+     protected override void OnUpgrade() => _damage += 6m;
+-
+-    internal override void AppendCombatStateDescription(
+-        ref global::Sts2Sim.Core.Combat.StateDescription.CombatStateDescriptionBuilder builder,
+-        global::Sts2Sim.Core.Combat.StateDescription.CombatStateDescriptionContext context)
+-    {
+-        builder.Append(_hasReplayed);
+-    }
+ }

@@ -1,0 +1,14 @@
+diff --git a/src/Sts2Sim.Core/Rl/ActionSpaceLayout.cs b/src/Sts2Sim.Core/Rl/ActionSpaceLayout.cs
+index 3e25124..4c35b28 100644
+--- a/src/Sts2Sim.Core/Rl/ActionSpaceLayout.cs
++++ b/src/Sts2Sim.Core/Rl/ActionSpaceLayout.cs
+@@ -9,7 +9,8 @@ public static class ActionSpaceLayout
+ {
+     public const int MaxHand = CardPile.MaxCardsInHand;
+ 
+-    public const int MaxEnemies = 5;
++    // Native encounters such as Ovicopter + 5 ToughEggs can have 6+ live enemies.
++    public const int MaxEnemies = 12;
+ 
+     public const int MaxMapChoices = 7;
+ 

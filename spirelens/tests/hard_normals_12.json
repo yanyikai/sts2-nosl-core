@@ -1,0 +1,733 @@
+{
+  "character": "IRONCLAD",
+  "total_runs": 2500,
+  "total_wins": 2253,
+  "win_rate": 0.9012,
+  "arrival_split_counts": {
+    "train": 105611,
+    "val": 13453,
+    "test": 13158,
+    "train_extra": 88718
+  },
+  "act_avg_normal_hp_loss": {
+    "OVERGROWTH": 4.53,
+    "UNDERDOCKS": 4.79,
+    "HIVE": 3.13,
+    "GLORY": 2.2
+  },
+  "hard_normals_top3_by_act": {
+    "OVERGROWTH": [
+      {
+        "encounter_id": "SNAPPING_JAXFRUIT_NORMAL",
+        "count": 169,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 7.66,
+        "p90_hp_loss": 18.2,
+        "mean_pots_used": 0.189,
+        "composite_risk": 8.22
+      },
+      {
+        "encounter_id": "VINE_SHAMBLER_NORMAL",
+        "count": 171,
+        "deaths": 1,
+        "death_rate": 0.0058,
+        "mean_hp_loss": 7.15,
+        "p90_hp_loss": 18.0,
+        "mean_pots_used": 0.158,
+        "composite_risk": 8.21
+      },
+      {
+        "encounter_id": "RUBY_RAIDERS_NORMAL",
+        "count": 166,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 7.6,
+        "p90_hp_loss": 20.0,
+        "mean_pots_used": 0.163,
+        "composite_risk": 8.09
+      }
+    ],
+    "UNDERDOCKS": [
+      {
+        "encounter_id": "SEAPUNK_NORMAL",
+        "count": 194,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 6.43,
+        "p90_hp_loss": 17.4,
+        "mean_pots_used": 0.191,
+        "composite_risk": 7.0
+      },
+      {
+        "encounter_id": "FOSSIL_STALKER_NORMAL",
+        "count": 204,
+        "deaths": 1,
+        "death_rate": 0.0049,
+        "mean_hp_loss": 5.13,
+        "p90_hp_loss": 15.0,
+        "mean_pots_used": 0.191,
+        "composite_risk": 6.19
+      },
+      {
+        "encounter_id": "HAUNTED_SHIP_NORMAL",
+        "count": 208,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 5.54,
+        "p90_hp_loss": 16.0,
+        "mean_pots_used": 0.173,
+        "composite_risk": 6.06
+      }
+    ],
+    "HIVE": [
+      {
+        "encounter_id": "HUNTER_KILLER_NORMAL",
+        "count": 617,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 4.92,
+        "p90_hp_loss": 16.4,
+        "mean_pots_used": 0.182,
+        "composite_risk": 5.46
+      },
+      {
+        "encounter_id": "SPINY_TOAD_NORMAL",
+        "count": 598,
+        "deaths": 2,
+        "death_rate": 0.0033,
+        "mean_hp_loss": 4.4,
+        "p90_hp_loss": 15.0,
+        "mean_pots_used": 0.172,
+        "composite_risk": 5.25
+      },
+      {
+        "encounter_id": "THIEVING_HOPPER_WEAK",
+        "count": 1805,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.8,
+        "p90_hp_loss": 13.0,
+        "mean_pots_used": 0.165,
+        "composite_risk": 4.29
+      }
+    ],
+    "GLORY": [
+      {
+        "encounter_id": "SCROLLS_OF_BITING_NORMAL",
+        "count": 515,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.29,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.13,
+        "composite_risk": 3.68
+      },
+      {
+        "encounter_id": "CONSTRUCT_MENAGERIE_NORMAL",
+        "count": 588,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.23,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.124,
+        "composite_risk": 3.6
+      },
+      {
+        "encounter_id": "OWL_MAGISTRATE_NORMAL",
+        "count": 736,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.0,
+        "p90_hp_loss": 11.0,
+        "mean_pots_used": 0.08,
+        "composite_risk": 3.24
+      }
+    ]
+  },
+  "hard_normals_12": [
+    "SNAPPING_JAXFRUIT_NORMAL",
+    "VINE_SHAMBLER_NORMAL",
+    "RUBY_RAIDERS_NORMAL",
+    "SEAPUNK_NORMAL",
+    "FOSSIL_STALKER_NORMAL",
+    "HAUNTED_SHIP_NORMAL",
+    "HUNTER_KILLER_NORMAL",
+    "SPINY_TOAD_NORMAL",
+    "THIEVING_HOPPER_WEAK",
+    "SCROLLS_OF_BITING_NORMAL",
+    "CONSTRUCT_MENAGERIE_NORMAL",
+    "OWL_MAGISTRATE_NORMAL"
+  ],
+  "all_normal_rankings": {
+    "OVERGROWTH": [
+      {
+        "encounter_id": "SNAPPING_JAXFRUIT_NORMAL",
+        "count": 169,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 7.66,
+        "p90_hp_loss": 18.2,
+        "mean_pots_used": 0.189,
+        "composite_risk": 8.22
+      },
+      {
+        "encounter_id": "VINE_SHAMBLER_NORMAL",
+        "count": 171,
+        "deaths": 1,
+        "death_rate": 0.0058,
+        "mean_hp_loss": 7.15,
+        "p90_hp_loss": 18.0,
+        "mean_pots_used": 0.158,
+        "composite_risk": 8.21
+      },
+      {
+        "encounter_id": "RUBY_RAIDERS_NORMAL",
+        "count": 166,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 7.6,
+        "p90_hp_loss": 20.0,
+        "mean_pots_used": 0.163,
+        "composite_risk": 8.09
+      },
+      {
+        "encounter_id": "INKLETS_NORMAL",
+        "count": 181,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 7.49,
+        "p90_hp_loss": 18.0,
+        "mean_pots_used": 0.16,
+        "composite_risk": 7.97
+      },
+      {
+        "encounter_id": "OVERGROWTH_CRAWLERS",
+        "count": 159,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 5.7,
+        "p90_hp_loss": 17.0,
+        "mean_pots_used": 0.189,
+        "composite_risk": 6.26
+      },
+      {
+        "encounter_id": "MAWLER_NORMAL",
+        "count": 181,
+        "deaths": 1,
+        "death_rate": 0.0055,
+        "mean_hp_loss": 5.2,
+        "p90_hp_loss": 14.0,
+        "mean_pots_used": 0.133,
+        "composite_risk": 6.15
+      },
+      {
+        "encounter_id": "NIBBITS_NORMAL",
+        "count": 208,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 5.39,
+        "p90_hp_loss": 13.3,
+        "mean_pots_used": 0.159,
+        "composite_risk": 5.87
+      },
+      {
+        "encounter_id": "SLITHERING_STRANGLER_NORMAL",
+        "count": 140,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 5.13,
+        "p90_hp_loss": 14.1,
+        "mean_pots_used": 0.157,
+        "composite_risk": 5.6
+      },
+      {
+        "encounter_id": "NIBBITS_WEAK",
+        "count": 992,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 4.92,
+        "p90_hp_loss": 10.9,
+        "mean_pots_used": 0.077,
+        "composite_risk": 5.15
+      },
+      {
+        "encounter_id": "FLYCONID_NORMAL",
+        "count": 162,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 4.34,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.185,
+        "composite_risk": 4.9
+      },
+      {
+        "encounter_id": "SLIMES_NORMAL",
+        "count": 155,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.96,
+        "p90_hp_loss": 13.0,
+        "mean_pots_used": 0.116,
+        "composite_risk": 4.31
+      },
+      {
+        "encounter_id": "FUZZY_WURM_CRAWLER_WEAK",
+        "count": 992,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.91,
+        "p90_hp_loss": 9.0,
+        "mean_pots_used": 0.07,
+        "composite_risk": 4.12
+      },
+      {
+        "encounter_id": "SLIMES_WEAK",
+        "count": 1014,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.86,
+        "p90_hp_loss": 9.0,
+        "mean_pots_used": 0.07,
+        "composite_risk": 4.07
+      },
+      {
+        "encounter_id": "SHRINKER_BEETLE_WEAK",
+        "count": 947,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.56,
+        "p90_hp_loss": 11.0,
+        "mean_pots_used": 0.064,
+        "composite_risk": 3.75
+      },
+      {
+        "encounter_id": "FOGMOG_NORMAL",
+        "count": 200,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.07,
+        "p90_hp_loss": 10.1,
+        "mean_pots_used": 0.13,
+        "composite_risk": 3.46
+      },
+      {
+        "encounter_id": "CUBEX_CONSTRUCT_NORMAL",
+        "count": 194,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.8,
+        "p90_hp_loss": 9.7,
+        "mean_pots_used": 0.103,
+        "composite_risk": 3.11
+      }
+    ],
+    "UNDERDOCKS": [
+      {
+        "encounter_id": "SEAPUNK_NORMAL",
+        "count": 194,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 6.43,
+        "p90_hp_loss": 17.4,
+        "mean_pots_used": 0.191,
+        "composite_risk": 7.0
+      },
+      {
+        "encounter_id": "FOSSIL_STALKER_NORMAL",
+        "count": 204,
+        "deaths": 1,
+        "death_rate": 0.0049,
+        "mean_hp_loss": 5.13,
+        "p90_hp_loss": 15.0,
+        "mean_pots_used": 0.191,
+        "composite_risk": 6.19
+      },
+      {
+        "encounter_id": "HAUNTED_SHIP_NORMAL",
+        "count": 208,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 5.54,
+        "p90_hp_loss": 16.0,
+        "mean_pots_used": 0.173,
+        "composite_risk": 6.06
+      },
+      {
+        "encounter_id": "SEAPUNK_WEAK",
+        "count": 975,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 5.26,
+        "p90_hp_loss": 13.0,
+        "mean_pots_used": 0.088,
+        "composite_risk": 5.53
+      },
+      {
+        "encounter_id": "SLUDGE_SPINNER_WEAK",
+        "count": 978,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 5.12,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.093,
+        "composite_risk": 5.4
+      },
+      {
+        "encounter_id": "GREMLIN_MERC_NORMAL",
+        "count": 220,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 4.84,
+        "p90_hp_loss": 13.1,
+        "mean_pots_used": 0.173,
+        "composite_risk": 5.36
+      },
+      {
+        "encounter_id": "TOADPOLES_WEAK",
+        "count": 961,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 4.84,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.087,
+        "composite_risk": 5.11
+      },
+      {
+        "encounter_id": "CORPSE_SLUGS_WEAK",
+        "count": 962,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 4.69,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.083,
+        "composite_risk": 4.93
+      },
+      {
+        "encounter_id": "PUNCH_CONSTRUCT_NORMAL",
+        "count": 212,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 4.3,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.179,
+        "composite_risk": 4.83
+      },
+      {
+        "encounter_id": "CORPSE_SLUGS_NORMAL",
+        "count": 194,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 4.31,
+        "p90_hp_loss": 15.0,
+        "mean_pots_used": 0.144,
+        "composite_risk": 4.75
+      },
+      {
+        "encounter_id": "CULTISTS_NORMAL",
+        "count": 217,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 4.12,
+        "p90_hp_loss": 13.4,
+        "mean_pots_used": 0.171,
+        "composite_risk": 4.64
+      },
+      {
+        "encounter_id": "TWO_TAILED_RATS_NORMAL",
+        "count": 213,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.85,
+        "p90_hp_loss": 10.0,
+        "mean_pots_used": 0.103,
+        "composite_risk": 4.16
+      },
+      {
+        "encounter_id": "LIVING_FOG_NORMAL",
+        "count": 205,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.48,
+        "p90_hp_loss": 9.6,
+        "mean_pots_used": 0.078,
+        "composite_risk": 3.72
+      },
+      {
+        "encounter_id": "SEWER_CLAM_NORMAL",
+        "count": 234,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.83,
+        "p90_hp_loss": 10.0,
+        "mean_pots_used": 0.128,
+        "composite_risk": 3.21
+      }
+    ],
+    "HIVE": [
+      {
+        "encounter_id": "HUNTER_KILLER_NORMAL",
+        "count": 617,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 4.92,
+        "p90_hp_loss": 16.4,
+        "mean_pots_used": 0.182,
+        "composite_risk": 5.46
+      },
+      {
+        "encounter_id": "SPINY_TOAD_NORMAL",
+        "count": 598,
+        "deaths": 2,
+        "death_rate": 0.0033,
+        "mean_hp_loss": 4.4,
+        "p90_hp_loss": 15.0,
+        "mean_pots_used": 0.172,
+        "composite_risk": 5.25
+      },
+      {
+        "encounter_id": "THIEVING_HOPPER_WEAK",
+        "count": 1805,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.8,
+        "p90_hp_loss": 13.0,
+        "mean_pots_used": 0.165,
+        "composite_risk": 4.29
+      },
+      {
+        "encounter_id": "SLUMBERING_BEETLE_NORMAL",
+        "count": 661,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.63,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.141,
+        "composite_risk": 4.05
+      },
+      {
+        "encounter_id": "CHOMPERS_NORMAL",
+        "count": 700,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.53,
+        "p90_hp_loss": 13.0,
+        "mean_pots_used": 0.144,
+        "composite_risk": 3.97
+      },
+      {
+        "encounter_id": "LOUSE_PROGENITOR_NORMAL",
+        "count": 624,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.41,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.136,
+        "composite_risk": 3.82
+      },
+      {
+        "encounter_id": "EXOSKELETONS_NORMAL",
+        "count": 560,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.38,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.12,
+        "composite_risk": 3.74
+      },
+      {
+        "encounter_id": "BOWLBUGS_WEAK",
+        "count": 1711,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.01,
+        "p90_hp_loss": 10.0,
+        "mean_pots_used": 0.171,
+        "composite_risk": 3.52
+      },
+      {
+        "encounter_id": "TUNNELER_WEAK",
+        "count": 1921,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.04,
+        "p90_hp_loss": 11.0,
+        "mean_pots_used": 0.144,
+        "composite_risk": 3.47
+      },
+      {
+        "encounter_id": "MYTES_NORMAL",
+        "count": 684,
+        "deaths": 1,
+        "death_rate": 0.0015,
+        "mean_hp_loss": 2.86,
+        "p90_hp_loss": 10.0,
+        "mean_pots_used": 0.135,
+        "composite_risk": 3.41
+      },
+      {
+        "encounter_id": "BOWLBUGS_NORMAL",
+        "count": 538,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.65,
+        "p90_hp_loss": 9.3,
+        "mean_pots_used": 0.152,
+        "composite_risk": 3.1
+      },
+      {
+        "encounter_id": "OVICOPTER_NORMAL",
+        "count": 691,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.51,
+        "p90_hp_loss": 10.0,
+        "mean_pots_used": 0.143,
+        "composite_risk": 2.94
+      },
+      {
+        "encounter_id": "THE_OBSCURA_NORMAL",
+        "count": 721,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.24,
+        "p90_hp_loss": 7.0,
+        "mean_pots_used": 0.13,
+        "composite_risk": 2.63
+      },
+      {
+        "encounter_id": "EXOSKELETONS_WEAK",
+        "count": 2010,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.1,
+        "p90_hp_loss": 8.0,
+        "mean_pots_used": 0.111,
+        "composite_risk": 2.43
+      }
+    ],
+    "GLORY": [
+      {
+        "encounter_id": "SCROLLS_OF_BITING_NORMAL",
+        "count": 515,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.29,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.13,
+        "composite_risk": 3.68
+      },
+      {
+        "encounter_id": "CONSTRUCT_MENAGERIE_NORMAL",
+        "count": 588,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.23,
+        "p90_hp_loss": 12.0,
+        "mean_pots_used": 0.124,
+        "composite_risk": 3.6
+      },
+      {
+        "encounter_id": "OWL_MAGISTRATE_NORMAL",
+        "count": 736,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 3.0,
+        "p90_hp_loss": 11.0,
+        "mean_pots_used": 0.08,
+        "composite_risk": 3.24
+      },
+      {
+        "encounter_id": "TURRET_OPERATOR_WEAK",
+        "count": 2622,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.51,
+        "p90_hp_loss": 10.0,
+        "mean_pots_used": 0.164,
+        "composite_risk": 3.0
+      },
+      {
+        "encounter_id": "THE_LOST_AND_FORGOTTEN_NORMAL",
+        "count": 698,
+        "deaths": 1,
+        "death_rate": 0.0014,
+        "mean_hp_loss": 2.53,
+        "p90_hp_loss": 10.0,
+        "mean_pots_used": 0.083,
+        "composite_risk": 2.93
+      },
+      {
+        "encounter_id": "GLOBE_HEAD_NORMAL",
+        "count": 571,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.58,
+        "p90_hp_loss": 10.0,
+        "mean_pots_used": 0.107,
+        "composite_risk": 2.9
+      },
+      {
+        "encounter_id": "FROG_KNIGHT_NORMAL",
+        "count": 701,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.27,
+        "p90_hp_loss": 8.0,
+        "mean_pots_used": 0.083,
+        "composite_risk": 2.52
+      },
+      {
+        "encounter_id": "AXEBOTS_NORMAL",
+        "count": 890,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.13,
+        "p90_hp_loss": 8.0,
+        "mean_pots_used": 0.073,
+        "composite_risk": 2.35
+      },
+      {
+        "encounter_id": "SLIMED_BERSERKER_NORMAL",
+        "count": 786,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 2.03,
+        "p90_hp_loss": 7.0,
+        "mean_pots_used": 0.079,
+        "composite_risk": 2.27
+      },
+      {
+        "encounter_id": "DEVOTED_SCULPTOR_WEAK",
+        "count": 2544,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 1.74,
+        "p90_hp_loss": 6.0,
+        "mean_pots_used": 0.153,
+        "composite_risk": 2.2
+      },
+      {
+        "encounter_id": "SCROLLS_OF_BITING_WEAK",
+        "count": 2416,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 1.62,
+        "p90_hp_loss": 6.0,
+        "mean_pots_used": 0.171,
+        "composite_risk": 2.14
+      },
+      {
+        "encounter_id": "FABRICATOR_NORMAL",
+        "count": 639,
+        "deaths": 0,
+        "death_rate": 0.0,
+        "mean_hp_loss": 1.68,
+        "p90_hp_loss": 6.0,
+        "mean_pots_used": 0.075,
+        "composite_risk": 1.9
+      }
+    ]
+  },
+  "wall_seconds": 1114.0
+}

@@ -1,0 +1,59 @@
+diff --git a/src/Sts2Sim.Core/Commands/CardSelectCmd.cs b/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
+--- a/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
++++ b/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
+@@ -85,7 +85,18 @@
+         int minCount,
+         int maxCount,
+         AbstractModel? source,
+-        bool cancelable = false)
++        bool cancelable = false) =>
++        SelectCardsAsync(runState, player, candidates, minCount, maxCount, source, cancelable, null);
++
++    public static Task<IReadOnlyList<CardModel>> SelectCardsAsync(
++        IRunState runState,
++        Player player,
++        IEnumerable<CardModel> candidates,
++        int minCount,
++        int maxCount,
++        AbstractModel? source,
++        bool cancelable,
++        bool? requireManualConfirmation)
+     {
+         ArgumentNullException.ThrowIfNull(runState);
+         ArgumentNullException.ThrowIfNull(player);
+@@ -101,7 +112,7 @@
+             minCount,
+             maxCount,
+             source,
+-            cancelable);
++            cancelable, requireManualConfirmation);
+     }
+ 
+     private static async Task<IReadOnlyList<CardModel>> SelectCardsAsync(
+diff --git a/src/Sts2Sim.Core/Models/Relics/Kifuda.cs b/src/Sts2Sim.Core/Models/Relics/Kifuda.cs
+--- a/src/Sts2Sim.Core/Models/Relics/Kifuda.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Kifuda.cs
+@@ -1,5 +1,21 @@
+ using Sts2Sim.Core.Commands;
+ using Sts2Sim.Core.Entities.Relics;
+ using Sts2Sim.Core.Models.Enchantments;
++
+ namespace Sts2Sim.Core.Models.Relics;
+-public sealed class Kifuda : RelicModel { public override RelicRarity Rarity=>RelicRarity.Shop; public override bool HasUponPickupEffect=>true; public override async Task AfterObtained(){var e=(Adroit)ModelDb.Get(typeof(Adroit)); foreach(var c in await CardSelectCmd.SelectCardsAsync(Owner.RunState,Owner,Owner.Deck.Cards.Where(e.CanEnchant),0,3,this)) await CardCmd.Enchant<Adroit>(c,3m);} }
+\ No newline at end of file
++
++public sealed class Kifuda : RelicModel
++{
++    public override RelicRarity Rarity => RelicRarity.Shop;
++    public override bool HasUponPickupEffect => true;
++
++    public override async Task AfterObtained()
++    {
++        var adroit = (Adroit)ModelDb.Get(typeof(Adroit));
++        var selected = await CardSelectCmd.SelectCardsAsync(Owner.RunState, Owner,
++            Owner.Deck.Cards.Where(adroit.CanEnchant), 1, 3, this,
++            cancelable: false, requireManualConfirmation: true);
++        foreach (var card in selected)
++            await CardCmd.Enchant<Adroit>(card, 3m);
++    }
++}

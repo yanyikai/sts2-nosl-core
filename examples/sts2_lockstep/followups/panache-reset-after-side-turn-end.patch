@@ -1,0 +1,14 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/PanachePower.cs b/src/Sts2Sim.Core/Models/Powers/PanachePower.cs
+index 7d059d5..4ccb147 100644
+--- a/src/Sts2Sim.Core/Models/Powers/PanachePower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/PanachePower.cs
+@@ -50,7 +50,8 @@ public sealed class PanachePower : PowerModel
+         _cardsLeft = CardsPerTrigger;
+     }
+ 
+-    public override Task BeforeSideTurnEnd(
++    // Native PanachePower resets CardsLeft in AfterSideTurnEnd, not BeforeSideTurnEnd.
++    public override Task AfterSideTurnEnd(
+         CombatSide side,
+         IEnumerable<Creature> participants)
+     {

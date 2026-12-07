@@ -1,0 +1,12 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/OrbitPower.cs b/src/Sts2Sim.Core/Models/Powers/OrbitPower.cs
+--- a/src/Sts2Sim.Core/Models/Powers/OrbitPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/OrbitPower.cs
+@@ -14,6 +14,8 @@ public sealed class OrbitPower : PowerModel
+ 
+     public override PowerStackType StackType => PowerStackType.Counter;
+ 
++    public override int DisplayAmount => EnergyPerTrigger - _energySpent % EnergyPerTrigger;
++
+     public override PowerInstanceType InstanceType => PowerInstanceType.Instanced;
+ 
+     public override Task AfterEnergySpent(CardModel card, int amount)

@@ -1,0 +1,26 @@
+diff --git a/src/Sts2Sim.Core/Models/Enchantments/Swift.cs b/src/Sts2Sim.Core/Models/Enchantments/Swift.cs
+index b3a7e7d..0c7ee80 100644
+--- a/src/Sts2Sim.Core/Models/Enchantments/Swift.cs
++++ b/src/Sts2Sim.Core/Models/Enchantments/Swift.cs
+@@ -8,10 +8,20 @@ public sealed class Swift : EnchantmentModel
+     public override async Task OnPlay(CardModel card)
+     {
+         if (Status != EnchantmentStatus.Normal || card.Owner.Creature.CombatState is null) return;
+-        Status = EnchantmentStatus.Disabled;
+         await CardPileCmd.Draw(card.Owner.Creature.CombatState, (int)Magnitude, card.Owner, fromHandDraw: false);
+     }
+ 
++    // Native Swift disables itself in AfterCardPlayed (after Player powers like JugglingPower clone the card).
++    public override Task AfterCardPlayed(CardPlay cardPlay)
++    {
++        if (ReferenceEquals(cardPlay.Card, Owner))
++        {
++            Status = EnchantmentStatus.Disabled;
++        }
++
++        return Task.CompletedTask;
++    }
++
+     protected override void DeepCloneFields()
+     {
+         base.DeepCloneFields();

@@ -1,0 +1,604 @@
+{
+  "baseline": {
+    "DEFECT": {
+      "full": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 267,
+            "win": 733
+          },
+          "win_rate": 0.733
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 114,
+            "win": 886
+          },
+          "win_rate": 0.886
+        }
+      },
+      "instinct": {
+        "interrupted": 3,
+        "recorded": 655,
+        "status": {
+          "error": 3,
+          "loss": 173,
+          "not_started": 342,
+          "user_stopped": 3,
+          "win": 479
+        },
+        "win_rate": 0.73129771
+      },
+      "on_instinct_recorded": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 655,
+          "status": {
+            "loss": 177,
+            "win": 478
+          },
+          "win_rate": 0.729770992
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 655,
+          "status": {
+            "loss": 74,
+            "win": 581
+          },
+          "win_rate": 0.887022901
+        }
+      }
+    },
+    "FOOL": {
+      "full": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 876,
+            "win": 124
+          },
+          "win_rate": 0.124
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 311,
+            "win": 689
+          },
+          "win_rate": 0.689
+        }
+      },
+      "instinct": {
+        "interrupted": 78,
+        "recorded": 827,
+        "status": {
+          "error": 78,
+          "loss": 548,
+          "not_started": 170,
+          "user_stopped": 3,
+          "win": 201
+        },
+        "win_rate": 0.243047158
+      },
+      "on_instinct_recorded": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 827,
+          "status": {
+            "loss": 727,
+            "win": 100
+          },
+          "win_rate": 0.120918984
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 827,
+          "status": {
+            "loss": 259,
+            "win": 568
+          },
+          "win_rate": 0.686819831
+        }
+      }
+    },
+    "IRONCLAD": {
+      "full": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 362,
+            "win": 638
+          },
+          "win_rate": 0.638
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 157,
+            "win": 843
+          },
+          "win_rate": 0.843
+        }
+      },
+      "instinct": {
+        "interrupted": 8,
+        "recorded": 1000,
+        "status": {
+          "error": 8,
+          "loss": 313,
+          "win": 679
+        },
+        "win_rate": 0.679
+      },
+      "on_instinct_recorded": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 362,
+            "win": 638
+          },
+          "win_rate": 0.638
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 157,
+            "win": 843
+          },
+          "win_rate": 0.843
+        }
+      }
+    },
+    "NECROBINDER": {
+      "full": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 413,
+            "win": 587
+          },
+          "win_rate": 0.587
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 194,
+            "win": 806
+          },
+          "win_rate": 0.806
+        }
+      },
+      "instinct": {
+        "interrupted": 2,
+        "recorded": 749,
+        "status": {
+          "error": 2,
+          "loss": 324,
+          "not_started": 248,
+          "user_stopped": 3,
+          "win": 423
+        },
+        "win_rate": 0.564753004
+      },
+      "on_instinct_recorded": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 749,
+          "status": {
+            "loss": 309,
+            "win": 440
+          },
+          "win_rate": 0.587449933
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 749,
+          "status": {
+            "loss": 156,
+            "win": 593
+          },
+          "win_rate": 0.791722296
+        }
+      }
+    },
+    "REGENT": {
+      "full": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 290,
+            "win": 710
+          },
+          "win_rate": 0.71
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 173,
+            "win": 827
+          },
+          "win_rate": 0.827
+        }
+      },
+      "instinct": {
+        "interrupted": 30,
+        "recorded": 738,
+        "status": {
+          "error": 30,
+          "loss": 309,
+          "not_started": 259,
+          "user_stopped": 3,
+          "win": 399
+        },
+        "win_rate": 0.540650407
+      },
+      "on_instinct_recorded": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 738,
+          "status": {
+            "loss": 212,
+            "win": 526
+          },
+          "win_rate": 0.712737127
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 738,
+          "status": {
+            "loss": 121,
+            "win": 617
+          },
+          "win_rate": 0.83604336
+        }
+      }
+    },
+    "SILENT": {
+      "full": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 347,
+            "win": 653
+          },
+          "win_rate": 0.653
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 1000,
+          "status": {
+            "loss": 126,
+            "win": 874
+          },
+          "win_rate": 0.874
+        }
+      },
+      "instinct": {
+        "interrupted": 8,
+        "recorded": 638,
+        "status": {
+          "error": 8,
+          "loss": 302,
+          "not_started": 359,
+          "user_stopped": 3,
+          "win": 328
+        },
+        "win_rate": 0.514106583
+      },
+      "on_instinct_recorded": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 638,
+          "status": {
+            "loss": 226,
+            "win": 412
+          },
+          "win_rate": 0.645768025
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 638,
+          "status": {
+            "loss": 83,
+            "win": 555
+          },
+          "win_rate": 0.869905956
+        }
+      }
+    },
+    "all": {
+      "full": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 6000,
+          "status": {
+            "loss": 2555,
+            "win": 3445
+          },
+          "win_rate": 0.574166667
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 6000,
+          "status": {
+            "loss": 1075,
+            "win": 4925
+          },
+          "win_rate": 0.820833333
+        }
+      },
+      "instinct": {
+        "interrupted": 129,
+        "recorded": 4607,
+        "status": {
+          "error": 129,
+          "loss": 1969,
+          "not_started": 1378,
+          "user_stopped": 15,
+          "win": 2509
+        },
+        "win_rate": 0.544606034
+      },
+      "on_instinct_recorded": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 4607,
+          "status": {
+            "loss": 2013,
+            "win": 2594
+          },
+          "win_rate": 0.563056219
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 4607,
+          "status": {
+            "loss": 850,
+            "win": 3757
+          },
+          "win_rate": 0.815498155
+        }
+      }
+    },
+    "ironclad_four": {
+      "AlphaDefect (original host)": {
+        "interrupted": 0,
+        "recorded": 1000,
+        "status": {
+          "loss": 362,
+          "win": 638
+        },
+        "win_rate": 0.638
+      },
+      "Instinct": {
+        "interrupted": 8,
+        "recorded": 1000,
+        "status": {
+          "error": 8,
+          "loss": 313,
+          "win": 679
+        },
+        "win_rate": 0.679
+      },
+      "Spire Zero": {
+        "interrupted": 10,
+        "recorded": 1000,
+        "status": {
+          "host_error": 9,
+          "loss": 814,
+          "timeout": 1,
+          "win": 176
+        },
+        "win_rate": 0.176
+      },
+      "SpireNet v2.1": {
+        "interrupted": 0,
+        "recorded": 1000,
+        "status": {
+          "loss": 157,
+          "win": 843
+        },
+        "win_rate": 0.843
+      }
+    },
+    "non_ironclad": {
+      "full": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 5000,
+          "status": {
+            "loss": 2193,
+            "win": 2807
+          },
+          "win_rate": 0.5614
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 5000,
+          "status": {
+            "loss": 918,
+            "win": 4082
+          },
+          "win_rate": 0.8164
+        }
+      },
+      "instinct": {
+        "interrupted": 121,
+        "recorded": 3607,
+        "status": {
+          "error": 121,
+          "loss": 1656,
+          "not_started": 1378,
+          "user_stopped": 15,
+          "win": 1830
+        },
+        "win_rate": 0.507346826
+      },
+      "on_instinct_recorded": {
+        "alphadefect": {
+          "interrupted": 0,
+          "recorded": 3607,
+          "status": {
+            "loss": 1651,
+            "win": 1956
+          },
+          "win_rate": 0.542278902
+        },
+        "spirenet": {
+          "interrupted": 0,
+          "recorded": 3607,
+          "status": {
+            "loss": 693,
+            "win": 2914
+          },
+          "win_rate": 0.807873579
+        }
+      }
+    }
+  },
+  "controlled": {
+    "combat_exact_model_tensors": {
+      "False": 24
+    },
+    "corrected": {
+      "after_start_ms_per_decision": 52.628404417,
+      "decisions": 2945,
+      "seconds_per_game": 15.713098434,
+      "status": {
+        "loss": 24
+      }
+    },
+    "event_exact_model_tensors": {
+      "False": 24
+    },
+    "latest": {
+      "after_start_ms_per_decision": 52.003462824,
+      "decisions": 2945,
+      "seconds_per_game": 15.607195654,
+      "status": {
+        "loss": 24
+      }
+    },
+    "legacy": {
+      "after_start_ms_per_decision": 52.660657469,
+      "decisions": 2984,
+      "seconds_per_game": 15.798157927,
+      "status": {
+        "loss": 24
+      }
+    },
+    "original": {
+      "after_start_ms_per_decision": 60.903884302,
+      "decisions": 17865,
+      "seconds_per_game": 48.168097926,
+      "status": {
+        "loss": 2,
+        "win": 22
+      }
+    }
+  },
+  "engine": {
+    "original": {
+      "after_start_ms_per_decision": 60.119025045,
+      "decisions": 16971,
+      "seconds_per_game": 45.295993756,
+      "status": {
+        "loss": 3,
+        "win": 21
+      }
+    },
+    "sim": {
+      "after_start_ms_per_decision": 51.97511398,
+      "decisions": 3226,
+      "seconds_per_game": 16.624259664,
+      "status": {
+        "loss": 24
+      }
+    }
+  },
+  "fixed": {
+    "archive": {
+      "sim_ms_per_transition": 3.27834234,
+      "sim_pipe_ns": 66543792813,
+      "status": {
+        "matched_terminal": 24
+      },
+      "validated_transitions": 20298
+    },
+    "panel": {
+      "original_ms_per_transition": 4.376750514,
+      "original_pipe_ns": 53746496309,
+      "sim_ms_per_transition": 3.161515854,
+      "sim_pipe_ns": 38823414693,
+      "sim_throughput_ratio": 1.384383541,
+      "status": {
+        "bridge_coverage": 3,
+        "matched_terminal": 13,
+        "public_difference": 1,
+        "screen_difference": 1
+      },
+      "validated_transitions": 12280
+    },
+    "panel_terminal": {
+      "original_ms_per_transition": 4.319153289,
+      "original_pipe_ns": 43420448014,
+      "sim_ms_per_transition": 3.166961704,
+      "sim_pipe_ns": 31837466014,
+      "sim_throughput_ratio": 1.363816077,
+      "status": {
+        "matched_terminal": 13
+      },
+      "validated_transitions": 10053
+    },
+    "warmup": {
+      "status": {
+        "bridge_coverage": 3,
+        "matched_terminal": 2,
+        "public_difference": 1
+      },
+      "validated_transitions": 4103
+    }
+  },
+  "parity": {
+    "followup": {
+      "matched_terminal": 5746,
+      "public_difference": 254
+    },
+    "live": {
+      "bridge_coverage": 159,
+      "candidate_difference": 2087,
+      "public_difference": 715,
+      "screen_difference": 3039
+    },
+    "replay": {
+      "bridge_coverage": 300,
+      "candidate_difference": 358,
+      "matched_terminal": 4259,
+      "public_difference": 462,
+      "screen_difference": 615,
+      "simulator_or_transport_error": 6
+    },
+    "terminal_pairs": {
+      "both": 4259,
+      "gained": 1487,
+      "lost": 0,
+      "neither": 254
+    }
+  }
+}

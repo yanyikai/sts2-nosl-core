@@ -1,0 +1,61 @@
+diff --git a/src/Sts2Sim.Core/Rooms/TreasureRoom.cs b/src/Sts2Sim.Core/Rooms/TreasureRoom.cs
+--- a/src/Sts2Sim.Core/Rooms/TreasureRoom.cs
++++ b/src/Sts2Sim.Core/Rooms/TreasureRoom.cs
+@@ -26,6 +26,8 @@
+     internal void ConfigureRelicChoice(Func<Player, IReadOnlyList<RelicModel>, Task<int?>> choose) =>
+         _chooseRelic = choose ?? throw new ArgumentNullException(nameof(choose));
+ 
++    internal ISoloTreasureScreenSource? SoloScreens { get; set; }
++
+     // Upstream enters the room (including hooks) before its separate reward synchronization.
+     protected override bool EntryHooksBeforeRewards => true;
+ 
+@@ -81,6 +83,10 @@
+                 ?? ModelDb.Relic<Sts2Sim.Core.Models.Relics.Circlet>();
+             relics.Add((player, relic));
+         }
++
++        // The single-player UI has an unopened chest, including when the pool is empty.
++        if (SoloScreens is not null && runState.Players.Count == 1)
++            await SoloScreens.OpenTreasureAsync(runState.Players[0]);
+ 
+         // All relics are picked before gold and quest rewards; obtain effects still run afterward.
+         var picks = new List<(Player Player, int GoldGained, RelicModel? Relic, bool Skipped)>();
+@@ -144,6 +150,8 @@
+         }
+ 
+         _resolutions = Array.AsReadOnly(resolutions.ToArray());
++        if (!singleplayerSkipped && SoloScreens is not null && runState.Players.Count == 1)
++            await SoloScreens.ProceedFromTreasureAsync(runState.Players[0]);
+     }
+ 
+     /// <summary>
+diff --git a/src/Sts2Sim.Core/Runs/RunDriver.cs b/src/Sts2Sim.Core/Runs/RunDriver.cs
+--- a/src/Sts2Sim.Core/Runs/RunDriver.cs
++++ b/src/Sts2Sim.Core/Runs/RunDriver.cs
+@@ -301,7 +301,10 @@
+                         ? merchant.BeginEntryRewardResolution(rewards => ResolveRewardsAsync(rewards))
+                         : null;
+                     if (room is TreasureRoom treasure)
++                    {
+                         treasure.ConfigureRelicChoice((player, relics) => _decisionSource.ChooseTreasureRelicAsync(player, relics));
++                        treasure.SoloScreens = _decisionSource as ISoloTreasureScreenSource;
++                    }
+                     await room.Enter(_runState);
+                 }
+                 catch
+diff --git a/src/Sts2Sim.Core/Rooms/ISoloTreasureScreenSource.cs b/src/Sts2Sim.Core/Rooms/ISoloTreasureScreenSource.cs
+new file mode 100644
+--- /dev/null
++++ b/src/Sts2Sim.Core/Rooms/ISoloTreasureScreenSource.cs
+@@ -0,0 +1,10 @@
++using Sts2Sim.Core.Entities.Players;
++
++namespace Sts2Sim.Core.Rooms;
++
++/// <summary>Optional actionable stages of the single-player standard treasure room.</summary>
++public interface ISoloTreasureScreenSource
++{
++    Task OpenTreasureAsync(Player player);
++    Task ProceedFromTreasureAsync(Player player);
++}

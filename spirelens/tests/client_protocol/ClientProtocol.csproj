@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)../../mod/NuGet.Config</RestoreConfigFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../mod/src/Net/LensClient.cs" Link="LensClient.cs" />
+    <Compile Include="../../mod/src/Ui/PredictionDisplay.cs" Link="PredictionDisplay.cs" />
+  </ItemGroup>
+</Project>

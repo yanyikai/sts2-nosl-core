@@ -1,0 +1,12 @@
+{
+  "id": "SpireLens",
+  "name": "SpireLens — 可解释教学顾问与独立遭遇雷达",
+  "author": "STS2-CoCreation",
+  "description": "适用于《杀戮尖塔 2》v0.114.0 单人标准 A10。只读教学顾问，同屏对照牌奖和牌组配合，复核本地策略改选条件，支持本局心愿提醒。对有样本的可见编队估计本场风险与净掉血。地图展示同类走法的历史过幕数据，商店区分购买门槛与偏好。保留战斗机制警示和 36 个遭遇模板的直打估计。内置六职业 RadarNet v2.2 与 ArrivalHPHead v2.2，可与 SpireAdvisor 同屏使用。F6 展开详情，F9 切换场景高亮。",
+  "version": "3.4.1",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false,
+  "min_game_version": "0.114.0"
+}

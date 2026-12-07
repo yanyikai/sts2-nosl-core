@@ -1,0 +1,52 @@
+diff --git a/src/Sts2Sim.Core/Rl/CardEquivalenceKey.cs b/src/Sts2Sim.Core/Rl/CardEquivalenceKey.cs
+index b15cc00..986ee06 100644
+--- a/src/Sts2Sim.Core/Rl/CardEquivalenceKey.cs
++++ b/src/Sts2Sim.Core/Rl/CardEquivalenceKey.cs
+@@ -1,13 +1,14 @@
+ using Sts2Sim.Core.Models;
++using Sts2Sim.Core.Models.Cards;
+ 
+ namespace Sts2Sim.Core.Rl;
+ 
+ /// <summary>
+ /// Deviation #188: the deck backing removal/smith candidates is unbounded, so the RL action space
+-/// addresses decision-equivalence classes instead of raw deck instances. Two cards are the same
+-/// choice when they share a type, an upgrade level, and an enchantment (including magnitude) —
+-/// enchantments are part of the key because an enchanted duplicate (e.g. a <c>Glam</c> Strike) is a
+-/// materially different choice from a plain one, not the same card twice.
++/// addresses decision-equivalence classes instead of raw deck instances. Include all persistent
++/// per-instance distinctions (enchantments/status, local keywords, replay count, costs, and
++/// runtime-mutable comparison DynamicVars such as TheScythe Damage or MadScience rider) so two
++/// materially distinct deck copies are never collapsed into one candidate.
+ /// </summary>
+ internal static class CardEquivalenceKey
+ {
+@@ -17,8 +18,26 @@ internal static class CardEquivalenceKey
+         string enchantments = string.Join(
+             ",",
+             card.Enchantments
+-                .Select(enchantment => $"{enchantment.GetType().Name}:{enchantment.Magnitude}")
++                .Select(enchantment => $"{enchantment.GetType().Name}:{enchantment.Magnitude}:{enchantment.Status}")
+                 .OrderBy(key => key, StringComparer.Ordinal));
+-        return $"{card.GetType().Name}#{card.CurrentUpgradeLevel}#{enchantments}";
++        string keywords = string.Join(
++            ",",
++            card.LocalKeywords
++                .Select(keyword => keyword.ToString())
++                .OrderBy(key => key, StringComparer.Ordinal));
++        string vars = string.Empty;
++        if (card is MadScience mad)
++        {
++            vars = $"MadScience:{mad.Type}:{mad.Rider}";
++        }
++        else if (card is ICardComparisonBaseValueSource source &&
++            CardComparisonBaseValues.MutableKeysByCardClass.TryGetValue(card.GetType().Name, out IReadOnlyList<string>? keys))
++        {
++            vars = string.Join(
++                ",",
++                keys.Select(k => $"{k}={Math.Min(source.GetComparisonBaseValue(k), CardComparisonBaseValues.MaxBaseValue)}"));
++        }
++
++        return $"{card.GetType().Name}#{card.CurrentUpgradeLevel}#{enchantments}#{keywords}#{card.LocalEnergyCost}#{card.ShowsEmberCostUpgrade}#{card.LocalStarCost}#{card.BaseReplayCount}#{vars}";
+     }
+ }

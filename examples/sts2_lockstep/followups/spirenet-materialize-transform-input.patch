@@ -1,0 +1,64 @@
+diff --git a/host/SpireHost.Driver/DrawPileKnowledgePatches.cs b/host/SpireHost.Driver/DrawPileKnowledgePatches.cs
+--- a/host/SpireHost.Driver/DrawPileKnowledgePatches.cs
++++ b/host/SpireHost.Driver/DrawPileKnowledgePatches.cs
+@@ -397,7 +397,7 @@ internal static class DrawPileKnowledgePatches
+     // -----------------------------------------------------------------------------------------------------
+ 
+     private static void CmdAddPrefix(
+-        IEnumerable<CardModel> cards,
++        ref IEnumerable<CardModel> cards,
+         CardPile newPile,
+         CardPilePosition position,
+         bool skipVisuals,
+@@ -414,6 +414,11 @@ internal static class DrawPileKnowledgePatches
+ 
+         if (newPile.Type == PileType.Draw)
+         {
++            // Materialize deferred iterators once while preserving materialized collections (e.g. PendingShuffleList).
++            if (cards is not ICollection<CardModel> && cards is not IReadOnlyCollection<CardModel>)
++            {
++                cards = System.Linq.Enumerable.ToArray(cards);
++            }
+             // Determine owning player from first card (if any) without mutating anything.
+             Player? owner = null;
+             int validCount = 0;
+@@ -561,7 +566,7 @@ internal static class DrawPileKnowledgePatches
+     //  4. Transform (CardCmd.Transform)
+     // -----------------------------------------------------------------------------------------------------
+ 
+-    private static void TransformPrefix(IEnumerable<CardTransformation> transformations, out DrawOpContext? __state)
++    private static void TransformPrefix(ref IEnumerable<CardTransformation> transformations, out DrawOpContext? __state)
+     {
+         __state = _op.Value;
+         RunContext? ctx = CurrentCtx();
+@@ -569,6 +574,10 @@ internal static class DrawPileKnowledgePatches
+         {
+             return;
+         }
++        // Evaluating a deferred generator can draw card transformations from the game's RNG.
++        // Give the observer and original method the same realized objects.
++        transformations = transformations as CardTransformation[]
++            ?? System.Linq.Enumerable.ToArray(transformations);
+         List<TransformEntry>? entries = null;
+         foreach (CardTransformation t in transformations)
+         {
+@@ -852,7 +861,7 @@ internal static class DrawPileKnowledgePatches
+     //  6. In-place mutations in DrawPile (CardCmd.Upgrade & CardCmd.Preview)
+     // -----------------------------------------------------------------------------------------------------
+ 
+-    private static void UpgradePrefix(IEnumerable<CardModel> cards, out List<UpgradeSnapshot>? __state)
++    private static void UpgradePrefix(ref IEnumerable<CardModel> cards, out List<UpgradeSnapshot>? __state)
+     {
+         __state = null;
+         RunContext? ctx = CurrentCtx();
+@@ -860,6 +869,10 @@ internal static class DrawPileKnowledgePatches
+         {
+             return;
+         }
++        if (cards is not ICollection<CardModel> && cards is not IReadOnlyCollection<CardModel>)
++        {
++            cards = System.Linq.Enumerable.ToArray(cards);
++        }
+         foreach (CardModel c in cards)
+         {
+             if (c == null || !c.IsUpgradable || c.Pile?.Type != PileType.Draw || c.Owner == null)

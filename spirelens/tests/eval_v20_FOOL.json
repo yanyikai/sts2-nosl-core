@@ -1,0 +1,158 @@
+{
+  "character": "FOOL",
+  "encounters_36": [
+    "BYGONE_EFFIGY_ELITE",
+    "BYRDONIS_ELITE",
+    "PHROG_PARASITE_ELITE",
+    "CEREMONIAL_BEAST_BOSS",
+    "THE_KIN_BOSS",
+    "VANTOM_BOSS",
+    "PHANTASMAL_GARDENERS_ELITE",
+    "SKULKING_COLONY_ELITE",
+    "TERROR_EEL_ELITE",
+    "LAGAVULIN_MATRIARCH_BOSS",
+    "SOUL_FYSH_BOSS",
+    "WATERFALL_GIANT_BOSS",
+    "DECIMILLIPEDE_ELITE",
+    "ENTOMANCER_ELITE",
+    "INFESTED_PRISMS_ELITE",
+    "KAISER_CRAB_BOSS",
+    "KNOWLEDGE_DEMON_BOSS",
+    "THE_INSATIABLE_BOSS",
+    "KNIGHTS_ELITE",
+    "MECHA_KNIGHT_ELITE",
+    "SOUL_NEXUS_ELITE",
+    "AEONGLASS_BOSS",
+    "QUEEN_BOSS",
+    "TEST_SUBJECT_BOSS",
+    "SNAPPING_JAXFRUIT_NORMAL",
+    "VINE_SHAMBLER_NORMAL",
+    "RUBY_RAIDERS_NORMAL",
+    "SEAPUNK_NORMAL",
+    "FOSSIL_STALKER_NORMAL",
+    "HAUNTED_SHIP_NORMAL",
+    "HUNTER_KILLER_NORMAL",
+    "SPINY_TOAD_NORMAL",
+    "THIEVING_HOPPER_WEAK",
+    "SCROLLS_OF_BITING_NORMAL",
+    "CONSTRUCT_MENAGERIE_NORMAL",
+    "OWL_MAGISTRATE_NORMAL"
+  ],
+  "hard_normals_by_act": {
+    "OVERGROWTH": [
+      "SNAPPING_JAXFRUIT_NORMAL",
+      "VINE_SHAMBLER_NORMAL",
+      "RUBY_RAIDERS_NORMAL"
+    ],
+    "UNDERDOCKS": [
+      "SEAPUNK_NORMAL",
+      "FOSSIL_STALKER_NORMAL",
+      "HAUNTED_SHIP_NORMAL"
+    ],
+    "HIVE": [
+      "HUNTER_KILLER_NORMAL",
+      "SPINY_TOAD_NORMAL",
+      "THIEVING_HOPPER_WEAK"
+    ],
+    "GLORY": [
+      "SCROLLS_OF_BITING_NORMAL",
+      "CONSTRUCT_MENAGERIE_NORMAL",
+      "OWL_MAGISTRATE_NORMAL"
+    ]
+  },
+  "radarnet": {
+    "n_test_records": 756,
+    "quantile_monotonicity": 1.0,
+    "top1_elite_acc": 0.4714,
+    "top1_elite_n": 70,
+    "top1_elite_m10": 0.5789,
+    "top1_elite_m10_n": 19,
+    "top1_elite_m15": 0.7,
+    "top1_elite_m15_n": 10,
+    "overall_36": {
+      "n_evals": 2029,
+      "death_ece": 0.0495,
+      "death_mae": 0.1115,
+      "death_brier": 0.0465,
+      "surv_hp_r": 0.6893,
+      "surv_hp_mae": 10.0,
+      "p10_mae": 9.22,
+      "p50_mae": 10.6,
+      "p90_mae": 11.62,
+      "pots_mae": 0.427
+    },
+    "orig_24": {
+      "n_evals": 1816,
+      "death_ece": 0.0576,
+      "death_mae": 0.1222,
+      "death_brier": 0.0518,
+      "surv_hp_r": 0.626,
+      "surv_hp_mae": 10.3,
+      "p10_mae": 10.1,
+      "p50_mae": 11.18,
+      "p90_mae": 11.84,
+      "pots_mae": 0.438
+    },
+    "hard_normals_12": {
+      "n_evals": 213,
+      "death_ece": 0.0198,
+      "death_mae": 0.0198,
+      "death_brier": 0.001,
+      "surv_hp_r": 0.4425,
+      "surv_hp_mae": 8.46,
+      "p10_mae": 4.82,
+      "p50_mae": 7.65,
+      "p90_mae": 10.49,
+      "pots_mae": 0.333
+    },
+    "act3_cross_act": {
+      "n_evals": 672,
+      "death_ece": 0.0372,
+      "death_mae": 0.0705,
+      "death_brier": 0.0214,
+      "surv_hp_r": -0.0565,
+      "surv_hp_mae": 18.14,
+      "p10_mae": 19.98,
+      "p50_mae": 19.26,
+      "p90_mae": 17.26,
+      "pots_mae": 0.489
+    },
+    "potion_subsets": {
+      "n_evals": 426,
+      "death_ece": 0.0603,
+      "death_mae": 0.1063,
+      "death_brier": 0.043,
+      "surv_hp_r": 0.5576,
+      "surv_hp_mae": 9.5,
+      "p10_mae": 8.79,
+      "p50_mae": 10.49,
+      "p90_mae": 10.96,
+      "pots_mae": 0.439
+    },
+    "relic_crn": {
+      "n_pairs": 142,
+      "delta_death_r": -0.1621,
+      "delta_death_mae": 0.0331,
+      "sign_acc_gt2pp": 0.4231
+    },
+    "synergy_2nd": {
+      "n_evals": 47,
+      "pearson_r": 0.0515,
+      "mae": 0.094,
+      "sign_acc_gt2pp": 0.4118
+    },
+    "train_wall_seconds": 90.1,
+    "n_params": 4409822
+  },
+  "arrival_hp_head": {
+    "n_train": 8072,
+    "n_val": 2002,
+    "n_test": 2160,
+    "door_hp_mae": 9.85,
+    "door_hp_r": 0.6492,
+    "route_wipe_ece": 0.0222,
+    "route_wipe_brier": 0.0006,
+    "wipe_temp": 1.2,
+    "wall_seconds": 6.3
+  }
+}

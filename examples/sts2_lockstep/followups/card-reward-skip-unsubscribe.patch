@@ -1,0 +1,15 @@
+diff --git a/src/Sts2Sim.Core/Rewards/CardReward.cs b/src/Sts2Sim.Core/Rewards/CardReward.cs
+index dcdb577..d2589d2 100644
+--- a/src/Sts2Sim.Core/Rewards/CardReward.cs
++++ b/src/Sts2Sim.Core/Rewards/CardReward.cs
+@@ -208,6 +208,10 @@ public sealed class CardReward : Reward
+     /// <summary>Abandons the reward permanently; this is not the game's reopenable UI cancel.</summary>
+     public Task Skip() => Resolve(null, () => { }, () => Task.CompletedTask);
+ 
++    /// <summary>Native CardReward.OnSelect unconditionally unsubscribes Player.RelicObtained when
++    /// closing the card-selection screen, even if the player skipped and kept the reward open.</summary>
++    public void CloseSelectionScreen() => UnsubscribeRelicObtained();
++
+     public Task SelectAlternative(CardRewardAlternative alternative)
+     {
+         ArgumentNullException.ThrowIfNull(alternative);

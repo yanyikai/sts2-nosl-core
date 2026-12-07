@@ -1,0 +1,203 @@
+diff --git a/src/Sts2Sim.Core/Combat/CardSelectionRequest.cs b/src/Sts2Sim.Core/Combat/CardSelectionRequest.cs
+index 74bc9bd..6e6b753 100644
+--- a/src/Sts2Sim.Core/Combat/CardSelectionRequest.cs
++++ b/src/Sts2Sim.Core/Combat/CardSelectionRequest.cs
+@@ -11,7 +11,8 @@ public sealed record CardSelectionRequest(
+     int MaxCount,
+     AbstractModel? Source,
+     bool Cancelable = false,
+-    IReadOnlyList<IReadOnlyList<CardModel>>? Bundles = null)
++    IReadOnlyList<IReadOnlyList<CardModel>>? Bundles = null,
++    bool RequireManualConfirmation = false)
+ {
+     /// <summary>Prepared event layouts and completed combats are not live combat decisions.
+     /// Startup hooks run before IsInProgress, so the engine's setup window counts too.</summary>
+diff --git a/src/Sts2Sim.Core/Commands/CardSelectCmd.cs b/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
+index 822276f..352de3d 100644
+--- a/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
++++ b/src/Sts2Sim.Core/Commands/CardSelectCmd.cs
+@@ -150,7 +150,8 @@ public static class CardSelectCmd
+             effectiveMin,
+             effectiveMax,
+             source,
+-            cancelable);
++            cancelable,
++            RequireManualConfirmation: requireManualConfirmation == true);
+         ICardSelectionTraceObserver? traceObserver = ScopedTraceObserver.Value;
+         traceObserver?.BeforeSelection(request);
+         if (options.Count == 0)
+@@ -260,12 +261,13 @@ public static class CardSelectCmd
+     /// <summary>原版 <c>CardSelectCmd.FromDeckForRemoval(player, prefs, filter)</c>：可移除的牌再过可选
+     /// <paramref name="filter"/>，诅咒排前，其余按牌组顺序。</summary>
+     public static Task<IReadOnlyList<CardModel>> FromDeckForRemoval(
+-        Player player, int count, AbstractModel? source = null, Func<CardModel, bool>? filter = null) =>
++        Player player, int count, AbstractModel? source = null, Func<CardModel, bool>? filter = null,
++        bool cancelable = false, bool? requireManualConfirmation = null) =>
+         SelectCardsAsync(player.RunState, player,
+             player.Creature.IsDead ? Array.Empty<CardModel>() :
+                 player.Deck.Cards.Where(card => card.IsRemovable && (filter is null || filter(card)))
+                     .OrderBy(card => card.Type == CardType.Curse ? 0 : 1),
+-            count, count, source);
++            count, count, source, cancelable, requireManualConfirmation);
+ 
+     /// <summary>Each candidate is the first card of a complete visible bundle, chosen atomically.</summary>
+     public static async Task<IReadOnlyList<CardModel>> FromChooseABundleScreen(
+diff --git a/src/Sts2Sim.Core/Models/Relics/Claws.cs b/src/Sts2Sim.Core/Models/Relics/Claws.cs
+index cad3f1b..7a0c284 100644
+--- a/src/Sts2Sim.Core/Models/Relics/Claws.cs
++++ b/src/Sts2Sim.Core/Models/Relics/Claws.cs
+@@ -16,7 +16,7 @@ public sealed class Claws : RelicModel
+         IReadOnlyList<CardModel> selected = await CardSelectCmd.SelectCardsAsync(
+             Owner.RunState, Owner,
+             Owner.Deck.Cards.Where(card => card.Type != CardType.Quest && card.IsTransformable),
+-            0, 6, this);
++            0, 6, this, cancelable: false, requireManualConfirmation: true);
+         var transformations = new List<CardTransformation>();
+         foreach (CardModel card in selected)
+         {
+diff --git a/src/Sts2Sim.Core/Models/Relics/GnarledHammer.cs b/src/Sts2Sim.Core/Models/Relics/GnarledHammer.cs
+index 902d933..f6be3ad 100644
+--- a/src/Sts2Sim.Core/Models/Relics/GnarledHammer.cs
++++ b/src/Sts2Sim.Core/Models/Relics/GnarledHammer.cs
+@@ -19,10 +19,11 @@ public sealed class GnarledHammer : RelicModel
+             Owner.RunState,
+             Owner,
+             Owner.Deck.Cards.Where(sharp.CanEnchant),
+-            minCount: 0,
++            minCount: 1,
+             maxCount: 3,
+             source: this,
+-            cancelable: false);
++            cancelable: false,
++            requireManualConfirmation: true);
+         foreach (var card in selected)
+         {
+             await CardCmd.Enchant<Sharp>(card, SharpAmount);
+diff --git a/src/Sts2Sim.Core/Rewards/CardRemovalReward.cs b/src/Sts2Sim.Core/Rewards/CardRemovalReward.cs
+index e75c363..b784d7d 100644
+--- a/src/Sts2Sim.Core/Rewards/CardRemovalReward.cs
++++ b/src/Sts2Sim.Core/Rewards/CardRemovalReward.cs
+@@ -17,9 +17,16 @@ public sealed class CardRemovalReward : TakeableReward
+     {
+     }
+ 
+-    protected override async Task OnTake()
++    protected override Task OnTake() => OnTakeResult();
++
++    protected override async Task<bool> OnTakeResult()
+     {
+-        foreach (var card in await CardSelectCmd.FromDeckForRemoval(Player, 1))
++        var selected = await CardSelectCmd.FromDeckForRemoval(
++            Player, 1, source: null, cancelable: true, requireManualConfirmation: true);
++        if (selected.Count == 0)
++            return false;
++        foreach (var card in selected)
+             await CardPileCmd.RemoveFromDeck(Player, card);
++        return true;
+     }
+ }
+diff --git a/src/Sts2Sim.Core/Rewards/TakeableReward.cs b/src/Sts2Sim.Core/Rewards/TakeableReward.cs
+index 09ee0ed..ee32353 100644
+--- a/src/Sts2Sim.Core/Rewards/TakeableReward.cs
++++ b/src/Sts2Sim.Core/Rewards/TakeableReward.cs
+@@ -33,15 +33,32 @@ public abstract class TakeableReward : Reward
+ 
+     private async Task TakeOnce()
+     {
++        bool completed = true;
+         try
+         {
+-            await OnTake();
++            completed = await OnTakeResult();
+         }
+         finally
+         {
+-            IsResolved = true;
++            if (completed)
++            {
++                IsResolved = true;
++            }
++            else
++            {
++                lock (_takeLock)
++                {
++                    _takeTask = null;
++                }
++            }
+         }
+     }
+ 
++    protected virtual async Task<bool> OnTakeResult()
++    {
++        await OnTake();
++        return true;
++    }
++
+     protected abstract Task OnTake();
+ }
+diff --git a/src/Sts2Sim.Core/Rooms/RestSiteRoom.cs b/src/Sts2Sim.Core/Rooms/RestSiteRoom.cs
+index cd71428..b4b2861 100644
+--- a/src/Sts2Sim.Core/Rooms/RestSiteRoom.cs
++++ b/src/Sts2Sim.Core/Rooms/RestSiteRoom.cs
+@@ -76,7 +76,8 @@ public sealed class RestSiteRoom : AbstractRoom
+             return;
+         }
+ 
+-        await decision.ExecuteAsync(player);
++        if (!await decision.ExecuteWithResultAsync(player))
++            return;
+         if (_remainingDecisions.TryGetValue(player, out List<RestSiteDecision>? remaining))
+         {
+             if (Hooks.Hook.ShouldDisableRemainingRestSiteOptions(player.RunState, player))
+diff --git a/src/Sts2Sim.Core/Runs/RestSiteDecision.cs b/src/Sts2Sim.Core/Runs/RestSiteDecision.cs
+index 1b1730d..5c7b71c 100644
+--- a/src/Sts2Sim.Core/Runs/RestSiteDecision.cs
++++ b/src/Sts2Sim.Core/Runs/RestSiteDecision.cs
+@@ -25,6 +25,12 @@ public abstract record RestSiteDecision
+ 
+     public abstract Task ExecuteAsync(Player player);
+ 
++    internal virtual async Task<bool> ExecuteWithResultAsync(Player player)
++    {
++        await ExecuteAsync(player);
++        return true;
++    }
++
+     public sealed record Proceed : RestSiteDecision
+     {
+         public override string OptionId => "proceed";
+@@ -109,25 +115,26 @@ public abstract record RestSiteDecision
+         public override string OptionId => "cook";
+         public override int Priority => 1;
+ 
+-        public override async Task ExecuteAsync(Player player)
++        public override Task ExecuteAsync(Player player) => ExecuteWithResultAsync(player);
++
++        internal override async Task<bool> ExecuteWithResultAsync(Player player)
+         {
+-            IReadOnlyList<CardModel> selected = await CardSelectCmd.SelectCardsAsync(
+-                player.RunState,
++            IReadOnlyList<CardModel> selected = await CardSelectCmd.FromDeckForRemoval(
+                 player,
+-                player.Deck.Cards.Where(card => card.IsRemovable),
+-                minCount: 2,
+-                maxCount: 2,
++                count: 2,
+                 source: null,
+-                cancelable: true);
++                cancelable: true,
++                requireManualConfirmation: true);
+             if (selected.Count == 0)
+             {
+-                return;
++                return false;
+             }
+             foreach (CardModel card in selected)
+             {
+                 await CardPileCmd.RemoveFromDeck(player, card);
+             }
+             await CreatureCmd.GainMaxHp(player.Creature, 5m);
++            return true;
+         }
+     }
+ }

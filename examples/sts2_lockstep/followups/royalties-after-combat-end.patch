@@ -1,0 +1,40 @@
+diff --git a/src/Sts2Sim.Core/Models/Powers/RoyaltiesPower.cs b/src/Sts2Sim.Core/Models/Powers/RoyaltiesPower.cs
+index 3eb1de0..aada9d4 100644
+--- a/src/Sts2Sim.Core/Models/Powers/RoyaltiesPower.cs
++++ b/src/Sts2Sim.Core/Models/Powers/RoyaltiesPower.cs
+@@ -1,3 +1,4 @@
++using Sts2Sim.Core.Combat;
+ using Sts2Sim.Core.Entities.Players;
+ using Sts2Sim.Core.Entities.Powers;
+ using Sts2Sim.Core.Rewards;
+@@ -5,22 +6,23 @@ using Sts2Sim.Core.Rooms;
+ 
+ namespace Sts2Sim.Core.Models.Powers;
+ 
+-/// <summary>Adds a gold reward equal to this power's amount after combat victory.</summary>
++/// <summary>Native RoyaltiesPower.AfterCombatEnd: queues a GoldReward for the power's amount on CombatRoom.</summary>
+ public sealed class RoyaltiesPower : PowerModel
+ {
+     public override PowerType Type => PowerType.Buff;
+ 
+     public override PowerStackType StackType => PowerStackType.Counter;
+ 
+-    public override void ModifyRewards(Player player, List<Reward> rewards, RoomType roomType)
++    public override Task AfterCombatEnd()
+     {
+-        if (player != Owner.Player || !roomType.IsCombatRoom())
++        if ((Owner.CombatState as CombatState)?.IsProjection == true ||
++            Owner.Player is not Player player ||
++            Owner.CombatState?.RunState.CurrentRoom is not CombatRoom room)
+         {
+-            return;
++            return Task.CompletedTask;
+         }
+ 
+-        var gold = new GoldReward(Amount, player);
+-        gold.Populate(player.RunState);
+-        rewards.Add(gold);
++        room.AddExtraReward(player, new GoldReward(Amount, player));
++        return Task.CompletedTask;
+     }
+ }

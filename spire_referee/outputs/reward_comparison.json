@@ -1,0 +1,50 @@
+{
+  "contract": "paired-world-v3.2",
+  "scope": "selected Ironclad disagreements only",
+  "settings": {
+    "sampling": [
+      1,
+      4,
+      4,
+      0.65,
+      2
+    ],
+    "weights_sha256": "c79ee4cafc1fa5939378eabb4855670184c4fb885fea640bbd6e367475a60222",
+    "host_sha256": "fc59642cc856baffc93b8190b30c1c38e6b9cbc37d4d1701b4b0da5b579999dc"
+  },
+  "counts": {
+    "excluded_confirm": 0,
+    "excluded_screen": 0,
+    "worlds": 128,
+    "policy_wins": 114,
+    "short_wins": 117,
+    "skip_wins": 111
+  },
+  "policy_vs_short": {
+    "cases": 32,
+    "positive": 3,
+    "negative": 6,
+    "tied": 23,
+    "sign_p": 0.507812
+  },
+  "paired": {
+    "both_win": 108,
+    "a_only": 6,
+    "b_only": 9,
+    "both_loss": 5
+  },
+  "policy_pick_vs_skip": {
+    "cases": 17,
+    "positive": 3,
+    "negative": 0,
+    "tied": 14,
+    "sign_p": 0.25
+  },
+  "short_vs_skip": {
+    "cases": 32,
+    "positive": 7,
+    "negative": 3,
+    "tied": 22,
+    "sign_p": 0.34375
+  }
+}
