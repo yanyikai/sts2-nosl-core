@@ -61,6 +61,30 @@ public sealed class LensHighlighter : IDisposable
         public bool IsTarget;
         public bool BadgeOnly;
         public bool CompactFont;
+        public Control? ClipControl;
+        public bool IsScrollable;
+    }
+
+    private sealed class GridBadgeSpec
+    {
+        public string Key = "";
+        public string Badge = "";
+        public Color Border;
+        public Color Bg;
+        public Color Fg;
+        public bool IsBest;
+        public bool BadgeOnly;
+    }
+
+    private sealed class GridBinding
+    {
+        public NCardGridSelectionScreen Screen = null!;
+        public NCardGrid Grid = null!;
+        public bool PreferBaseCard;
+        public string KeyPrefix = "";
+        public bool IsRemoval;
+        public Dictionary<string, GridBadgeSpec> SpecsByKey = new(StringComparer.Ordinal);
+        public readonly List<(NCardHolder Holder, CardModel? Card, bool Visible)> LastSnapshot = new(32);
     }
 
     private readonly CanvasLayer _layer;
@@ -69,6 +93,9 @@ public sealed class LensHighlighter : IDisposable
     private readonly List<Rect2> _extBadges = new List<Rect2>(16);
     private readonly List<Rect2> _extFrames = new List<Rect2>(16);
     private readonly List<Rect2> _placedBadges = new List<Rect2>(32);
+    private readonly List<(NCardHolder Holder, CardModel? Card, bool Visible)> _gridScratch = new(32);
+    private readonly HashSet<Control> _gridTaken = new();
+    private GridBinding? _activeGrid;
     private float _scale;
     private int _used;
     private double _t;
@@ -120,7 +147,7 @@ public sealed class LensHighlighter : IDisposable
             m.BadgeStyle.ContentMarginTop = m.BadgeStyle.ContentMarginBottom = (m.CompactFont ? 3f : 4f) * _scale;
             m.Badge.AddThemeFontSizeOverride("font_size", Math.Max(12, (int)Math.Round((m.CompactFont ? 14 : 16) * _scale)));
         }
-        if (_enabled && _used > 0)
+        if (_enabled && (_used > 0 || _activeGrid != null))
         {
             Update(0);
         }
@@ -133,14 +160,31 @@ public sealed class LensHighlighter : IDisposable
 
     public void Clear()
     {
+        _activeGrid = null;
+        ClearMarkPoolOnly();
+    }
+
+    private void ClearMarkPoolOnly()
+    {
         for (int i = 0; i < _used; i++)
         {
             _marks[i].Node = null;
             _marks[i].Key = null;
+            _marks[i].ClipControl = null;
+            _marks[i].IsScrollable = false;
             if (GodotObject.IsInstanceValid(_marks[i].Frame)) _marks[i].Frame.Visible = false;
             if (GodotObject.IsInstanceValid(_marks[i].Badge)) _marks[i].Badge.Visible = false;
         }
         _used = 0;
+    }
+
+    private void HideActiveMarks()
+    {
+        for (int i = 0; i < _used; i++)
+        {
+            if (GodotObject.IsInstanceValid(_marks[i].Frame)) _marks[i].Frame.Visible = false;
+            if (GodotObject.IsInstanceValid(_marks[i].Badge)) _marks[i].Badge.Visible = false;
+        }
     }
 
     /// <summary>
@@ -249,23 +293,68 @@ public sealed class LensHighlighter : IDisposable
                     Update(0);
                     return;
                 }
-                if (top is NSimpleCardSelectScreen simple)
+                if (top is NCardGridSelectionScreen gridScr)
                 {
-                    ApplyGridCardMarks(simple._grid, preferBaseCard: false, keyPrefix: "pick_", isUpgrade: false, isRemoval: false, cfByKey, wl, polByAct, taken);
-                    BringBestToFront();
-                    Update(0);
-                    return;
-                }
-                if (top is NDeckUpgradeSelectScreen upgScr)
-                {
-                    ApplyGridCardMarks(upgScr._grid, preferBaseCard: true, keyPrefix: "upg_", isUpgrade: true, isRemoval: false, cfByKey, wl, polByAct, taken);
-                    BringBestToFront();
-                    Update(0);
-                    return;
-                }
-                if (top is NDeckCardSelectScreen remScr)
-                {
-                    ApplyGridCardMarks(remScr._grid, preferBaseCard: false, keyPrefix: "rem_", isUpgrade: false, isRemoval: true, cfByKey, wl, polByAct, taken);
+                    bool preferBase = false;
+                    string prefix = "pick_";
+                    bool isUpg = false;
+                    bool isRem = false;
+                    string verbZh = "选";
+                    string verbEn = "Pick";
+                    if (gridScr is NDeckUpgradeSelectScreen)
+                    {
+                        preferBase = true;
+                        prefix = "upg_";
+                        isUpg = true;
+                        verbZh = "敲";
+                        verbEn = "Upg";
+                    }
+                    else if (gridScr is NDeckTransformSelectScreen)
+                    {
+                        prefix = "xfm_";
+                        verbZh = "变";
+                        verbEn = "Xfm";
+                    }
+                    else if (gridScr is NDeckEnchantSelectScreen)
+                    {
+                        preferBase = true;
+                        prefix = "enc_";
+                        verbZh = "附";
+                        verbEn = "Ench";
+                    }
+                    else if (gridScr is NDeckCardSelectScreen)
+                    {
+                        bool hasRemCf = cfByKey.Keys.Any(k => k.StartsWith("rem_", StringComparison.Ordinal));
+                        if (hasRemCf)
+                        {
+                            prefix = "rem_";
+                            isRem = true;
+                            verbZh = "删";
+                            verbEn = "Rem";
+                        }
+                        else
+                        {
+                            prefix = "sel_";
+                        }
+                    }
+                    else if (gridScr is NCombatPileCardSelectScreen)
+                    {
+                        prefix = "pile_";
+                    }
+
+                    ApplyGridCardMarks(
+                        gridScr,
+                        gridScr._grid,
+                        preferBaseCard: preferBase,
+                        keyPrefix: prefix,
+                        isUpgrade: isUpg,
+                        isRemoval: isRem,
+                        verbZh: verbZh,
+                        verbEn: verbEn,
+                        cfByKey: cfByKey,
+                        wl: wl,
+                        polByAct: polByAct,
+                        actions: actions);
                     BringBestToFront();
                     Update(0);
                     return;
@@ -430,22 +519,47 @@ public sealed class LensHighlighter : IDisposable
         }
     }
 
+    private static CardModel? ExtractGridHolderCard(NCardHolder h, bool preferBaseCard)
+    {
+        return (preferBaseCard && h is NGridCardHolder gh && gh._baseCard != null) ? gh._baseCard : h.CardModel;
+    }
+
     private void ApplyGridCardMarks(
+        NCardGridSelectionScreen screen,
         NCardGrid? grid,
         bool preferBaseCard,
         string keyPrefix,
         bool isUpgrade,
         bool isRemoval,
+        string verbZh,
+        string verbEn,
         Dictionary<string, JsonObject> cfByKey,
         JsonObject? wl,
         Dictionary<int, (int rank, double prob)> polByAct,
-        HashSet<Control> taken)
+        IReadOnlyList<LegalAction>? actions)
     {
         if (grid == null || !GodotObject.IsInstanceValid(grid)) return;
-        IEnumerable<NCardHolder>? holders = grid.CurrentlyDisplayedCardHolders;
-        if (holders == null) return;
         bool hasPolicy = polByAct.Count > 0;
-        bool usePolicy = hasPolicy && !_externalAdvisorActive;
+        bool extVisuals = _externalAdvisorActive || HasVisibleExternalHighlightLayer();
+        bool usePolicy = hasPolicy && !extVisuals;
+
+        // Direct action -> CardModel policy lookup for ALL NCardGridSelectionScreen subclasses (Upgrade, Removal, Transform, Enchant, CombatPile, Simple, Generic)
+        Dictionary<string, (int actIdx, int rank, double prob)> directPolByKey =
+            new Dictionary<string, (int, int, double)>(StringComparer.Ordinal);
+        if (usePolicy && actions != null)
+        {
+            for (int ai = 0; ai < actions.Count; ai++)
+            {
+                LegalAction la = actions[ai];
+                if (la.Verb != Verb.SelectCard || la.Source.Card is not CardModel actCard) continue;
+                if (!polByAct.TryGetValue(ai, out var pinfo)) continue;
+                string ak = HoverDetector.CardKey(keyPrefix, actCard);
+                if (!directPolByKey.TryGetValue(ak, out var prev) || pinfo.prob > prev.prob)
+                {
+                    directPolByKey[ak] = (ai, pinfo.rank, pinfo.prob);
+                }
+            }
+        }
 
         // Build rank lookup from Wishlist top_upgrade / top_remove
         Dictionary<string, (int rank, double dr)> wlRank = new Dictionary<string, (int, double)>(StringComparer.Ordinal);
@@ -466,7 +580,7 @@ public sealed class LensHighlighter : IDisposable
             }
         }
 
-        // Locate best counterfactual card (Slot-1 v2.2 priority when standalone, else lowest Δrisk)
+        // Locate best candidate across counterfactuals and direct policy actions
         string? bestKey = null;
         double bestDr = double.MaxValue;
         double bestPolProb = -1.0;
@@ -475,7 +589,14 @@ public sealed class LensHighlighter : IDisposable
             if (!kv.Key.StartsWith(keyPrefix, StringComparison.Ordinal)) continue;
             int actIdx = kv.Value["action_idx"]?.GetValue<int>() ?? -1;
             double dr = kv.Value["delta_weighted_risk"]?.GetValue<double>() ?? 0.0;
-            if (usePolicy && polByAct.TryGetValue(actIdx, out var pinfo))
+            bool gotPol = false;
+            (int rank, double prob) pinfo = default;
+            if (usePolicy)
+            {
+                if (polByAct.TryGetValue(actIdx, out pinfo)) gotPol = true;
+                else if (directPolByKey.TryGetValue(kv.Key, out var dp)) { pinfo = (dp.rank, dp.prob); gotPol = true; }
+            }
+            if (gotPol)
             {
                 if (pinfo.prob > bestPolProb || (Math.Abs(pinfo.prob - bestPolProb) < 1e-6 && dr < bestDr))
                 {
@@ -490,52 +611,211 @@ public sealed class LensHighlighter : IDisposable
                 bestKey = kv.Key;
             }
         }
-
-        int marked = 0;
-        foreach (NCardHolder h in holders)
+        foreach (var kv in directPolByKey)
         {
-            if (marked >= 12) break;
-            if (!GodotObject.IsInstanceValid(h) || h.IsQueuedForDeletion() || !h.IsVisibleInTree()) continue;
-            CardModel? cm = (preferBaseCard && h is NGridCardHolder gh && gh._baseCard != null) ? gh._baseCard : h.CardModel;
-            if (cm == null) continue;
-            if (isRemoval && !cm.IsRemovable) continue; // Hard guard: NEVER mark Eternal unremovable cards!
+            if (kv.Value.prob > bestPolProb)
+            {
+                bestPolProb = kv.Value.prob;
+                bestKey = kv.Key;
+            }
+        }
 
-            string k = HoverDetector.CardKey(keyPrefix, cm);
+        // Precompute badge specs for ALL qualifying cards in the grid (independent of which virtualized rows are currently allocated).
+        HashSet<string> candidateKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (string k in cfByKey.Keys)
+        {
+            if (k.StartsWith(keyPrefix, StringComparison.Ordinal)) candidateKeys.Add(k);
+        }
+        foreach (string k in wlRank.Keys)
+        {
+            candidateKeys.Add(k);
+        }
+        foreach (string k in directPolByKey.Keys)
+        {
+            candidateKeys.Add(k);
+        }
+
+        GridBinding binding = new GridBinding
+        {
+            Screen = screen,
+            Grid = grid,
+            PreferBaseCard = preferBaseCard,
+            KeyPrefix = keyPrefix,
+            IsRemoval = isRemoval,
+        };
+
+        string verb = T(verbZh, verbEn);
+        Color bestCol = extVisuals ? Cyan : Gold;
+
+        foreach (string k in candidateKeys)
+        {
             bool hasCf = cfByKey.TryGetValue(k, out JsonObject? cf);
             bool inWl = wlRank.TryGetValue(k, out var wr);
             int cfActIdx = hasCf ? (cf!["action_idx"]?.GetValue<int>() ?? -1) : -1;
             (int rank, double prob) itemPol = default;
-            bool hasItemPol = usePolicy && polByAct.TryGetValue(cfActIdx, out itemPol);
+            bool hasItemPol = false;
+            if (usePolicy)
+            {
+                if (polByAct.TryGetValue(cfActIdx, out itemPol)) hasItemPol = true;
+                else if (directPolByKey.TryGetValue(k, out var dp)) { itemPol = (dp.rank, dp.prob); hasItemPol = true; }
+            }
             bool isBest = (bestKey != null) ? (k == bestKey) : (inWl && wr.rank == 0);
-            if (!isBest && !inWl && !hasCf) continue;
+            if (!isBest && !inWl && !hasCf && !hasItemPol) continue;
 
-            Control? target = h.Hitbox ?? (Control)h;
-            if (target == null || !taken.Add(target)) continue;
-
+            bool hasRiskMetric = hasCf || inWl;
             double dr = hasCf ? (cf!["delta_weighted_risk"]?.GetValue<double>() ?? 0.0) : (inWl ? wr.dr : 0.0);
-            // Only clutter grid with top recommendations, notable policy probs, or notable deltas
             bool notablePol = hasItemPol && itemPol.prob >= 0.12;
-            bool notableDr = isUpgrade ? (dr <= -1.0) : (Math.Abs(dr) >= 1.5);
+            bool notableDr = hasRiskMetric && (isUpgrade ? (dr <= -1.0) : (Math.Abs(dr) >= 1.5));
             if (!isBest && !inWl && !notablePol && !notableDr) continue;
 
-            string verb = isUpgrade ? T("敲", "Upg") : (isRemoval ? T("删", "Rem") : T("选", "Pick"));
             string drStr = dr <= -0.05 ? $"{dr:F1}" : (dr >= 0.05 ? $"+{dr:F1}" : "0.0");
             string polStr = hasItemPol ? $" {itemPol.prob * 100:0}%" : "";
-            string badge = isBest
-                ? (hasItemPol
-                    ? T($"★ 整局{verb}{polStr} 战损{drStr}", $"★ Run {verb}{polStr} Loss{drStr}")
-                    : T($"★ 本幕{verb} 战损{drStr}", $"★ Act {verb} Loss{drStr}"))
-                : (hasItemPol
-                    ? T($"{verb} {itemPol.prob * 100:0}% · 战损{drStr}", $"{verb} {itemPol.prob * 100:0}% · Loss{drStr}")
-                    : T($"{verb} 战损{drStr}", $"{verb} Loss{drStr}"));
-            Color bestCol = _externalAdvisorActive ? Cyan : Gold;
-            Color border = isBest ? bestCol : (dr <= -1.5 || (hasItemPol && itemPol.prob >= 0.25) ? Good : new Color(0.56f, 0.72f, 0.84f));
+            string badge;
+            if (hasRiskMetric)
+            {
+                badge = isBest
+                    ? (hasItemPol
+                        ? T($"★ 整局{verb}{polStr} 战损{drStr}", $"★ Run {verb}{polStr} Loss{drStr}")
+                        : T($"★ 本幕{verb} 战损{drStr}", $"★ Act {verb} Loss{drStr}"))
+                    : (hasItemPol
+                        ? T($"{verb} {itemPol.prob * 100:0}% · 战损{drStr}", $"{verb} {itemPol.prob * 100:0}% · Loss{drStr}")
+                        : T($"{verb} 战损{drStr}", $"{verb} Loss{drStr}"));
+            }
+            else
+            {
+                badge = isBest
+                    ? T($"★ 整局{verb}{polStr}", $"★ Run {verb}{polStr}")
+                    : T($"{verb} {itemPol.prob * 100:0}%", $"{verb} {itemPol.prob * 100:0}%");
+            }
+            Color border = isBest ? bestCol : ((hasRiskMetric && dr <= -1.5) || (hasItemPol && itemPol.prob >= 0.25) ? Good : new Color(0.56f, 0.72f, 0.84f));
             Color bg = isBest ? new Color(bestCol, 0.96f) : new Color(0.08f, 0.10f, 0.14f, 0.90f);
-            Color fg = isBest ? DarkInk : (dr <= -1.5 ? Good : Cream);
+            Color fg = isBest ? DarkInk : ((hasRiskMetric && dr <= -1.5) ? Good : Cream);
 
-            AddMark(target, k, badge, border, bg, fg, isBest: isBest, isTarget: false, badgeOnly: !isBest);
-            marked++;
+            binding.SpecsByKey[k] = new GridBadgeSpec
+            {
+                Key = k,
+                Badge = badge,
+                Border = border,
+                Bg = bg,
+                Fg = fg,
+                IsBest = isBest,
+                BadgeOnly = !isBest,
+            };
         }
+
+        if (binding.SpecsByKey.Count == 0) return;
+        _activeGrid = binding;
+        SyncGridMarksIfNeeded(forceRebuild: true);
+    }
+
+    /// <summary>
+    /// NCardGrid is a virtualized sliding-window grid that recycles row NGridCardHolder instances and reassigns
+    /// them to new CardModels as the player scrolls past Row 1 (ReallocateBelow / ReallocateAbove / ReallocateAll).
+    /// Re-bind marks immediately whenever any displayed holder's CardModel or visibility changes.
+    /// </summary>
+    private void SyncGridMarksIfNeeded(bool forceRebuild)
+    {
+        GridBinding? binding = _activeGrid;
+        if (binding == null || !GodotObject.IsInstanceValid(binding.Grid)) return;
+
+        IEnumerable<NCardHolder>? holders = binding.Grid.CurrentlyDisplayedCardHolders;
+        if (holders == null) return;
+
+        _gridScratch.Clear();
+        foreach (NCardHolder h in holders)
+        {
+            bool valid = GodotObject.IsInstanceValid(h) && !h.IsQueuedForDeletion() && h.IsVisibleInTree();
+            CardModel? cm = valid ? ExtractGridHolderCard(h, binding.PreferBaseCard) : null;
+            _gridScratch.Add((h, cm, valid));
+        }
+
+        if (!forceRebuild && _gridScratch.Count == binding.LastSnapshot.Count)
+        {
+            bool identical = true;
+            for (int i = 0; i < _gridScratch.Count; i++)
+            {
+                var a = _gridScratch[i];
+                var b = binding.LastSnapshot[i];
+                if (!ReferenceEquals(a.Holder, b.Holder) || !ReferenceEquals(a.Card, b.Card) || a.Visible != b.Visible)
+                {
+                    identical = false;
+                    break;
+                }
+            }
+            if (identical) return;
+        }
+
+        binding.LastSnapshot.Clear();
+        binding.LastSnapshot.AddRange(_gridScratch);
+
+        ClearMarkPoolOnly();
+        _gridTaken.Clear();
+
+        for (int i = 0; i < binding.LastSnapshot.Count; i++)
+        {
+            var entry = binding.LastSnapshot[i];
+            if (!entry.Visible || entry.Card == null) continue;
+            if (binding.IsRemoval && !entry.Card.IsRemovable) continue; // Hard guard: NEVER mark Eternal unremovable cards!
+
+            string k = HoverDetector.CardKey(binding.KeyPrefix, entry.Card);
+            if (!binding.SpecsByKey.TryGetValue(k, out GridBadgeSpec? spec)) continue;
+
+            Control? target = entry.Holder.Hitbox ?? (Control)entry.Holder;
+            if (target == null || !GodotObject.IsInstanceValid(target) || target.IsQueuedForDeletion() || !_gridTaken.Add(target))
+            {
+                continue;
+            }
+
+            AddMark(
+                target,
+                spec.Key,
+                spec.Badge,
+                spec.Border,
+                spec.Bg,
+                spec.Fg,
+                isBest: spec.IsBest,
+                isTarget: false,
+                badgeOnly: spec.BadgeOnly,
+                compactFont: false,
+                clipControl: binding.Grid,
+                isScrollable: true);
+        }
+
+        BringBestToFront();
+    }
+
+    private static bool IsGlobalModalCoveringHighlights()
+    {
+        NGame? game = NGame.Instance;
+        if (game == null || !GodotObject.IsInstanceValid(game)) return false;
+        if (game.FeedbackScreen is CanvasItem fb && GodotObject.IsInstanceValid(fb) && fb.IsVisibleInTree()) return true;
+        if (game.InspectCardScreen is CanvasItem ic && GodotObject.IsInstanceValid(ic) && ic.IsVisibleInTree()) return true;
+        if (game.InspectRelicScreen is CanvasItem ir && GodotObject.IsInstanceValid(ir) && ir.IsVisibleInTree()) return true;
+        return false;
+    }
+
+    private static bool IsGridOccluded(NCardGridSelectionScreen screen)
+    {
+        if (screen._peekButton is { } pb && GodotObject.IsInstanceValid(pb) && pb.IsPeeking) return true;
+        if (screen is NDeckUpgradeSelectScreen upg)
+        {
+            if (upg._upgradeSinglePreviewContainer is { } sp && GodotObject.IsInstanceValid(sp) && sp.IsVisibleInTree()) return true;
+            if (upg._upgradeMultiPreviewContainer is { } mp && GodotObject.IsInstanceValid(mp) && mp.IsVisibleInTree()) return true;
+        }
+        else if (screen is NDeckCardSelectScreen rem)
+        {
+            if (rem._previewContainer is { } pc && GodotObject.IsInstanceValid(pc) && pc.IsVisibleInTree()) return true;
+        }
+        else if (screen is NDeckTransformSelectScreen xfm)
+        {
+            if (xfm._previewContainer is { } pc && GodotObject.IsInstanceValid(pc) && pc.IsVisibleInTree()) return true;
+        }
+        else if (screen is NDeckEnchantSelectScreen enc)
+        {
+            if (enc._enchantSinglePreviewContainer is { } sp && GodotObject.IsInstanceValid(sp) && sp.IsVisibleInTree()) return true;
+            if (enc._enchantMultiPreviewContainer is { } mp && GodotObject.IsInstanceValid(mp) && mp.IsVisibleInTree()) return true;
+        }
+        return false;
     }
 
     private void ApplyShopMarks(
@@ -798,7 +1078,7 @@ public sealed class LensHighlighter : IDisposable
             Color border = isBest ? bestCol : (wipe >= 0.25 ? Bad : (wipe >= 0.12 ? Mid : Good));
             Color bg = isBest ? new Color(bestCol, 0.96f) : new Color(0.08f, 0.10f, 0.14f, 0.94f);
             Color fg = isBest ? DarkInk : border;
-            AddMark(pt, k, badge, border, bg, fg, isBest: isBest, isTarget: false, badgeOnly: false, compactFont: true);
+            AddMark(pt, k, badge, border, bg, fg, isBest: isBest, isTarget: false, badgeOnly: false, compactFont: true, isScrollable: true);
         }
     }
 
@@ -1119,7 +1399,9 @@ public sealed class LensHighlighter : IDisposable
         bool isBest,
         bool isTarget,
         bool badgeOnly,
-        bool compactFont = false)
+        bool compactFont = false,
+        Control? clipControl = null,
+        bool isScrollable = false)
     {
         Mark m = NextMark();
         m.Node = node;
@@ -1128,6 +1410,8 @@ public sealed class LensHighlighter : IDisposable
         m.IsTarget = isTarget;
         m.BadgeOnly = badgeOnly;
         m.CompactFont = compactFont;
+        m.ClipControl = clipControl;
+        m.IsScrollable = isScrollable;
         m.BaseBorder = borderColor;
         m.BaseBg = isBest ? new Color(borderColor, 0.11f) : new Color(0f, 0f, 0f, 0f);
         m.BaseBorderW = Math.Max(1, (int)((isBest ? 3 : 2) * _scale));
@@ -1206,10 +1490,36 @@ public sealed class LensHighlighter : IDisposable
         return _marks[_used++];
     }
 
-    /// <summary>Called every ProcessFrame: tracks moving/scrolling controls, pulses best mark, highlights hovered mark, and avoids external Advisor overlays.</summary>
+    /// <summary>Called every ProcessFrame: tracks moving/scrolling controls, syncs virtualized card grids, pulses best mark, highlights hovered mark, and avoids external Advisor overlays.</summary>
     public void Update(double delta)
     {
-        if (!_enabled || _disposed || _used == 0 || !GodotObject.IsInstanceValid(_layer) || _layer.IsQueuedForDeletion()) return;
+        if (!_enabled || _disposed || !GodotObject.IsInstanceValid(_layer) || _layer.IsQueuedForDeletion()) return;
+
+        if (IsGlobalModalCoveringHighlights())
+        {
+            HideActiveMarks();
+            return;
+        }
+
+        if (_activeGrid != null)
+        {
+            if (!GodotObject.IsInstanceValid(_activeGrid.Screen) || _activeGrid.Screen.IsQueuedForDeletion()
+                || !_activeGrid.Screen.IsVisibleInTree()
+                || !GodotObject.IsInstanceValid(_activeGrid.Grid) || _activeGrid.Grid.IsQueuedForDeletion()
+                || !_activeGrid.Grid.IsVisibleInTree())
+            {
+                Clear();
+                return;
+            }
+            if (IsGridOccluded(_activeGrid.Screen))
+            {
+                HideActiveMarks();
+                return;
+            }
+            SyncGridMarksIfNeeded(forceRebuild: false);
+        }
+
+        if (_used == 0) return;
 
         _t += delta;
         float pulse = 0.68f + 0.32f * (float)Math.Sin(_t * 5.0);
@@ -1340,6 +1650,58 @@ public sealed class LensHighlighter : IDisposable
         bool sharedExtFrame = _extFrames.Count > 0 && HasMatchingFrame(baseFrame, _extFrames, _scale);
         float framePad = sharedExtFrame ? (pad + (wide ? 3f : 4f) * _scale) : pad;
 
+        // Synchronously compute true minimum size before clip tests (never trust stale ResetSize on pooled Godot Labels!)
+        m.Badge.CustomMinimumSize = Vector2.Zero;
+        Vector2 bs = m.Badge.GetCombinedMinimumSize();
+        bs.X = MathF.Ceiling(bs.X + 4f * _scale);
+        bs.Y = MathF.Ceiling(bs.Y + 2f * _scale);
+        m.Badge.Size = bs;
+
+        Vector2 vp = n.GetViewportRect().Size;
+        float clipTop = topSafeY;
+        float clipBottom = vp.Y > 0f ? vp.Y : float.PositiveInfinity;
+        float frameTop = r.Position.Y - framePad;
+        float frameBot = r.End.Y + framePad;
+        bool pinBadgeInsideTop = false;
+
+        if (m.IsScrollable && vp.X > 0f && vp.Y > 0f)
+        {
+            float clipLeft = 0f;
+            float clipRight = vp.X;
+            if (m.ClipControl != null && GodotObject.IsInstanceValid(m.ClipControl) && m.ClipControl.IsVisibleInTree())
+            {
+                Rect2 gr = ScreenRect(m.ClipControl);
+                if (gr.Size.X >= r.Size.X && gr.Size.Y >= r.Size.Y)
+                {
+                    clipLeft = MathF.Max(clipLeft, gr.Position.X);
+                    clipRight = MathF.Min(clipRight, gr.End.X);
+                    clipTop = MathF.Max(clipTop, gr.Position.Y);
+                    clipBottom = MathF.Min(clipBottom, gr.End.Y);
+                }
+            }
+            var clip = PredictionDisplay.EvaluateMarkClip(
+                r.Position.X,
+                r.Position.Y,
+                r.Size.X,
+                r.Size.Y,
+                clipLeft,
+                clipTop,
+                clipRight,
+                clipBottom,
+                badgeClearanceAbove: framePad + bs.Y + 4f * _scale,
+                minVisibleHeightFraction: m.ClipControl != null ? 0.45f : 0.35f,
+                minVisibleWidthFraction: 0.35f);
+            if (!clip.Visible)
+            {
+                m.Frame.Visible = false;
+                m.Badge.Visible = false;
+                return;
+            }
+            frameTop = MathF.Max(clipTop, r.Position.Y - framePad);
+            frameBot = MathF.Min(clipBottom, r.End.Y + framePad);
+            pinBadgeInsideTop = clip.PinBadgeInsideTop && !m.CompactFont;
+        }
+
         if (isHovered)
         {
             m.Style.BorderColor = Cyan;
@@ -1360,20 +1722,12 @@ public sealed class LensHighlighter : IDisposable
             m.Style.SetBorderWidthAll(m.BaseBorderW);
         }
 
-        m.Frame.Position = r.Position - new Vector2(framePad, framePad);
-        m.Frame.Size = r.Size + new Vector2(2f * framePad, 2f * framePad);
+        m.Frame.Position = new Vector2(r.Position.X - framePad, frameTop);
+        m.Frame.Size = new Vector2(r.Size.X + 2f * framePad, MathF.Max(4f, frameBot - frameTop));
         m.Frame.Modulate = new Color(1f, 1f, 1f, isHovered ? 1.0f : (m.IsBest ? pulse : 0.85f));
         m.Frame.Visible = isHovered || !m.BadgeOnly;
 
-        // Synchronously compute true minimum size (never trust stale ResetSize on pooled Godot Labels!)
-        m.Badge.CustomMinimumSize = Vector2.Zero;
-        Vector2 bs = m.Badge.GetCombinedMinimumSize();
-        bs.X = MathF.Ceiling(bs.X + 4f * _scale);
-        bs.Y = MathF.Ceiling(bs.Y + 2f * _scale);
-        m.Badge.Size = bs;
-
-        Vector2 vp = n.GetViewportRect().Size;
-        Vector2 pos = ResolveBadgePosition(r, bs, vp, framePad, wide, m.CompactFont, hasExtBadges, topSafeY);
+        Vector2 pos = ResolveBadgePosition(r, bs, vp, framePad, wide, m.CompactFont, hasExtBadges, clipTop, clipBottom, pinBadgeInsideTop, isGridCard: m.ClipControl != null);
 
         _placedBadges.Add(new Rect2(pos, bs));
         m.Badge.Position = pos;
@@ -1388,22 +1742,26 @@ public sealed class LensHighlighter : IDisposable
         bool wide,
         bool compactFont,
         bool hasExtBadges,
-        float topSafeY)
+        float topSafeY,
+        float bottomSafeY,
+        bool pinBadgeInsideTop,
+        bool isGridCard)
     {
         float gap = 4f * _scale;
         float wideGap = 6f * _scale;
+        float maxVpY = vp.Y > 0f ? MathF.Min(vp.Y, bottomSafeY) : bottomSafeY;
 
         Vector2 ClampToVp(Vector2 p, float minY)
         {
             float cx = vp.X > 0f ? Math.Clamp(p.X, 4f, MathF.Max(4f, vp.X - bs.X - 4f)) : p.X;
-            float cy = vp.Y > 0f ? Math.Clamp(p.Y, minY, MathF.Max(minY, vp.Y - bs.Y - 4f)) : p.Y;
+            float cy = float.IsFinite(maxVpY) ? Math.Clamp(p.Y, minY, MathF.Max(minY, maxVpY - bs.Y - 4f)) : p.Y;
             return new Vector2(cx, cy);
         }
 
         bool FitsSafe(Vector2 p, float minY)
         {
             if (vp.X > 0f && (p.X < 4f || p.X + bs.X > vp.X - 4f)) return false;
-            if (vp.Y > 0f && (p.Y < minY || p.Y + bs.Y > vp.Y - 4f)) return false;
+            if (float.IsFinite(maxVpY) && (p.Y < minY || p.Y + bs.Y > maxVpY - 4f)) return false;
             return !OverlapsAny(new Rect2(p, bs), _placedBadges);
         }
 
@@ -1458,6 +1816,29 @@ public sealed class LensHighlighter : IDisposable
         float aboveY = r.Position.Y - framePad - bs.Y - 3f * _scale;
         float belowY = r.End.Y + framePad + 3f * _scale;
 
+        // Scrollable card grids near the top clip edge: keep the badge anchored inside the card's visible top edge
+        // so scrolling Row 1 upward never flips its badge down onto Row 2 or pins off-screen badges onto the TopBar.
+        if (pinBadgeInsideTop)
+        {
+            float maxInsideY = MathF.Max(topSafeY + 2f, MathF.Min((float.IsFinite(maxVpY) ? maxVpY : r.End.Y) - bs.Y - 4f, r.End.Y - bs.Y - 4f));
+            float insideY = Math.Clamp(MathF.Max(topSafeY + 2f, r.Position.Y + 6f * _scale), topSafeY + 2f, maxInsideY);
+            Vector2[] insideTries =
+            {
+                new Vector2(centerX, insideY),
+                new Vector2(centerX, MathF.Min(maxInsideY, insideY + bs.Y + gap)),
+                new Vector2(centerX, MathF.Min(maxInsideY, insideY + 2f * (bs.Y + gap))),
+            };
+            foreach (Vector2 tr in insideTries)
+            {
+                Vector2 cl = ClampToVp(tr, topSafeY);
+                if (!OverlapsAny(new Rect2(cl, bs), _placedBadges))
+                {
+                    return cl;
+                }
+            }
+            return ClampToVp(new Vector2(centerX, insideY), topSafeY);
+        }
+
         // On Map nodes (compactFont) when SpireAdvisor is co-running, prefer BELOW the node by default so
         // Advisor sits cleanly above the node icon and SpireLens sits cleanly below with zero scroll flicker.
         if (compactFont && hasExtBadges)
@@ -1495,17 +1876,28 @@ public sealed class LensHighlighter : IDisposable
         }
 
         // Collides with SpireAdvisor or a neighbor badge: build exact collision-relative candidates.
-        // Stacking right above Advisor keeps Shop prices / Combat hand bottoms unobstructed and pairs both ratings together.
-        Vector2[] tries =
-        {
-            new Vector2(centerX, firstHit.Position.Y - bs.Y - gap),
-            new Vector2(centerX, belowY),
-            new Vector2(centerX, firstHit.End.Y + gap),
-            new Vector2(firstHit.End.X + gap, firstHit.Position.Y + (firstHit.Size.Y - bs.Y) * 0.5f),
-            new Vector2(firstHit.Position.X - bs.X - gap, firstHit.Position.Y + (firstHit.Size.Y - bs.Y) * 0.5f),
-            new Vector2(centerX, firstHit.Position.Y - 2f * (bs.Y + gap)),
-            new Vector2(centerX, belowY + bs.Y + gap),
-        };
+        // For scrollable card grids, keep collision fallbacks strictly inside the card's own vertical bounds
+        // so neighboring wide badges never stack upward onto Row k-1 or clamp onto clipTop.
+        float gridMaxInsideY = MathF.Max(topSafeY + 2f, r.End.Y - bs.Y - 4f);
+        float gridInsideY = Math.Clamp(MathF.Max(topSafeY + 2f, r.Position.Y + 6f * _scale), topSafeY + 2f, gridMaxInsideY);
+        Vector2[] tries = isGridCard
+            ? new[]
+            {
+                new Vector2(centerX, gridInsideY),
+                new Vector2(centerX, MathF.Min(gridMaxInsideY, gridInsideY + bs.Y + gap)),
+                new Vector2(centerX, MathF.Min(gridMaxInsideY, gridInsideY + 2f * (bs.Y + gap))),
+                new Vector2(centerX, gridMaxInsideY),
+            }
+            : new[]
+            {
+                new Vector2(centerX, firstHit.Position.Y - bs.Y - gap),
+                new Vector2(centerX, belowY),
+                new Vector2(centerX, firstHit.End.Y + gap),
+                new Vector2(firstHit.End.X + gap, firstHit.Position.Y + (firstHit.Size.Y - bs.Y) * 0.5f),
+                new Vector2(firstHit.Position.X - bs.X - gap, firstHit.Position.Y + (firstHit.Size.Y - bs.Y) * 0.5f),
+                new Vector2(centerX, firstHit.Position.Y - 2f * (bs.Y + gap)),
+                new Vector2(centerX, belowY + bs.Y + gap),
+            };
 
         // Pass A: strict TopBar & viewport safe bounds (never cover TopBar or clip off-screen)
         foreach (Vector2 tr in tries)
@@ -1520,10 +1912,12 @@ public sealed class LensHighlighter : IDisposable
             }
         }
 
-        // Pass B: relaxed fallback if viewport is tightly crowded
+        // Pass B: relaxed fallback if viewport is tightly crowded (for grid cards, never clamp an out-of-clip candidate onto clipTop)
+        float passBMinY = isGridCard ? topSafeY : 4f;
         foreach (Vector2 tr in tries)
         {
-            Vector2 cl = ClampToVp(tr, 4f);
+            if (isGridCard && tr.Y < topSafeY) continue;
+            Vector2 cl = ClampToVp(tr, passBMinY);
             if (!OverlapsAny(new Rect2(cl, bs), _placedBadges))
             {
                 return cl;

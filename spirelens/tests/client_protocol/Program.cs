@@ -89,6 +89,106 @@ internal static class Program
         Check(PredictionDisplay.ProbePair(probe, "B", false) is null, "non-adjacent evidence");
         probe.Remove("adjacent_keep");
         Check(PredictionDisplay.ProbePair(probe, "B", true) is null, "unverified evidence");
+
+        // Combat KPI visibility & busy-overlay suppression contracts
+        Check(PredictionDisplay.ShouldShowCombatKpi("COMBAT", true, false, false, 1), "compact combat KPI visible");
+        Check(PredictionDisplay.ShouldShowCombatKpi("COMBAT", true, false, true, 0), "expanded decision tab shows combat KPI");
+        Check(!PredictionDisplay.ShouldShowCombatKpi("COMBAT", true, false, true, 1), "radar tab hides combat KPI");
+        Check(!PredictionDisplay.ShouldShowCombatKpi("COMBAT", true, false, true, 2), "routes tab hides combat KPI");
+        Check(!PredictionDisplay.ShouldShowCombatKpi("COMBAT", true, false, true, 3), "deck/wish tab hides combat KPI");
+        Check(!PredictionDisplay.ShouldShowCombatKpi("COMBAT", true, true, false, 0), "page overlay suppresses combat KPI");
+        Check(!PredictionDisplay.ShouldShowCombatKpi("CARD_SELECT", true, false, false, 0), "non-combat screen never shows combat KPI");
+        Check(!PredictionDisplay.ShouldShowCombatKpi("MAP", true, false, false, 0), "map screen never shows combat KPI");
+        Check(PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote("map preview", true), "map preview suppresses combat overlay");
+        Check(PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote("paused", true), "paused/deck suppresses combat overlay");
+        Check(PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote("rewards", true), "rewards suppresses combat overlay");
+        Check(PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote("selection screen opening", true), "selection opening suppresses combat overlay");
+        Check(PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote("card select", true), "card select suppresses combat overlay");
+        Check(PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote("crystal sphere", true), "crystal sphere suppresses combat overlay");
+        Check(PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote("relic picking", true), "relic picking suppresses combat overlay");
+        Check(PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote("EnemyTurn", true, hasCoveringUi: true), "live covering UI suppresses combat overlay");
+        Check(PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote("EnemyTurn", false), "ended combat always suppresses combat overlay");
+        Check(!PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote("EnemyTurn", true), "brief mid-combat turn keeps HUD stable");
+
+        // Scrollable card-grid & map clip culling and top-edge badge anchoring
+        var fullCard = PredictionDisplay.EvaluateMarkClip(300f, 180f, 240f, 340f, 0f, 80f, 1920f, 1080f, 38f);
+        Check(fullCard.Visible && !fullCard.PinBadgeInsideTop && fullCard.FrameTop == 180f && fullCard.FrameBottom == 520f, "fully visible grid card");
+        var topPartial = PredictionDisplay.EvaluateMarkClip(300f, 60f, 240f, 340f, 0f, 80f, 1920f, 1080f, 38f);
+        Check(topPartial.Visible && topPartial.PinBadgeInsideTop && topPartial.FrameTop == 80f && topPartial.FrameBottom == 400f, "top-edge visible card pins badge inside top");
+        var topMostlyGone = PredictionDisplay.EvaluateMarkClip(300f, -120f, 240f, 340f, 0f, 80f, 1920f, 1080f, 38f);
+        Check(!topMostlyGone.Visible, "row 1 scrolled >55% above top clip hides mark");
+        var topCompletelyGone = PredictionDisplay.EvaluateMarkClip(300f, -400f, 240f, 340f, 0f, 80f, 1920f, 1080f, 38f);
+        Check(!topCompletelyGone.Visible, "row 1 completely above viewport hides mark");
+        var bottomMostlyGone = PredictionDisplay.EvaluateMarkClip(300f, 940f, 240f, 340f, 0f, 80f, 1920f, 1080f, 38f);
+        Check(!bottomMostlyGone.Visible, "bottom row barely peeking hides mark");
+        var bottomVisible = PredictionDisplay.EvaluateMarkClip(300f, 880f, 240f, 340f, 0f, 80f, 1920f, 1080f, 38f);
+        Check(bottomVisible.Visible && !bottomVisible.PinBadgeInsideTop && bottomVisible.FrameBottom == 1080f, "bottom row >45% visible clips frame at bottom");
+
+        // Modifier-aware hotkey parsing & legacy Advisor-colliding config migration
+        var bareF2 = PredictionDisplay.HotkeySpec.Parse("F2");
+        Check(!bareF2.IsNone && bareF2.KeyName == "F2" && bareF2.ModifiersMatch(false, false, false), "parse bare F2");
+        Check(!bareF2.ModifiersMatch(true, false, false), "bare F2 rejects Alt+F2");
+        var altF2 = PredictionDisplay.HotkeySpec.Parse("Alt+F2");
+        Check(!altF2.IsNone && altF2.KeyName == "F2" && altF2.ModifiersMatch(true, false, false), "parse Alt+F2");
+        Check(!altF2.ModifiersMatch(false, false, false), "Alt+F2 rejects bare F2");
+        Check(PredictionDisplay.HotkeySpec.Parse("").IsNone && PredictionDisplay.HotkeySpec.Parse("None").IsNone, "parse None");
+
+        string tmpCfg = Path.Combine(Path.GetTempPath(), $"spirelens_cfg_test_{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(tmpCfg, """
+                {
+                  "ToggleExpandKey": "F6",
+                  "ToggleKey": "F8",
+                  "CycleTabKey": "O",
+                  "ToggleHighlightKey": "F9",
+                  "ScreenshotKey": "F10"
+                }
+                """);
+            SpireLens.Config migrated = SpireLens.Config.Load(tmpCfg);
+            Check(migrated.HotkeySchemaVersion == SpireLens.Config.CurrentHotkeySchemaVersion, "schema version bumped");
+            Check(migrated.ToggleExpandKey == "F3", "migrated F6 -> F3");
+            Check(migrated.ToggleKey == "F1", "migrated F8 -> F1");
+            Check(migrated.CycleTabKey == "O", "custom CycleTabKey preserved");
+            Check(migrated.ToggleHighlightKey == "F5", "migrated F9 -> F5");
+            Check(migrated.ScreenshotKey == "BracketRight", "migrated F10 -> BracketRight");
+            // Explicit user override at current schema must NOT be re-migrated.
+            migrated.ToggleKey = "F8";
+            migrated.Save(tmpCfg);
+            SpireLens.Config reloaded = SpireLens.Config.Load(tmpCfg);
+            Check(reloaded.ToggleKey == "F8" && reloaded.HotkeySchemaVersion == SpireLens.Config.CurrentHotkeySchemaVersion, "v3 user override respected");
+            // v2 (F2/Alt+F2 colliding with STS2 Feedback) also migrates cleanly to v3.
+            File.WriteAllText(tmpCfg, """
+                {
+                  "HotkeySchemaVersion": 2,
+                  "ToggleExpandKey": "F3",
+                  "ToggleKey": "F2",
+                  "CycleTabKey": "F1",
+                  "ToggleHighlightKey": "F5",
+                  "ScreenshotKey": "Alt+F2"
+                }
+                """);
+            SpireLens.Config migratedV2 = SpireLens.Config.Load(tmpCfg);
+            Check(migratedV2.HotkeySchemaVersion == 3 && migratedV2.ToggleKey == "F1"
+                && migratedV2.CycleTabKey == "BracketLeft" && migratedV2.ScreenshotKey == "BracketRight", "v2 -> v3 migration");
+            // Self-collision repair even if HotkeySchemaVersion was already stamped 3 with duplicate F1.
+            File.WriteAllText(tmpCfg, """
+                {
+                  "HotkeySchemaVersion": 3,
+                  "ToggleExpandKey": "F3",
+                  "ToggleKey": "F1",
+                  "CycleTabKey": "F1",
+                  "ToggleHighlightKey": "F5",
+                  "ScreenshotKey": "BracketRight"
+                }
+                """);
+            SpireLens.Config repairedV3 = SpireLens.Config.Load(tmpCfg);
+            Check(repairedV3.ToggleKey == "F1" && repairedV3.CycleTabKey == "BracketLeft", "v3 duplicate F1 self-collision repaired");
+        }
+        finally
+        {
+            try { File.Delete(tmpCfg); } catch { }
+        }
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         using var client = new LensClient("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port);

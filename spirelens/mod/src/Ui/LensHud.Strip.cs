@@ -26,7 +26,7 @@ public sealed partial class LensHud
             _corePrimaryBtn.Visible = false;
 
         _corePrimaryBtn.Text = title;
-        _corePrimaryBtn.TooltipText = T("点击展开/收起可视化详情面板 (F6)", "Click to expand/collapse visual dashboard (F6)");
+        _corePrimaryBtn.TooltipText = T($"点击展开/收起可视化详情面板 ({_cfg.ToggleExpandKey})", $"Click to expand/collapse visual dashboard ({_cfg.ToggleExpandKey})");
 
         // Screen-specific concise visual compact insight card
         if (screen == "MAP" && resp["v2"]?["map_routes"] is JsonObject map)

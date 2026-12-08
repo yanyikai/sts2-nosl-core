@@ -1,5 +1,6 @@
 param(
     [switch]$Install,
+    [switch]$Update,
     [switch]$NoConfig,
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2",
     [string]$DotnetExe = "",
@@ -23,6 +24,8 @@ if ([string]::IsNullOrWhiteSpace($DotnetExe)) {
 }
 
 Write-Host "[1/3] Building SpireLens.dll (Release, net9.0) ..."
+$origAppData = $env:APPDATA
+$origLocalAppData = $env:LOCALAPPDATA
 $env:DOTNET_CLI_HOME = Join-Path $ModDir ".dotnet"
 $env:APPDATA = Join-Path $ModDir ".dotnet\appdata"
 $env:LOCALAPPDATA = Join-Path $ModDir ".dotnet\local"
@@ -34,9 +37,14 @@ $env:NUGET_PACKAGES = Join-Path $ModDir ".nuget"
 
 $nugetCfg = Join-Path $ModDir "NuGet.Config"
 $inputs = & (Join-Path $ScriptDir "build_inputs.ps1")
-& $DotnetExe build (Join-Path $ModDir "SpireLens.csproj") -c Release "-p:RestoreConfigFile=$nugetCfg" -nodeReuse:false -p:UseSharedCompilation=false --nologo
-if ($LASTEXITCODE -ne 0) {
-    throw "dotnet build failed with exit code $LASTEXITCODE"
+try {
+    & $DotnetExe build (Join-Path $ModDir "SpireLens.csproj") -c Release "-p:RestoreConfigFile=$nugetCfg" -nodeReuse:false -p:UseSharedCompilation=false --nologo
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet build failed with exit code $LASTEXITCODE"
+    }
+} finally {
+    $env:APPDATA = $origAppData
+    $env:LOCALAPPDATA = $origLocalAppData
 }
 
 $dllPath = Join-Path $ModDir "bin\Release\net9.0\SpireLens.dll"
@@ -102,11 +110,12 @@ if (-not $NoConfig) {
         StartVisible       = $true
         StartExpanded      = $false
         ShowHighlights     = $true
-        ToggleExpandKey    = "F6"
-        ToggleKey          = "F8"
-        CycleTabKey        = "F7"
-        ToggleHighlightKey = "F9"
-        ScreenshotKey      = "F10"
+        HotkeySchemaVersion = 3
+        ToggleExpandKey    = "F3"
+        ToggleKey          = "F1"
+        CycleTabKey        = "BracketLeft"
+        ToggleHighlightKey = "F5"
+        ScreenshotKey      = "BracketRight"
         HudScale           = 1.0
         HudX               = 24.0
         HudY               = 68.0
@@ -120,24 +129,79 @@ if (-not $NoConfig) {
 $dllHash = (Get-FileHash (Join-Path $DistDir "SpireLens.dll") -Algorithm SHA256).Hash
 Write-Host "  SpireLens.dll SHA-256: $dllHash"
 
-& (Join-Path $ScriptDir "check_release.ps1") -PayloadDir $DistDir -AllowConfig:(-not $NoConfig)
-
-if ($Install) {
-    $modsRoot = Join-Path $GameDir "mods"
-    if (-not (Test-Path $GameDir)) {
-        throw "Game directory not found: $GameDir"
-    }
-    if (-not (Test-Path $modsRoot)) {
-        New-Item -ItemType Directory -Force -Path $modsRoot | Out-Null
-    }
-    $targetDir = Join-Path $modsRoot "SpireLens"
-    Write-Host "[3/3] Installing standalone Mod into $targetDir (untouched: saves & other mods) ..."
-    if (Test-Path $targetDir) {
-        Remove-Item -Recurse -Force $targetDir
-    }
-    Copy-Item -Recurse -Force $DistDir $targetDir
-    Write-Host "  Installed cleanly into $targetDir"
+$checkRelease = Join-Path $ScriptDir "check_release.ps1"
+if (Test-Path -LiteralPath $checkRelease) {
+    & $checkRelease -PayloadDir $DistDir -AllowConfig:(-not $NoConfig)
 } else {
-    Write-Host "[3/3] Skipping game install (pass -Install to copy to '$GameDir\mods\SpireLens')."
+    $manifest = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $DistDir "SpireLens.json") | ConvertFrom-Json
+    $version = [string]$manifest.version
+    if ($manifest.id -cne "SpireLens" -or $manifest.min_game_version -cne "0.114.0" -or
+            $manifest.has_dll -ne $true -or $manifest.has_pck -ne $false -or $manifest.affects_gameplay -ne $false) {
+        throw "Invalid SpireLens.json manifest in $DistDir"
+    }
+    if ([Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $DistDir "SpireLens.dll")).FileVersion -cne "$version.0") {
+        throw "SpireLens.dll FileVersion does not match manifest v$version"
+    }
+    $priorText = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $DistDir "models\causal_event_priors.json")
+    if ($priorText -notmatch '^\s*\{\s*\}\s*$') {
+        throw "Unreviewed event priors are not allowed in a release"
+    }
+    if ((Get-FileHash -LiteralPath (Join-Path $DistDir "models\route_history.json.gz") -Algorithm SHA256).Hash -ne "035abc8b4554f80f94f695e8349e54c86da3a148af30d4d9058ba14d7abc9012") {
+        throw "Route history hash mismatch"
+    }
+    $liveAudit = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $RootDir "tests\live_eval.json") | ConvertFrom-Json
+    if ((Get-FileHash -LiteralPath (Join-Path $DistDir "models\live_combat.json.gz") -Algorithm SHA256).Hash -ne $liveAudit.sha256) {
+        throw "Independent combat extension hash mismatch"
+    }
+    foreach ($name in "vocab.json", "catalog.json", "removal-ratings.json", "fair-localization-eng.json") {
+        if (-not (Test-Path -LiteralPath (Join-Path $DistDir "vocab\$name"))) {
+            throw "Missing required vocab file in dist: vocab\$name"
+        }
+    }
+    $audit = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $RootDir "tests\eval_v21_all_chars_summary.json") | ConvertFrom-Json
+    foreach ($char in "IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL") {
+        foreach ($model in "RadarNet", "ArrivalHPHead") {
+            $name = "${model}_v21_$char.pt"
+            if ($audit.sha256.$name -notmatch '^[a-fA-F0-9]{64}$' -or
+                    (Get-FileHash -LiteralPath (Join-Path $DistDir "models\$name") -Algorithm SHA256).Hash -ne $audit.sha256.$name) {
+                throw "Audited model missing or SHA-256 mismatch: $name"
+            }
+        }
+    }
+    Write-Host "[OK] SpireLens v$version Core payload and 12 audited model hashes verified."
+}
+
+$installerScript = Join-Path $ScriptDir "install_spirelens.ps1"
+if ($Update) {
+    Write-Host "[3/3] Updating existing SpireLens installation in '$GameDir\mods\SpireLens' (preserving user config & runtime) ..."
+    & $installerScript -Mode Update -GameDir $GameDir -PayloadDir $DistDir -PythonPath $PythonPath -NonInteractive
+    if ($LASTEXITCODE -ne 0) {
+        throw "install_spirelens.ps1 -Mode Update failed with exit code $LASTEXITCODE"
+    }
+} elseif ($Install) {
+    if (Test-Path -LiteralPath $installerScript) {
+        Write-Host "[3/3] Installing standalone Mod into '$GameDir\mods\SpireLens' (untouched: saves & other mods) ..."
+        & $installerScript -Mode Install -GameDir $GameDir -PayloadDir $DistDir -PythonPath $PythonPath -NonInteractive
+        if ($LASTEXITCODE -ne 0) {
+            throw "install_spirelens.ps1 -Mode Install failed with exit code $LASTEXITCODE"
+        }
+    } else {
+        $modsRoot = Join-Path $GameDir "mods"
+        if (-not (Test-Path $GameDir)) {
+            throw "Game directory not found: $GameDir"
+        }
+        if (-not (Test-Path $modsRoot)) {
+            New-Item -ItemType Directory -Force -Path $modsRoot | Out-Null
+        }
+        $targetDir = Join-Path $modsRoot "SpireLens"
+        Write-Host "[3/3] Installing standalone Mod into $targetDir (untouched: saves & other mods) ..."
+        if (Test-Path $targetDir) {
+            Remove-Item -Recurse -Force $targetDir
+        }
+        Copy-Item -Recurse -Force $DistDir $targetDir
+        Write-Host "  Installed cleanly into $targetDir"
+    }
+} else {
+    Write-Host "[3/3] Skipping game deployment (pass -Install for fresh install, or -Update to upgrade an existing version in '$GameDir\mods\SpireLens')."
 }
 Write-Host "Done."

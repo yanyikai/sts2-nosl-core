@@ -64,7 +64,7 @@ public sealed partial class LensHud
         {
             RenderDelayedEventExpandedCard(dev);
         }
-        else if (screen == "COMBAT" && resp["combat"] is JsonObject combat)
+        else if (screen == "COMBAT" && !_combatOverlaySuppressed && resp["combat"] is JsonObject combat)
         {
             RenderCombatExpandedCard(combat, rationale);
         }
@@ -177,6 +177,23 @@ public sealed partial class LensHud
             return;
         }
 
+        if (abl["extra"]?["exhaustive_scan"] is JsonObject exScan)
+        {
+            int poolN = OptInt(exScan["pool_cards_tested"]) ?? 0;
+            int rmN = OptInt(exScan["deck_removes_tested"]) ?? 0;
+            int addF = OptInt(exScan["verified_add_flips"]) ?? 0;
+            int rmF = OptInt(exScan["verified_remove_flips"]) ?? 0;
+            int unvExtra = OptInt(exScan["unverified_extra_flips"]) ?? 0;
+            if (poolN > 0 || rmN > 0)
+            {
+                string extraZh = unvExtra > 0 ? $"（另有 {unvExtra} 项初筛候选）" : "";
+                string extraEn = unvExtra > 0 ? $" (+{unvExtra} batch candidates)" : "";
+                string covZh = $"全池穷举（不含无色）：本职单人池 {poolN} 张 · 当前牌组 {rmN} 种删牌｜实测改选：换/加 {addF} 张 · 删牌 {rmF} 种{extraZh}";
+                string covEn = $"Exhaustive scan (no colorless): {poolN} class cards · {rmN} deck removals | verified flips: {addF} swap/add · {rmF} remove{extraEn}";
+                vb.AddChild(MakeDynLabel(T(covZh, covEn), Muted, MicroFs, bold: false, wrap: true));
+            }
+        }
+
         if (OptInt(abl["coverage"]?["failed"]) is int failed && failed > 0)
             vb.AddChild(MakeDynLabel(T($"有 {failed} 次探测失败，仅显示成功核验的点。",
                 $"{failed} probes failed. Only checked points are shown."), WarnOrange, SubFs, bold: false, wrap: true));
@@ -229,7 +246,7 @@ public sealed partial class LensHud
                 if (dNet.HasValue) pOut.AddChild(MakeBadge(T($"净效应 {dNet.Value:+0.00;-0.00}", $"net {dNet.Value:+0.00;-0.00}"), Cyan));
                 pvb.AddChild(pOut);
                 vb.AddChild(pRow);
-                if (++shownF >= 5) break;
+                if (++shownF >= 6) break;
             }
 
             if (flips.Count == 0 && reducers.Count > 0)
@@ -316,6 +333,33 @@ public sealed partial class LensHud
             vb.AddChild(bCard);
         }
 
+        // D2. Sequential Card-Select Priority Fallback Chain (if #1 already upgraded/removed -> #2 -> #3)
+        if (abl["extra"]?["priority_chain"] is JsonArray prioChain && prioChain.Count > 0)
+        {
+            PanelContainer pCard = MakeDynCard(CardAltBg, new Color(Cyan, 0.50f), leftAccentW: 2, padH: 6f, padV: 5f, radius: 4);
+            VBoxContainer pvb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            pvb.AddThemeConstantOverride("separation", 3);
+            pCard.AddChild(pvb);
+            pvb.AddChild(MakeDynLabel(T("🎯 顺位递补推演（若首选已处理/排除）：", "🎯 Priority Fallback Chain:"), Cyan, MicroFs, bold: true, wrap: true));
+
+            var pParts = new List<string>();
+            string firstEx = Field(prioChain[0], "excluded_label");
+            if (!string.IsNullOrWhiteSpace(firstEx))
+                pParts.Add($"[color=#EBC270][b]#1[/b][/color] {Esc(firstEx)}");
+            int pStep = 2;
+            foreach (JsonNode? step in prioChain)
+            {
+                string nxt = Field(step, "next_top_label");
+                double? np = OptDouble(step?["next_top_prob"]);
+                string pct = np.HasValue ? $" [color=#9AA5B8]({np.Value * 100.0:F0}%)[/color]" : "";
+                if (!string.IsNullOrWhiteSpace(nxt))
+                    pParts.Add($"[color=#75DCFA][b]#{pStep++}[/b][/color] {Esc(nxt)}{pct}");
+            }
+            if (pParts.Count > 1)
+                pvb.AddChild(MakeDynRich(string.Join("  [color=#75DCFA]→[/color]  ", pParts), SubFs));
+            vb.AddChild(pCard);
+        }
+
         // E. Fallback bullets if structured arrays were empty
         bool hadStructured = (abl["boundaries"] is JsonArray b1 && b1.Count > 0)
             || (abl["probes"] is JsonArray p1 && p1.Count > 0)
@@ -336,12 +380,20 @@ public sealed partial class LensHud
     private static string ProbeGroupLabel(string grp) => grp switch
     {
         "boss" => T("Boss切换", "Boss"),
-        "deck" or "deck_anchor" or "synergy" => T("牌组锚点", "Deck"),
-        "upgrade" => T("候选升级", "Upgrade"),
+        "deck" or "deck_anchor" or "synergy" or "deck_synergy" => T("牌组协同", "Synergy"),
+        "deck_power" => T("牌组强度", "Deck Power"),
+        "deck_remove" => T("移出卡牌", "Card Removal"),
+        "deck_upgrade" => T("已有升级", "Deck Upgrade"),
+        "upgrade" or "offer_upgrade" => T("候选升级", "Offer Upgrade"),
         "relic" => T("遗物", "Relic"),
         "potion" => T("药水", "Potion"),
-        "map_node" or "route" => T("节点变化", "Node"),
-        "shop_replace" or "shop" => T("货架替换", "Shop"),
+        "map_node" or "route" => T("路线吸引", "Route Node"),
+        "map_node_group" => T("节点群组", "Node Group"),
+        "map_avoid" => T("避险验证", "Hazard Avoid"),
+        "shop_replace" or "shop" or "shop_opportunity" => T("缺货次选", "Shop Stock"),
+        "shop_gold" => T("预算门槛", "Shop Gold"),
+        "event_var" => T("事件数值", "Event Var"),
+        "enemy_hp" => T("敌人血线", "Enemy HP"),
         "energy" => T("费用", "Energy"),
         _ => T("条件探针", "Probe"),
     };

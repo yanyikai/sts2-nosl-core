@@ -26,7 +26,7 @@ public sealed partial class LensHud
     {
         if (_scale <= 0.94f) return "0.9x";
         if (_scale <= 1.07f) return "1.0x";
-        if (_scale <= 1.22f) return "1.15";
+        if (_scale <= 1.22f) return "1.15x";
         return "1.3x";
     }
 

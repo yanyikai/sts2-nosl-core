@@ -39,19 +39,29 @@ public sealed partial class LensHud
         var combat = resp["combat"] as JsonObject;
 
         // 1. Layer-0 Combat Dominance Alerts (high-contrast callout card, zero clipping!)
-        if (resp["alerts"] is JsonArray alerts && alerts.Count > 0)
+        if (!_combatOverlaySuppressed && resp["alerts"] is JsonArray alerts && alerts.Count > 0)
         {
             RenderAlertsBanner(alerts);
         }
 
-        // 2. Prominent Live Combat KPI Card (Death% / Net Loss / Survivor p90 / Pots + Post-Fight HP Gauge!)
-        if (combat != null)
+        // 2. Prominent Live Combat KPI Card: ONLY on active COMBAT screen, never while another page/overlay
+        //    is open and never duplicated above non-Decision expanded tabs.
+        if (PredictionDisplay.ShouldShowCombatKpi(
+            LastScreenKind,
+            combat != null,
+            _combatOverlaySuppressed,
+            _expanded,
+            _activeTab,
+            TabDecision))
         {
-            RenderCombatKpiCard(combat, radar);
+            RenderCombatKpiCard(combat!, radar);
         }
 
-        // 3. Structured 2-Column Threat & Boss Visual Mini-Cards (zero ellipsis!)
-        RenderThreatMiniCards(radar, combat);
+        // 3. Structured 2-Column Threat & Boss Mini-Cards (avoid duplicating full Encounter Radar tab)
+        if (!(_expanded && _activeTab == TabRadar))
+        {
+            RenderThreatMiniCards(radar, combat);
+        }
 
         int top = OptBool(resp["policy"]?["mounted"])
             ? (OptInt(resp["policy"]?["top_action_idx"]) ?? -1)
@@ -62,11 +72,13 @@ public sealed partial class LensHud
             rationale["choices"] is not JsonArray choices || choices.Count == 0)
         {
             RenderContext(resp, preview, top);
+            _decision.Visible = _alertHost.Visible || _combatHost.Visible || _offersHost.Visible || _insightHost.Visible || _flipHost.Visible;
             return;
         }
 
         // 4. CARD_REWARD Visual Offer Cards + Insight + Ablation Flip Banner
         RenderCardRewardCompact(resp, rationale, choices, preview, top);
+        _decision.Visible = _alertHost.Visible || _combatHost.Visible || _offersHost.Visible || _insightHost.Visible || _flipHost.Visible;
     }
 
     private void RenderAlertsBanner(JsonArray alerts)
@@ -434,8 +446,8 @@ public sealed partial class LensHud
         {
             _corePrimaryBtn.Text = topTitle;
         }
-        _corePrimaryBtn.TooltipText = T("点击展开查看完整消融边界、单/双因子探针与遭遇战损对比 (F6)",
-            "Click to expand full ablation boundaries, probes, and encounter risk comparison (F6)");
+        _corePrimaryBtn.TooltipText = T($"点击展开查看完整消融边界、单/双因子探针与遭遇战损对比 ({_cfg.ToggleExpandKey})",
+            $"Click to expand full ablation boundaries, probes, and encounter risk comparison ({_cfg.ToggleExpandKey})");
 
         if (selected != null && OptInt(selected["action_idx"]) is int selAct)
         {

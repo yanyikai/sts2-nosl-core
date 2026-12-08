@@ -33,6 +33,7 @@ from frame_mutator import (
     add_deck_cards,
     add_owned_potion,
     clear_owned_potions,
+    exclude_card_select_action,
     load_card_catalog,
     mutate_boss_encounter,
     mutate_combat_state,
@@ -46,6 +47,7 @@ from frame_mutator import (
     remove_deck_cards,
     remove_relic_by_id,
     remove_relic_row,
+    replace_basic_deck_cards,
     replace_deck_cards,
     simulate_shop_purchase,
     upgrade_card_row,
@@ -63,6 +65,7 @@ from spire.schema import (
     Kind,
     MapEdgeCol,
     MapNodeCol,
+    N_TABLES,
     OptionCol,
     OptionFlag,
     OptionKind,
@@ -77,8 +80,20 @@ from spire.schema import (
 
 log = logging.getLogger("spirelens.ablation")
 
-_BATCH_CHUNK = 16
-_DEFAULT_TIME_LIMIT = 4.0
+_BATCH_CHUNK = 64
+_DEFAULT_TIME_LIMIT = 7.5
+_DEFAULT_CPU_TIME_LIMIT = 9.0
+_MAX_VERIFY_FLIPS = 6
+_MAX_STAGE2_ESCALATE = 3
+
+
+def default_time_limit_for_slot(slot: Any, *, is_shop: bool = False) -> float:
+    """Return device-aware ablation time budget so both CUDA and pure CPU complete 100% exhaustive pool+deck scans."""
+    eng = getattr(slot, "engine", None)
+    dev_type = getattr(getattr(getattr(eng, "model", None), "device", None), "type", "cpu")
+    if str(dev_type).lower() == "cuda":
+        return 13.5 if is_shop else _DEFAULT_TIME_LIMIT
+    return 14.0 if is_shop else _DEFAULT_CPU_TIME_LIMIT
 
 # High-frequency archetype anchor cards per character & mechanism tag (verified against v0.114.0 catalog)
 ARCHETYPE_ANCHORS: dict[str, dict[str, list[str]]] = {
@@ -137,6 +152,55 @@ ARCHETYPE_ANCHORS: dict[str, dict[str, list[str]]] = {
 
 DEFAULT_COMBAT_POTIONS = ("BLOCK_POTION", "FIRE_POTION", "STRENGTH_POTION")
 
+STARTER_RELICS = frozenset({
+    "BURNING_BLOOD",
+    "RING_OF_THE_SNAKE",
+    "CRACKED_CORE",
+    "DIVINE_RIGHT",
+    "BOUND_PHYLACTERY",
+    "BOUNCING_CAP",
+})
+
+STARTER_NON_STRIKE_CARDS = frozenset({
+    "BASH",
+    "NEUTRALIZE",
+    "SURVIVOR",
+    "ZAP",
+    "DUALCAST",
+    "FALLING_STAR",
+    "VENERATE",
+    "BODYGUARD",
+    "UNLEASH",
+    "FOOLISH_SHOT",
+})
+
+UNREMOVABLE_CARDS = frozenset({
+    "ASCENDERS_BANE",
+    "CURSE_OF_THE_BELL",
+    "ENTHRALLED",
+    "FOLLY",
+    "FORBIDDEN_GRIMOIRE",
+    "GREED",
+    "BAD_LUCK",
+})
+
+_ETERNAL_KEYWORD_BIT = 1 << 6
+_DOSE_ESCALATE_LOGIT = -0.08
+
+
+def frame_cache_key(frame: Frame) -> tuple[Any, ...]:
+    """Exact tokenizer-invariant content key across all 16 v1 tables + public/calc trailers."""
+    return (
+        frame.gvals,
+        tuple(bytes(frame.table(t)) for t in range(N_TABLES)),
+        bytes(frame.struct_refs) if frame.sr_rows >= 0 and frame.struct_refs is not None else None,
+        frame.pub_hash,
+        frame.c5_hash,
+        frame.c6_hash,
+        frame.fc_hash,
+        frame.cc_hash,
+    )
+
 
 @dataclass
 class ScoredFrame:
@@ -184,6 +248,7 @@ class VerifiedReplayScorer:
         *,
         time_limit: float = _DEFAULT_TIME_LIMIT,
         cancelled: Callable[[], bool] | None = None,
+        shared_raw_cache: dict[Any, Any] | None = None,
     ) -> None:
         self.slot = slot
         self.game_id = game_id
@@ -192,7 +257,16 @@ class VerifiedReplayScorer:
         self.cancelled = cancelled
         self.deadline = time.monotonic() + max(0.2, float(time_limit))
         self.n_forwards = 0
+        self.n_cache_hits = 0
         self.coverage = ProbeCoverage()
+        self.scan_stats: dict[str, int] = {
+            "pool_cards_tested": 0,
+            "deck_removes_tested": 0,
+            "verified_add_flips": 0,
+            "verified_remove_flips": 0,
+            "batch_flip_candidates": 0,
+            "unverified_extra_flips": 0,
+        }
         self.replay_max_prob_err = 0.0
         self.replay_max_logit_err = 0.0
         self.ready = False
@@ -205,6 +279,8 @@ class VerifiedReplayScorer:
         self._cycle = None
         self._episode = None
         self._use_batched = False
+        self._pending_shared_cache: dict[Any, Any] = shared_raw_cache if shared_raw_cache is not None else {}
+        self._shared_cache: dict[Any, Any] | None = None
         self.vocab = None
         self.base_scored: ScoredFrame | None = None
 
@@ -257,7 +333,7 @@ class VerifiedReplayScorer:
             self._shadow.ux_guard._ep[self.game_id] = self._episode.clone()
 
         m = self._engine.model
-        self._use_batched = (not m.tok.config.public_history) and (m.device.type != "cuda")
+        self._use_batched = (not m.tok.config.public_history)
 
         base_scored = self.score_single(self.base_bytes)
         self.base_scored = base_scored
@@ -287,15 +363,32 @@ class VerifiedReplayScorer:
         self.replay_max_prob_err = max_p_err
         self.replay_max_logit_err = max_l_err
 
-        # Self-check batched scorer parity on CPU
+        # Self-check batched scorer parity on CPU (reuse verification if already checked on same game+ckpt)
+        batch_sig = (self.game_id, m.ckpt_path.name)
         if self._use_batched:
-            try:
-                tb = self.score_batch([self.base_bytes, self.base_bytes])[0]
-                b_perr = float(np.max(np.abs(tb.probs - base_scored.probs)))
-                if b_perr > 1e-4 or tb.banned != base_scored.banned:
+            if self._pending_shared_cache is not None and self._pending_shared_cache.get("__batched_verified__") == batch_sig:
+                pass
+            else:
+                try:
+                    tb = self.score_batch([self.base_bytes, self.base_bytes])[0]
+                    b_perr = float(np.max(np.abs(tb.probs - base_scored.probs)))
+                    tol = 1e-2 if m.device.type == "cuda" else 1e-4
+                    if b_perr > tol or tb.banned != base_scored.banned:
+                        self._use_batched = False
+                    elif self._pending_shared_cache is not None:
+                        self._pending_shared_cache["__batched_verified__"] = batch_sig
+                except Exception:
                     self._use_batched = False
-            except Exception:
-                self._use_batched = False
+
+        if self._pending_shared_cache is not None:
+            self._shared_cache = self._pending_shared_cache
+            b_ckey = frame_cache_key(base_scored.frame)
+            self._shared_cache[b_ckey] = {
+                "raw_logits": base_scored.raw_logits.copy(),
+                "probs": base_scored.probs.copy(),
+                "banned": set(base_scored.banned),
+                "single_verified": True,
+            }
 
         self.ready = True
         return True
@@ -330,6 +423,18 @@ class VerifiedReplayScorer:
     def score_single(self, raw_bytes: bytes) -> ScoredFrame:
         self.check_budget()
         frame = parse_frame(raw_bytes, verify_hashes=True)
+        ckey = frame_cache_key(frame) if self._shared_cache is not None else None
+        if ckey is not None and self._shared_cache is not None:
+            cached = self._shared_cache.get(ckey)
+            if isinstance(cached, dict) and cached.get("single_verified") and len(cached["raw_logits"]) == int(frame.n_actions):
+                self.n_cache_hits += 1
+                return self._build_scored(
+                    raw_bytes,
+                    frame,
+                    cached["raw_logits"].copy(),
+                    cached["probs"].copy(),
+                    set(cached["banned"]),
+                )
         out = self._shadow.infer(req_id=1, game=self.game_id, frame_bytes=raw_bytes, peek=True)
         self.n_forwards += 1
         if not out.get("ok"):
@@ -345,22 +450,66 @@ class VerifiedReplayScorer:
                 probs[r] = float(a.get("prob", 0.0))
                 if a.get("banned"):
                     banned.add(r)
+        if ckey is not None and self._shared_cache is not None:
+            self._shared_cache[ckey] = {
+                "raw_logits": raw_logits.copy(),
+                "probs": probs.copy(),
+                "banned": set(banned),
+                "single_verified": True,
+            }
         return self._build_scored(raw_bytes, frame, raw_logits, probs, banned)
 
     def score_batch(self, raw_list: list[bytes]) -> list[ScoredFrame]:
         if not raw_list:
             return []
-        if not self._use_batched or len(raw_list) == 1:
+        if not self._use_batched:
             return [self.score_single(b) for b in raw_list]
+
+        # Check shared cache first so already-evaluated frames take 0 forwards!
+        results_by_pos: list[ScoredFrame | None] = [None] * len(raw_list)
+        uncached_pos: list[int] = []
+        uncached_raw: list[bytes] = []
+        uncached_frames: list[Frame] = []
+        uncached_keys: list[Any] = []
+
+        for idx, rb in enumerate(raw_list):
+            f_i = parse_frame(rb, verify_hashes=True)
+            ckey = frame_cache_key(f_i) if self._shared_cache is not None else None
+            if ckey is not None and self._shared_cache is not None:
+                cached = self._shared_cache.get(ckey)
+                if isinstance(cached, dict) and len(cached["raw_logits"]) == int(f_i.n_actions):
+                    self.n_cache_hits += 1
+                    results_by_pos[idx] = self._build_scored(
+                        rb,
+                        f_i,
+                        cached["raw_logits"].copy(),
+                        cached["probs"].copy(),
+                        set(cached["banned"]),
+                    )
+                    continue
+            uncached_pos.append(idx)
+            uncached_raw.append(rb)
+            uncached_frames.append(f_i)
+            uncached_keys.append(ckey)
+
+        if not uncached_raw:
+            return [sc for sc in results_by_pos if sc is not None]
+        if len(uncached_raw) == 1 and self._shared_cache is not None:
+            # Single uncached frame: score_single gives single_verified=True for the same 1 forward!
+            results_by_pos[uncached_pos[0]] = self.score_single(uncached_raw[0])
+            return [sc for sc in results_by_pos if sc is not None]
+        if len(uncached_raw) == 1 and len(raw_list) == 1:
+            return [self.score_single(uncached_raw[0])]
 
         import torch
 
         m = self._engine.model
-        out_all: list[ScoredFrame] = []
-        for start in range(0, len(raw_list), _BATCH_CHUNK):
+        for start in range(0, len(uncached_raw), _BATCH_CHUNK):
             self.check_budget()
-            chunk = raw_list[start : start + _BATCH_CHUNK]
-            parsed = [parse_frame(b, verify_hashes=True) for b in chunk]
+            c_pos = uncached_pos[start : start + _BATCH_CHUNK]
+            chunk = uncached_raw[start : start + _BATCH_CHUNK]
+            parsed = uncached_frames[start : start + _BATCH_CHUNK]
+            c_keys = uncached_keys[start : start + _BATCH_CHUNK]
             # CRITICAL: sort=False prevents cross-bucket sample permutation!
             enc = m.tok.encode_batch(parsed, sort=False)
             if enc.order is not None:
@@ -376,8 +525,10 @@ class VerifiedReplayScorer:
                     per_cyc_bans.append(set())
             batch = m.tok.collate_encoded(enc, 0, len(parsed))
             dev_batch = self.slot._infer.batch_to(batch, m.device, non_blocking=False)
+            bf16_fn = getattr(self.slot._infer, "_bf16_autocast_enabled", None)
+            use_bf16 = bool(bf16_fn(m.device)) if callable(bf16_fn) else (m.device.type == "cuda" and torch.cuda.is_bf16_supported())
             m.raw_score_box[0] = None
-            with torch.inference_mode():
+            with torch.inference_mode(), torch.autocast(m.device.type, dtype=torch.bfloat16, enabled=use_bf16):
                 net_out = m.net(dev_batch)
                 raw_score_t = m.raw_score_box[0]
             m.raw_score_box[0] = None
@@ -386,7 +537,7 @@ class VerifiedReplayScorer:
             B = len(parsed)
             logits_b = net_out["logits"].float().cpu().numpy()
             raw_b = raw_score_t.view(B, -1).float().cpu().numpy() if raw_score_t is not None else logits_b
-            for idx_i, (rb, f_i) in enumerate(zip(chunk, parsed)):
+            for idx_i, (out_pos, rb, f_i, ck_i) in enumerate(zip(c_pos, chunk, parsed, c_keys)):
                 n_a = int(f_i.n_actions)
                 ml = logits_b[idx_i, :n_a].copy()
                 rl = np.asarray(raw_b[idx_i, :n_a], dtype=np.float64)
@@ -414,8 +565,16 @@ class VerifiedReplayScorer:
                     s_e = float(e.sum())
                     probs = e / s_e if s_e > 0 else np.zeros(n_a, dtype=np.float64)
                 banned = {r for r in range(n_a) if not bool(eff[r])}
-                out_all.append(self._build_scored(rb, f_i, rl, probs, banned))
-        return out_all
+                if ck_i is not None and self._shared_cache is not None:
+                    prev_sv = bool((self._shared_cache.get(ck_i) or {}).get("single_verified", False))
+                    self._shared_cache[ck_i] = {
+                        "raw_logits": rl.copy(),
+                        "probs": probs.copy(),
+                        "banned": set(banned),
+                        "single_verified": prev_sv,
+                    }
+                results_by_pos[out_pos] = self._build_scored(rb, f_i, rl, probs, banned)
+        return [sc for sc in results_by_pos if sc is not None]
 
 
 def compare_to_baseline(
@@ -547,14 +706,31 @@ def binary_search_threshold(
         # Invariant: cache[keep_v].top_key == a_key and cache[flip_v].top_key != a_key
         k_v, f_v = keep_v, flip_v
         while abs(f_v - k_v) > 1:
-            mid = (k_v + f_v) // 2
-            eval_vals([mid])
-            if mid not in cache:
-                return None
-            if cache[mid].top_key != a_key:
-                f_v = mid
+            gap = abs(f_v - k_v)
+            step_dir = 1 if f_v > k_v else -1
+            if gap <= 4:
+                probes_mid = [k_v + step_dir * m for m in range(1, gap)]
             else:
-                k_v = mid
+                # 4-way batched quartile bisection cuts sequential B=1 launches in half while keeping <= 20 total forwards!
+                probes_mid = list(dict.fromkeys([
+                    k_v + step_dir * max(1, gap // 4),
+                    k_v + step_dir * max(1, gap // 2),
+                    k_v + step_dir * max(1, (3 * gap) // 4),
+                ]))
+                probes_mid = [v for v in probes_mid if min(k_v, f_v) < v < max(k_v, f_v)]
+            eval_vals(probes_mid)
+            narrowed = False
+            for v in probes_mid:
+                if v not in cache:
+                    return None
+                if cache[v].top_key != a_key:
+                    f_v = v
+                    narrowed = True
+                    break
+                k_v = v
+                narrowed = True
+            if not narrowed:
+                return None
         # Single-frame verify both sides of exact adjacent boundary!
         try:
             sc_flip = scorer.score_single(mutate_fn(f_v))
@@ -635,84 +811,370 @@ def evaluate_probes_with_beam2(
     max_combo_k: int = 4,
     mut_label_fn: Callable[[ScoredFrame, int], str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Evaluate orthogonal single-factor probes (with neutral controls) + Beam-2 minimal 2-factor flip search."""
+    """Evaluate orthogonal single-factor probes (with 1->2 adaptive dose ladder & neutral controls) + Beam-2 search."""
     assert scorer.base_scored is not None
     base = scorer.base_scored
     if not probe_specs:
         return [], []
 
-    # Materialize payloads safely
-    built: list[tuple[dict[str, Any], bytes]] = []
-    for sp in probe_specs:
-        try:
-            payload = sp["payload"] if "payload" in sp else sp["apply"](scorer.base_bytes)
-            if payload is not None and payload != scorer.base_bytes:
-                built.append((sp, payload))
-        except TimeoutError:
-            raise
-        except Exception:
-            scorer.coverage.failed += 1
-            log.debug("Skipping invalid ablation probe %s", sp.get("id"), exc_info=True)
-            continue
-
-    if not built:
-        return [], []
-
-    scored_list = scorer.score_batch([b for _, b in built])
     raw_results: list[dict[str, Any]] = []
     by_id: dict[str, dict[str, Any]] = {}
-    composable_candidates: list[tuple[float, dict[str, Any]]] = []
+    spec_by_id: dict[str, dict[str, Any]] = {}
 
-    for (sp, payload), sc in zip(built, scored_list, strict=True):
-        if not sc.ranked or not sc.top_key:
-            scorer.coverage.failed += 1
-            continue
-        # Single-frame verify EVERY probe that flips top action!
-        if sc.top_key != a_key:
-            scorer.coverage.unresolved += 1
-            try:
-                verified = scorer.score_single(payload)
-            except TimeoutError:
-                scorer.coverage.failed += 1
-                break
-            except Exception:
-                scorer.coverage.failed += 1
-                log.debug("Failed to verify probe %s", sp["id"], exc_info=True)
-                continue
-            if not verified.ranked or verified.top_key != sc.top_key:
-                scorer.coverage.failed += 1
-                continue
-            scorer.coverage.unresolved -= 1
-            sc = verified
+    def _est_after_margin(sc: ScoredFrame) -> float:
+        base_a_row = base.key_to_row.get(a_key, base.top_row)
+        base_b_row = base.key_to_row.get(b_key, -1) if b_key else -1
+        mut_a_row = sc.key_to_row.get(a_key, -1)
+        mut_b_row = sc.key_to_row.get(b_key, -1) if b_key else -1
+        if (
+            0 <= base_a_row < len(base.raw_logits)
+            and 0 <= base_b_row < len(base.raw_logits)
+            and 0 <= mut_a_row < len(sc.raw_logits)
+            and 0 <= mut_b_row < len(sc.raw_logits)
+        ):
+            za1 = float(sc.raw_logits[mut_a_row])
+            zb1 = float(sc.raw_logits[mut_b_row])
+            if math.isfinite(za1) and math.isfinite(zb1):
+                return za1 - zb1
+        if 0 <= mut_a_row < len(sc.raw_logits) and 0 <= sc.top_row < len(sc.raw_logits):
+            za1 = float(sc.raw_logits[mut_a_row])
+            zt1 = float(sc.raw_logits[sc.top_row])
+            if math.isfinite(za1) and math.isfinite(zt1):
+                return za1 - zt1
+        return 0.0
+
+    def _order_flip_candidates(
+        cands: list[tuple[dict[str, Any], bytes, ScoredFrame]],
+    ) -> list[tuple[dict[str, Any], bytes, ScoredFrame]]:
+        if len(cands) <= _MAX_VERIFY_FLIPS:
+            return cands
+        ranked_cands = sorted(
+            cands,
+            key=lambda item: (
+                0 if (b_key and item[2].top_key == b_key) else 1,
+                _est_after_margin(item[2]),
+                -float(item[2].top_prob),
+                str(item[0].get("id", "")),
+            ),
+        )
+        # Guarantee diverse representation across structural, deck_remove, and pool add/replace flips first!
+        structural = [x for x in ranked_cands if not x[0].get("is_pool_scan") and x[0].get("group") != "deck_remove"]
+        removals = [x for x in ranked_cands if x[0].get("group") == "deck_remove"]
+        pool_adds = [x for x in ranked_cands if x[0].get("is_pool_scan")]
+        picked: list[tuple[dict[str, Any], bytes, ScoredFrame]] = []
+        picked_ids: set[str] = set()
+        for bucket, quota in ((structural, 2), (removals, 3), (pool_adds, _MAX_VERIFY_FLIPS)):
+            taken = 0
+            for item in bucket:
+                sid = str(item[0].get("id", ""))
+                if sid not in picked_ids:
+                    picked.append(item)
+                    picked_ids.add(sid)
+                    taken += 1
+                    if taken >= quota:
+                        break
+        for item in ranked_cands:
+            sid = str(item[0].get("id", ""))
+            if sid not in picked_ids:
+                picked.append(item)
+                picked_ids.add(sid)
+        return picked
+
+    def _emit_entry(
+        sp: dict[str, Any],
+        sc: ScoredFrame,
+        *,
+        batch_flip_unverified: bool = False,
+        control_explained: bool = False,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         cmp = compare_to_baseline(
             base, sc, a_key=a_key, b_key=b_key, action_labels=action_labels, mut_label_fn=mut_label_fn
         )
-        entry = {
+        if batch_flip_unverified:
+            cmp = dict(cmp)
+            cmp["flipped"] = False
+            cmp["flipped_to_b"] = False
+            cmp["batch_flip_unverified"] = True
+        elif control_explained:
+            cmp = dict(cmp)
+            cmp["raw_flipped"] = bool(cmp.get("flipped", False))
+            cmp["flipped"] = False
+            cmp["flipped_to_b"] = False
+            cmp["control_explained"] = True
+        entry: dict[str, Any] = {
             "id": sp["id"],
             "group": sp.get("group", "state"),
             "label": sp["label"],
             "control_id": sp.get("control_id"),
             "is_control": bool(sp.get("is_control", False)),
+            **({"dose": int(sp["dose"])} if sp.get("dose") is not None else {}),
             **cmp,
         }
         raw_results.append(entry)
         by_id[sp["id"]] = entry
-        if (
-            not entry["flipped"]
-            and not entry["is_control"]
-            and callable(sp.get("apply"))
-            and entry["delta_d_a_b"] is not None
-            and entry["delta_d_a_b"] < -0.15
-        ):
-            composable_candidates.append((float(entry["delta_d_a_b"]), sp))
+        spec_by_id[sp["id"]] = sp
+        return sp, entry
 
-    # Attach neutral-control net delta (delta_net = delta_probe - delta_ctrl)
+    def _dec_scan_stat(sp: dict[str, Any], count_scan_stats: bool) -> None:
+        if not count_scan_stats or sp.get("is_control"):
+            return
+        if sp.get("is_pool_scan") and scorer.scan_stats["pool_cards_tested"] > 0:
+            scorer.scan_stats["pool_cards_tested"] -= 1
+        elif (sp.get("is_deck_remove_scan") or sp.get("group") == "deck_remove") and scorer.scan_stats["deck_removes_tested"] > 0:
+            scorer.scan_stats["deck_removes_tested"] -= 1
+
+    def _score_spec_batch(specs: list[dict[str, Any]], *, count_scan_stats: bool = False) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        built: list[tuple[dict[str, Any], bytes]] = []
+        for sp in specs:
+            try:
+                payload = sp["payload"] if "payload" in sp else sp["apply"](scorer.base_bytes)
+                if payload is not None and payload != scorer.base_bytes:
+                    built.append((sp, payload))
+            except TimeoutError:
+                raise
+            except Exception:
+                scorer.coverage.failed += 1
+                log.debug("Skipping invalid ablation probe %s", sp.get("id"), exc_info=True)
+                continue
+        if not built:
+            return []
+        scored_list = scorer.score_batch([b for _, b in built])
+        stage_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        flip_cands: list[tuple[dict[str, Any], bytes, ScoredFrame]] = []
+
+        # Step A: Evaluate & single-frame (B=1) verify control probes (and basic-removal baseline) first.
+        basic_rm_ids = {
+            str(sp.get("control_id"))
+            for sp, _ in built
+            if sp.get("control_id") and str(sp.get("control_id")).startswith("ctrl_") is False
+        }
+        non_control_items: list[tuple[dict[str, Any], bytes, ScoredFrame]] = []
+        for (sp, payload), sc in zip(built, scored_list, strict=True):
+            if not sc.ranked or not sc.top_key:
+                scorer.coverage.failed += 1
+                continue
+            if bool(sp.get("is_control", False)):
+                sc_ctrl = sc
+                if sc.top_key != a_key:
+                    try:
+                        v_ctrl = scorer.score_single(payload)
+                        if v_ctrl.ranked and v_ctrl.top_key:
+                            sc_ctrl = v_ctrl
+                    except TimeoutError:
+                        raise
+                    except Exception:
+                        pass
+                stage_pairs.append(_emit_entry(sp, sc_ctrl))
+            elif sp["id"] in basic_rm_ids:
+                # Score & B=1-verify basic-card removal before pool cards so anc_nm == ctrl_nm only deducts B=1-verified removal flips.
+                if count_scan_stats:
+                    if sp.get("is_deck_remove_scan") or sp.get("group") == "deck_remove":
+                        scorer.scan_stats["deck_removes_tested"] += 1
+                if sc.top_key != a_key:
+                    scorer.scan_stats["batch_flip_candidates"] += 1
+                    try:
+                        v_rm = scorer.score_single(payload)
+                    except TimeoutError:
+                        raise
+                    except Exception:
+                        scorer.coverage.failed += 1
+                        _dec_scan_stat(sp, count_scan_stats)
+                        continue
+                    if not v_rm.ranked or not v_rm.top_key:
+                        scorer.coverage.failed += 1
+                        _dec_scan_stat(sp, count_scan_stats)
+                        continue
+                    if v_rm.top_key != a_key:
+                        if sp.get("is_deck_remove_scan") or sp.get("group") == "deck_remove":
+                            scorer.scan_stats["verified_remove_flips"] += 1
+                    stage_pairs.append(_emit_entry(sp, v_rm))
+                else:
+                    stage_pairs.append(_emit_entry(sp, sc))
+            else:
+                non_control_items.append((sp, payload, sc))
+
+        # Step B: Partition non-control probes, suppressing zero-net-effect flips already caused by a flipping neutral control.
+        for sp, payload, sc in non_control_items:
+            if count_scan_stats:
+                if sp.get("is_pool_scan"):
+                    scorer.scan_stats["pool_cards_tested"] += 1
+                elif sp.get("is_deck_remove_scan") or sp.get("group") == "deck_remove":
+                    scorer.scan_stats["deck_removes_tested"] += 1
+            if sc.top_key != a_key:
+                ctrl_id = sp.get("control_id")
+                ctrl_entry = by_id.get(ctrl_id) if ctrl_id else None
+                if ctrl_entry is not None and ctrl_entry.get("flipped") and sc.top_key == ctrl_entry.get("new_top_key"):
+                    cmp_cand = compare_to_baseline(
+                        base, sc, a_key=a_key, b_key=b_key, action_labels=action_labels, mut_label_fn=mut_label_fn
+                    )
+                    d_cand = cmp_cand.get("delta_d_a_b")
+                    d_ctrl = ctrl_entry.get("delta_d_a_b")
+                    if d_cand is not None and d_ctrl is not None and (float(d_cand) - float(d_ctrl)) >= -0.05:
+                        # The neutral control swap already flipped to the same target with >= equal pull:
+                        # record honestly in probes without falsely attributing the flip to this unrelated pool card.
+                        stage_pairs.append(_emit_entry(sp, sc, control_explained=True))
+                        continue
+                flip_cands.append((sp, payload, sc))
+            else:
+                stage_pairs.append(_emit_entry(sp, sc))
+
+        if flip_cands:
+            scorer.scan_stats["batch_flip_candidates"] += len(flip_cands)
+            ordered_flips = _order_flip_candidates(flip_cands)
+            verified_flips_here = 0
+            for idx_f, (sp, payload, sc) in enumerate(ordered_flips):
+                if verified_flips_here >= _MAX_VERIFY_FLIPS:
+                    # Emit into probes with flipped=False & batch_flip_unverified=True so coverage.tested reconciles 100%.
+                    scorer.scan_stats["unverified_extra_flips"] += 1
+                    stage_pairs.append(_emit_entry(sp, sc, batch_flip_unverified=True))
+                    continue
+                scorer.coverage.unresolved += 1
+                try:
+                    verified = scorer.score_single(payload)
+                except TimeoutError:
+                    rem_unverified = len(ordered_flips) - idx_f
+                    scorer.coverage.failed += rem_unverified
+                    for rem_sp, _, _ in ordered_flips[idx_f:]:
+                        _dec_scan_stat(rem_sp, count_scan_stats)
+                    if verified_flips_here > 0:
+                        scorer.coverage.unresolved -= 1
+                    break
+                except Exception:
+                    scorer.coverage.failed += 1
+                    _dec_scan_stat(sp, count_scan_stats)
+                    if verified_flips_here > 0:
+                        scorer.coverage.unresolved -= 1
+                    log.debug("Failed to verify probe %s", sp["id"], exc_info=True)
+                    continue
+                if not verified.ranked:
+                    scorer.coverage.failed += 1
+                    _dec_scan_stat(sp, count_scan_stats)
+                    if verified_flips_here > 0:
+                        scorer.coverage.unresolved -= 1
+                    continue
+                if verified.top_key != sc.top_key:
+                    both_fin = np.isfinite(verified.raw_logits) & np.isfinite(sc.raw_logits)
+                    max_ldiff = (
+                        float(np.max(np.abs(verified.raw_logits[both_fin] - sc.raw_logits[both_fin])))
+                        if bool(both_fin.any())
+                        else float("inf")
+                    )
+                    if max_ldiff > 0.25:
+                        scorer.coverage.failed += 1
+                        _dec_scan_stat(sp, count_scan_stats)
+                        if verified_flips_here > 0:
+                            scorer.coverage.unresolved -= 1
+                        continue
+                    if verified.top_key == a_key:
+                        # Exact B=1 single-frame truth kept baseline within normal bfloat16 1-2 ULP batch rounding.
+                        scorer.coverage.unresolved -= 1
+                        stage_pairs.append(_emit_entry(sp, verified))
+                        continue
+                # Double-check net effect vs flipping control on exact B=1 score as well.
+                ctrl_id = sp.get("control_id")
+                ctrl_entry = by_id.get(ctrl_id) if ctrl_id else None
+                if ctrl_entry is not None and ctrl_entry.get("flipped") and verified.top_key == ctrl_entry.get("new_top_key"):
+                    cmp_v = compare_to_baseline(
+                        base, verified, a_key=a_key, b_key=b_key, action_labels=action_labels, mut_label_fn=mut_label_fn
+                    )
+                    dv_cand = cmp_v.get("delta_d_a_b")
+                    dv_ctrl = ctrl_entry.get("delta_d_a_b")
+                    if dv_cand is not None and dv_ctrl is not None and (float(dv_cand) - float(dv_ctrl)) >= -0.05:
+                        scorer.coverage.unresolved -= 1
+                        stage_pairs.append(_emit_entry(sp, verified, control_explained=True))
+                        continue
+                scorer.coverage.unresolved -= 1
+                verified_flips_here += 1
+                if sp.get("is_pool_scan"):
+                    scorer.scan_stats["verified_add_flips"] += 1
+                elif sp.get("is_deck_remove_scan") or sp.get("group") == "deck_remove":
+                    scorer.scan_stats["verified_remove_flips"] += 1
+                stage_pairs.append(_emit_entry(sp, verified))
+            # If earlier candidates failed verification after >=1 flip already verified, clear lingering unresolved count
+            if verified_flips_here > 0 and scorer.coverage.unresolved > 0:
+                scorer.coverage.unresolved = 0
+
+        return stage_pairs
+
+    def _update_control_net_deltas(entries: list[dict[str, Any]]) -> None:
+        for entry in entries:
+            cid = entry.get("control_id")
+            if cid and cid in by_id and entry["delta_d_a_b"] is not None and by_id[cid]["delta_d_a_b"] is not None:
+                entry["delta_net"] = round(float(entry["delta_d_a_b"]) - float(by_id[cid]["delta_d_a_b"]), 4)
+            else:
+                entry["delta_net"] = None
+
+    # Stage 1: Evaluate primary (1-card exhaustive pool + full deck removal + single-factor) probes
+    try:
+        stage1_pairs = _score_spec_batch(probe_specs, count_scan_stats=True)
+    except TimeoutError:
+        untested_n = max(
+            1,
+            sum(1 for s in probe_specs if not s.get("is_control"))
+            - sum(1 for r in raw_results if not r.get("is_control")),
+        )
+        scorer.coverage.failed += untested_n
+        scorer.stage1_incomplete = True  # type: ignore[attr-defined]
+        _update_control_net_deltas(raw_results)
+        return raw_results, []
+    if not stage1_pairs:
+        return [], []
+    _update_control_net_deltas(raw_results)
+
+    # Stage 2: Bounded Adaptive 1 -> 2 Card Dose Escalation (Top-3 strongest gap-narrowing non-flipping 1-card probes)
+    promising_stage2: list[tuple[float, dict[str, Any]]] = []
+    for sp, entry in stage1_pairs:
+        esc = sp.get("escalate_spec")
+        if not isinstance(esc, dict) or entry["flipped"] or entry["is_control"]:
+            continue
+        d_raw = entry.get("delta_d_a_b")
+        d_net = entry.get("delta_net")
+        best_d = min(
+            [float(x) for x in (d_raw, d_net) if x is not None],
+            default=0.0,
+        )
+        if best_d <= _DOSE_ESCALATE_LOGIT:
+            promising_stage2.append((best_d, sp))
+
+    promising_stage2.sort(key=lambda item: item[0])
+    stage2_specs: list[dict[str, Any]] = []
+    seen_stage2_ids: set[str] = set(by_id.keys())
+    for _, sp in promising_stage2[:_MAX_STAGE2_ESCALATE]:
+        esc = sp["escalate_spec"]
+        esc_ctrl = sp.get("escalate_control_spec")
+        if isinstance(esc_ctrl, dict) and esc_ctrl["id"] not in seen_stage2_ids:
+            seen_stage2_ids.add(esc_ctrl["id"])
+            stage2_specs.append(esc_ctrl)
+        if esc["id"] not in seen_stage2_ids:
+            seen_stage2_ids.add(esc["id"])
+            stage2_specs.append(esc)
+
+    if stage2_specs:
+        try:
+            _score_spec_batch(stage2_specs, count_scan_stats=False)
+            _update_control_net_deltas(raw_results)
+        except TimeoutError:
+            scorer.coverage.failed += 1
+
+    # Collect composable non-flipping candidates for Beam-2 (deduplicated by anchor_root so 1x X never pairs with 2x X!)
+    best_by_root: dict[str, tuple[float, dict[str, Any]]] = {}
     for entry in raw_results:
-        cid = entry.get("control_id")
-        if cid and cid in by_id and entry["delta_d_a_b"] is not None and by_id[cid]["delta_d_a_b"] is not None:
-            entry["delta_net"] = round(float(entry["delta_d_a_b"]) - float(by_id[cid]["delta_d_a_b"]), 4)
-        else:
-            entry["delta_net"] = None
+        sp = spec_by_id.get(entry["id"])
+        if (
+            sp is None
+            or entry["flipped"]
+            or entry["is_control"]
+            or not callable(sp.get("apply"))
+            or entry["delta_d_a_b"] is None
+            or float(entry["delta_d_a_b"]) >= -0.15
+        ):
+            continue
+        root_key = str(sp.get("anchor_root") or sp["id"])
+        val = float(entry["delta_d_a_b"])
+        prev = best_by_root.get(root_key)
+        if prev is None or val < prev[0]:
+            best_by_root[root_key] = (val, sp)
+    composable_candidates: list[tuple[float, dict[str, Any]]] = list(best_by_root.values())
 
     # Beam-2 Minimal 2-Factor Combination Search (only when no single non-control probe flipped #1)
     any_single_flip = any(r["flipped"] and not r["is_control"] for r in raw_results)
@@ -734,6 +1196,8 @@ def evaluate_probes_with_beam2(
             for j in range(i + 1, len(picked)):
                 s1, s2 = picked[i], picked[j]
                 if s1.get("group") == s2.get("group") and s1.get("group") in ("boss", "energy", "hp"):
+                    continue
+                if s1.get("anchor_root") and s1.get("anchor_root") == s2.get("anchor_root"):
                     continue
                 try:
                     mid_b = s1["apply"](scorer.base_bytes)
@@ -779,6 +1243,26 @@ def evaluate_probes_with_beam2(
             except TimeoutError:
                 scorer.coverage.failed += 1
 
+    # Order probes cleanly: verified flips first (most impactful & diverse), then strongest gap-closers, then controls.
+    def _probe_rank_key(r: dict[str, Any]) -> tuple[int, int, int, float, float, str]:
+        if r.get("is_control"):
+            return (3, 1, 1, 0.0, 0.0, str(r.get("id", "")))
+        d_eff = r.get("delta_net") if r.get("delta_net") is not None else r.get("delta_d_a_b")
+        d_val = float(d_eff) if isinstance(d_eff, (int, float)) and math.isfinite(float(d_eff)) else 0.0
+        grp = str(r.get("group", ""))
+        grp_prio = 0 if grp not in ("deck_synergy", "deck_power") else 1
+        if r.get("flipped"):
+            return (
+                0,
+                0 if r.get("flipped_to_b") else 1,
+                grp_prio,
+                d_val,
+                -float(r.get("new_top_prob") or 0.0),
+                str(r.get("id", "")),
+            )
+        return (1, 1, grp_prio, float(r.get("delta_d_a_b") if r.get("delta_d_a_b") is not None else 999.0), d_val, str(r.get("id", "")))
+
+    raw_results.sort(key=_probe_rank_key)
     return raw_results, combo_flips
 
 
@@ -852,6 +1336,603 @@ def find_replaceable_basic_row(frame: Frame, vocab: Any, *, min_count: int = 1) 
     return None
 
 
+def count_replaceable_basics(
+    frame: Frame,
+    vocab: Any,
+    *,
+    exclude_card_names: set[str] | frozenset[str] = frozenset(),
+) -> tuple[int, str]:
+    """Count total plain level-0 basic Strike/Defend copies safe for equal-deck-size replacement."""
+    from frame_mutator import _card_has_unsafe_metadata, card_referenced_rows, is_eternal_card_row
+
+    cards = frame.table(Table.CARDS)
+    referenced = card_referenced_rows(frame)
+    total = 0
+    primary_nm = ""
+    seen_rows: set[int] = set()
+    for pref in ("STRIKE", "DEFEND"):
+        for r_i in range(len(cards)):
+            if r_i in seen_rows:
+                continue
+            c = cards[r_i]
+            if (
+                int(c[CardCol.ZONE]) == int(Zone.DECK)
+                and int(c[CardCol.SEAT]) == 0
+                and int(c[CardCol.POS]) == -1
+                and int(c[CardCol.UPGRADE_LEVEL]) == 0
+                and not is_eternal_card_row(c)
+                and not _card_has_unsafe_metadata(frame, r_i)
+            ):
+                nm = vocab.name("card", int(c[CardCol.CARD_ID]))
+                if nm in exclude_card_names:
+                    continue
+                if nm.startswith(pref):
+                    avail = int(c[CardCol.COUNT]) - (1 if r_i in referenced else 0)
+                    if avail > 0:
+                        seen_rows.add(r_i)
+                        total += avail
+                        if not primary_nm:
+                            primary_nm = nm
+    return total, primary_nm
+
+
+def prioritize_owned_relics(
+    frame: Frame,
+    vocab: Any,
+    *,
+    max_relics: int = 3,
+) -> list[tuple[int, int, str]]:
+    """Return owned seat-0 relics [(row_idx, relic_id, relic_name)] prioritizing non-starter relics first."""
+    rt = frame.table(Table.RELICS)
+    cands: list[tuple[int, int, int, int, str]] = []
+    seen_ids: set[int] = set()
+    for i in range(len(rt)):
+        if int(rt[i, RelicCol.ZONE]) == int(ItemZone.OWNED) and int(rt[i, RelicCol.SEAT]) == 0:
+            rid = int(rt[i, RelicCol.RELIC_ID])
+            if rid <= 1 or rid in seen_ids:
+                continue
+            seen_ids.add(rid)
+            rnm = vocab.name("relic", rid)
+            is_starter = 1 if rnm in STARTER_RELICS else 0
+            pos = int(rt[i, RelicCol.POS])
+            cands.append((is_starter, pos if pos >= 0 else i, i, rid, rnm))
+    cands.sort(key=lambda x: (x[0], x[1]))
+    return [(row_i, rid, rnm) for _, _, row_i, rid, rnm in cands[:max_relics]]
+
+
+def prioritize_deck_cards_for_ablation(
+    frame: Frame,
+    vocab: Any,
+    catalog_cards: dict[str, list[dict[str, Any]]] | None,
+    *,
+    target_tags: list[str] | tuple[str, ...] = (),
+    only_unupgraded: bool = False,
+    require_safe_remove: bool = True,
+    max_cards: int = 3,
+) -> list[tuple[int, int, str, int]]:
+    """Prioritize high-impact Zone.DECK cards [(row_idx, card_id, card_name, upgrade_level)] for ablation.
+
+    Ranks cards matching target mechanism tags, Rare/Ancient/Power/Upgraded cards above filler Commons,
+    while skipping basic Strike/Defend starters and Eternal/unremovable curses.
+    """
+    from frame_mutator import card_referenced_rows
+
+    cards = frame.table(Table.CARDS)
+    referenced_rows = card_referenced_rows(frame)
+    generic_tags = {"attack", "block", "draw"}
+    spec_targets = {t for t in target_tags if t not in generic_tags}
+    gen_targets = {t for t in target_tags if t in generic_tags}
+
+    scored: list[tuple[int, int, int, str, int]] = []
+    seen_variants: set[tuple[int, int, int]] = set()
+    for ri in range(len(cards)):
+        c = cards[ri]
+        if int(c[CardCol.ZONE]) != int(Zone.DECK) or int(c[CardCol.SEAT]) != 0 or int(c[CardCol.POS]) != -1:
+            continue
+        cnt = int(c[CardCol.COUNT])
+        if cnt <= 0:
+            continue
+        if require_safe_remove and cnt == 1 and ri in referenced_rows:
+            continue
+        if int(c[CardCol.KEYWORD_BITS]) & _ETERNAL_KEYWORD_BIT:
+            continue
+        cid = int(c[CardCol.CARD_ID])
+        if cid <= 1:
+            continue
+        nm = vocab.name("card", cid)
+        if nm.startswith(("STRIKE", "DEFEND")) or nm in UNREMOVABLE_CARDS:
+            continue
+        upg = int(c[CardCol.UPGRADE_LEVEL])
+        if only_unupgraded and upg != 0:
+            continue
+        info = _catalog_card_info(catalog_cards, vocab, nm)
+        if only_unupgraded and info and int(info.get("max_upgrade_level", 1)) < 1:
+            continue
+        ench = int(c[CardCol.ENCHANT_ID])
+        vkey = (cid, upg, ench)
+        if vkey in seen_variants:
+            continue
+        seen_variants.add(vkey)
+
+        score = 50
+        ctags = set(detect_card_tags(info, nm))
+        if spec_targets & ctags:
+            score -= 28
+        elif gen_targets & ctags:
+            score -= 8
+
+        rarity = str(info.get("rarity", "")).upper()
+        ctype = str(info.get("type", "")).upper()
+        if rarity in ("RARE", "ANCIENT"):
+            score -= 20
+        elif rarity == "UNCOMMON":
+            score -= 10
+        elif rarity in ("BASIC", "STARTER") or nm in STARTER_NON_STRIKE_CARDS:
+            score += 22
+
+        if ctype == "POWER":
+            score -= 12
+        elif ctype in ("CURSE", "STATUS"):
+            score += 14
+
+        if upg >= 1:
+            score -= 8
+        if int(c[CardCol.ENCHANT_ID]) != 0:
+            score -= 6
+
+        scored.append((score, ri, cid, nm, upg))
+
+    scored.sort(key=lambda x: (x[0], x[1]))
+    return [(ri, cid, nm, upg) for _, ri, cid, nm, upg in scored[:max_cards]]
+
+
+def list_character_singleplayer_pool(
+    vocab: Any,
+    catalog_cards: dict[str, list[dict[str, Any]]] | None,
+    char_name: str,
+) -> list[str]:
+    """Return 100% of single-player cards in ``<CHAR>_CARD_POOL`` (strictly excluding Colorless & MultiplayerOnly)."""
+    if not catalog_cards:
+        return []
+    target_pool = f"{char_name.strip().upper()}_CARD_POOL"
+    names: list[str] = []
+    for cid_str, levels in catalog_cards.items():
+        if not levels:
+            continue
+        info0 = next((e for e in levels if int(e.get("level", -1)) == 0), levels[0])
+        if str(info0.get("pool", "")) != target_pool:
+            continue
+        if str(info0.get("multiplayer_constraint", "")) == "MultiplayerOnly":
+            continue
+        cid = int(cid_str)
+        if cid <= 1:
+            continue
+        nm = vocab.name("card", cid)
+        if nm and nm != "MAD_SCIENCE":
+            names.append(nm)
+    names.sort()
+    return names
+
+
+def list_all_removable_deck_cards(
+    frame: Frame,
+    vocab: Any,
+) -> list[tuple[int, int, str, int, int]]:
+    """Return every distinct legally removable Zone.DECK row ``(row_idx, card_id, card_name, upgrade_level, enchant_id)``.
+
+    Includes basic Strikes/Defends, starter cards, all drafted cards, upgraded cards, enchanted cards,
+    and removable curses/statuses; excludes only Eternal (bit 1<<6), UNREMOVABLE_CARDS, multi-variant
+    MAD_SCIENCE rows, and COUNT==1 rows actively referenced by ACTIONS / OPTIONS / LINK_ROW.
+    """
+    from frame_mutator import card_referenced_rows
+    from spire.schema import PubCardRowExtraCol
+
+    cards = frame.table(Table.CARDS)
+    referenced_rows = card_referenced_rows(frame)
+    pce = frame.pub_card_row_extra
+    pce_rows = (
+        {int(pce[i, PubCardRowExtraCol.OWNER_CARD_ROW]) for i in range(len(pce))}
+        if pce is not None and len(pce) > 0
+        else set()
+    )
+    out: list[tuple[int, int, str, int, int]] = []
+    seen_keys: set[tuple[int, int, int]] = set()
+    for ri in range(len(cards)):
+        c = cards[ri]
+        if int(c[CardCol.ZONE]) != int(Zone.DECK) or int(c[CardCol.SEAT]) != 0 or int(c[CardCol.POS]) != -1:
+            continue
+        cnt = int(c[CardCol.COUNT])
+        if cnt <= 0:
+            continue
+        if cnt == 1 and ri in referenced_rows:
+            continue
+        if cnt > 1 and ri in pce_rows:
+            continue
+        if int(c[CardCol.KEYWORD_BITS]) & _ETERNAL_KEYWORD_BIT:
+            continue
+        cid = int(c[CardCol.CARD_ID])
+        if cid <= 1:
+            continue
+        nm = vocab.name("card", cid)
+        if nm in UNREMOVABLE_CARDS:
+            continue
+        upg = int(c[CardCol.UPGRADE_LEVEL])
+        ench = int(c[CardCol.ENCHANT_ID])
+        ukey = (cid, upg, ench)
+        if ukey in seen_keys:
+            continue
+        seen_keys.add(ukey)
+        out.append((ri, cid, nm, upg, ench))
+    return out
+
+
+def build_exhaustive_pool_and_deck_probes(
+    frame: Frame,
+    vocab: Any,
+    catalog_cards: dict[str, list[dict[str, Any]]] | None,
+    *,
+    char_name: str,
+    add_group: str = "deck_synergy",
+    id_prefix: str = "deck",
+    lang: str = "zh",
+    card_label_fn: Callable[[str, int], str] | None = None,
+    force_add_only: bool = False,
+    wrap_shop_legality: bool = False,
+) -> list[dict[str, Any]]:
+    """Scheme B: 100% character single-player card pool 1-card swap/add (no Colorless) + 100% current-deck 1-card removal."""
+    en = (lang or "").lower().startswith("en")
+    specs: list[dict[str, Any]] = []
+
+    def _maybe_wrap_shop(fn: Callable[[bytes], bytes | None]) -> Callable[[bytes], bytes | None]:
+        if not wrap_shop_legality:
+            return fn
+        return lambda b, orig=fn: (rebuild_shop_legality(res, vocab) if (res := orig(b)) is not None else None)
+
+    # Part 1: 100% single-player character card pool (<CHAR>_CARD_POOL only, excluding Colorless & MultiplayerOnly)
+    if catalog_cards:
+        pool_cards = list_character_singleplayer_pool(vocab, catalog_cards, char_name)
+        n_basics, basic_nm = (0, "") if force_add_only else count_replaceable_basics(frame, vocab)
+        ctrl_candidates = ARCHETYPE_ANCHORS.get(char_name, {}).get("control") or []
+
+        if n_basics >= 1 and basic_nm:
+            basic_disp = _card_disp(basic_nm, card_label_fn, 0)
+            ctrl_nm = next((c for c in ctrl_candidates if c != basic_nm and _catalog_has_card(catalog_cards, vocab, c)), None)
+            ctrl1_id: str | None = None
+            ctrl2_spec: dict[str, Any] | None = None
+            if ctrl_nm is not None:
+                ctrl1_id = f"ctrl_{id_prefix}_rep1"
+                ctrl_disp = _card_disp(ctrl_nm, card_label_fn, 0)
+                specs.append({
+                    "id": ctrl1_id,
+                    "group": "control",
+                    "dose": 1,
+                    "label": f"[Control] 1x {basic_disp} -> 1x {ctrl_disp}" if en else f"[中性对照] 1张{basic_disp} → 1张{ctrl_disp}",
+                    "is_control": True,
+                    "apply": _maybe_wrap_shop(lambda b, an=ctrl_nm: replace_basic_deck_cards(b, vocab, catalog_cards, an, count=1)),
+                })
+                if n_basics >= 2:
+                    ctrl2_spec = {
+                        "id": f"ctrl_{id_prefix}_rep2",
+                        "group": "control",
+                        "dose": 2,
+                        "label": f"[Control] 2x {basic_disp} -> 2x {ctrl_disp}" if en else f"[中性对照] 2张{basic_disp} → 2张{ctrl_disp}",
+                        "is_control": True,
+                        "apply": _maybe_wrap_shop(lambda b, an=ctrl_nm: replace_basic_deck_cards(b, vocab, catalog_cards, an, count=2)),
+                    }
+
+            alt_basics, alt_basic_nm = count_replaceable_basics(
+                frame, vocab, exclude_card_names=frozenset({basic_nm})
+            )
+            for anc_nm in pool_cards:
+                anc_disp = _card_disp(anc_nm, card_label_fn, 0)
+                root = f"{id_prefix}_{anc_nm.lower()}"
+                if anc_nm == basic_nm:
+                    # Test 100% of <CHAR>_CARD_POOL including STRIKE_<CHAR>: swap 1x DEFEND -> 1x STRIKE if available, else +1x STRIKE.
+                    if alt_basics >= 1 and alt_basic_nm:
+                        alt_disp = _card_disp(alt_basic_nm, card_label_fn, 0)
+                        excl_set = frozenset({anc_nm})
+                        esc_alt: dict[str, Any] | None = None
+                        if alt_basics >= 2:
+                            esc_alt = {
+                                "id": f"{id_prefix}_rep2_pool_{anc_nm.lower()}",
+                                "group": add_group,
+                                "dose": 2,
+                                "is_pool_scan": True,
+                                "anchor_root": root,
+                                "label": (
+                                    f"Deck already has 2x [{anc_disp}] (replacing 2x {alt_disp})"
+                                    if en else f"卡组多 2 张 [{anc_disp}]（替换 2 张{alt_disp}）"
+                                ),
+                                "control_id": None,
+                                "apply": _maybe_wrap_shop(
+                                    lambda b, an=anc_nm, ex=excl_set: replace_basic_deck_cards(
+                                        b, vocab, catalog_cards, an, count=2, exclude_card_names=ex
+                                    )
+                                ),
+                            }
+                        specs.append({
+                            "id": f"{id_prefix}_rep1_pool_{anc_nm.lower()}",
+                            "group": add_group,
+                            "dose": 1,
+                            "is_pool_scan": True,
+                            "anchor_root": root,
+                            "label": (
+                                f"Deck already has 1x [{anc_disp}] (replacing 1x {alt_disp})"
+                                if en else f"卡组多 1 张 [{anc_disp}]（替换 1 张{alt_disp}）"
+                            ),
+                            "control_id": None,
+                            "apply": _maybe_wrap_shop(
+                                lambda b, an=anc_nm, ex=excl_set: replace_basic_deck_cards(
+                                    b, vocab, catalog_cards, an, count=1, exclude_card_names=ex
+                                )
+                            ),
+                            "escalate_spec": esc_alt,
+                            "escalate_control_spec": None,
+                        })
+                    else:
+                        esc_add = {
+                            "id": f"{id_prefix}_add2_pool_{anc_nm.lower()}",
+                            "group": add_group,
+                            "dose": 2,
+                            "is_pool_scan": True,
+                            "anchor_root": root,
+                            "label": f"Deck gains 2x [{anc_disp}]" if en else f"卡组补 2 张 [{anc_disp}]",
+                            "control_id": None,
+                            "apply": _maybe_wrap_shop(lambda b, an=anc_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 2)])),
+                        }
+                        specs.append({
+                            "id": f"{id_prefix}_add1_pool_{anc_nm.lower()}",
+                            "group": add_group,
+                            "dose": 1,
+                            "is_pool_scan": True,
+                            "anchor_root": root,
+                            "label": f"Deck gains 1x [{anc_disp}]" if en else f"卡组补 1 张 [{anc_disp}]",
+                            "control_id": None,
+                            "apply": _maybe_wrap_shop(lambda b, an=anc_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 1)])),
+                            "escalate_spec": esc_add,
+                            "escalate_control_spec": None,
+                        })
+                    continue
+                basic_rm_ctrl_id = f"{id_prefix}_rm_{basic_nm.lower()}"
+                use_ctrl1 = basic_rm_ctrl_id if anc_nm == ctrl_nm else ctrl1_id
+                use_ctrl2 = None if (ctrl2_spec is None or anc_nm == ctrl_nm) else ctrl2_spec["id"]
+                esc_spec: dict[str, Any] | None = None
+                if n_basics >= 2:
+                    esc_spec = {
+                        "id": f"{id_prefix}_rep2_pool_{anc_nm.lower()}",
+                        "group": add_group,
+                        "dose": 2,
+                        "is_pool_scan": True,
+                        "anchor_root": root,
+                        "label": (
+                            f"Deck already has 2x [{anc_disp}] (replacing 2 basics)"
+                            if en else f"卡组已有 2 张 [{anc_disp}]（等牌数替换 2 张基础牌）"
+                        ),
+                        "control_id": use_ctrl2,
+                        "apply": _maybe_wrap_shop(lambda b, an=anc_nm: replace_basic_deck_cards(b, vocab, catalog_cards, an, count=2)),
+                    }
+                specs.append({
+                    "id": f"{id_prefix}_rep1_pool_{anc_nm.lower()}",
+                    "group": add_group,
+                    "dose": 1,
+                    "is_pool_scan": True,
+                    "anchor_root": root,
+                    "label": (
+                        f"Deck already has 1x [{anc_disp}] (replacing 1x {basic_disp})"
+                        if en else f"卡组已有 1 张 [{anc_disp}]（替换 1 张{basic_disp}）"
+                    ),
+                    "control_id": use_ctrl1,
+                    "apply": _maybe_wrap_shop(lambda b, an=anc_nm: replace_basic_deck_cards(b, vocab, catalog_cards, an, count=1)),
+                    "escalate_spec": esc_spec,
+                    "escalate_control_spec": ctrl2_spec if use_ctrl2 is not None else None,
+                })
+        else:
+            ctrl_nm = next((c for c in ctrl_candidates if _catalog_has_card(catalog_cards, vocab, c)), None)
+            ctrl1_id = None
+            ctrl2_spec = None
+            if ctrl_nm is not None:
+                ctrl1_id = f"ctrl_{id_prefix}_add1"
+                ctrl_disp = _card_disp(ctrl_nm, card_label_fn, 0)
+                specs.append({
+                    "id": ctrl1_id,
+                    "group": "control",
+                    "dose": 1,
+                    "label": f"[Control] +1x {ctrl_disp}" if en else f"[中性对照] +1张{ctrl_disp}",
+                    "is_control": True,
+                    "apply": _maybe_wrap_shop(lambda b, an=ctrl_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 1)])),
+                })
+                ctrl2_spec = {
+                    "id": f"ctrl_{id_prefix}_add2",
+                    "group": "control",
+                    "dose": 2,
+                    "label": f"[Control] +2x {ctrl_disp}" if en else f"[中性对照] +2张{ctrl_disp}",
+                    "is_control": True,
+                    "apply": _maybe_wrap_shop(lambda b, an=ctrl_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 2)])),
+                }
+            for anc_nm in pool_cards:
+                anc_disp = _card_disp(anc_nm, card_label_fn, 0)
+                root = f"{id_prefix}_{anc_nm.lower()}"
+                basic_rm_ctrl_id = f"{id_prefix}_rm_{basic_nm.lower()}"
+                use_ctrl1 = basic_rm_ctrl_id if anc_nm == ctrl_nm else ctrl1_id
+                use_ctrl2 = None if (ctrl2_spec is None or anc_nm == ctrl_nm) else ctrl2_spec["id"]
+                esc_spec = {
+                    "id": f"{id_prefix}_add2_pool_{anc_nm.lower()}",
+                    "group": add_group,
+                    "dose": 2,
+                    "is_pool_scan": True,
+                    "anchor_root": root,
+                    "label": f"Deck gains 2x [{anc_disp}]" if en else f"卡组补 2 张 [{anc_disp}]",
+                    "control_id": use_ctrl2,
+                    "apply": _maybe_wrap_shop(lambda b, an=anc_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 2)])),
+                }
+                specs.append({
+                    "id": f"{id_prefix}_add1_pool_{anc_nm.lower()}",
+                    "group": add_group,
+                    "dose": 1,
+                    "is_pool_scan": True,
+                    "anchor_root": root,
+                    "label": f"Deck gains 1x [{anc_disp}]" if en else f"卡组补 1 张 [{anc_disp}]",
+                    "control_id": use_ctrl1,
+                    "apply": _maybe_wrap_shop(lambda b, an=anc_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 1)])),
+                    "escalate_spec": esc_spec,
+                    "escalate_control_spec": ctrl2_spec if use_ctrl2 is not None else None,
+                })
+
+    # Part 2: 100% exhaustive 1-card removal across every legally removable card row in current Zone.DECK
+    for _, cid_rm, nm, upg, ench in list_all_removable_deck_cards(frame, vocab):
+        disp = _card_disp(nm, card_label_fn, upg)
+        if ench > 1 and "enchantment" in getattr(vocab, "categories", {}):
+            enm = vocab.name("enchantment", ench)
+            disp = f"{disp} ({enm})"
+        rm_suffix = f"{nm.lower()}_u{upg}_e{ench}" if (upg > 0 or ench > 0) else nm.lower()
+        specs.append({
+            "id": f"{id_prefix}_rm_{rm_suffix}",
+            "group": "deck_remove",
+            "is_deck_remove_scan": True,
+            "label": f"Remove 1x [{disp}] from deck" if en else f"移出卡组中 1 张 [{disp}]",
+            "apply": _maybe_wrap_shop(
+                lambda b, cv=cid_rm, ul=upg, ei=ench: remove_deck_card_by_id(
+                    b, cv, count=1, upgrade_level=ul, enchant_id=ei
+                )
+            ),
+        })
+
+    return specs
+
+
+def build_deck_anchor_ladder_specs(
+    frame: Frame,
+    vocab: Any,
+    catalog_cards: dict[str, list[dict[str, Any]]],
+    *,
+    char_name: str,
+    anchors: list[tuple[str, str]],
+    group: str,
+    id_prefix: str,
+    lang: str = "zh",
+    card_label_fn: Callable[[str, int], str] | None = None,
+    force_add_only: bool = False,
+) -> list[dict[str, Any]]:
+    """Build 1->2 card adaptive dose-ladder specs with equal-deck-size basic replacement and neutral controls.
+
+    Stage 1 always tests 1 card (minimal perturbation). Only non-flipping Stage-1 anchors that narrow the
+    logit gap by >= 0.08 escalate to 2 cards in Stage 2 inside evaluate_probes_with_beam2.
+    """
+    en = (lang or "").lower().startswith("en")
+    specs: list[dict[str, Any]] = []
+    if not anchors:
+        return specs
+
+    n_basics, basic_nm = (0, "") if force_add_only else count_replaceable_basics(frame, vocab)
+    ctrl_candidates = ARCHETYPE_ANCHORS.get(char_name, {}).get("control") or []
+
+    if n_basics >= 1 and basic_nm:
+        basic_disp = _card_disp(basic_nm, card_label_fn, 0)
+        ctrl_nm = next((c for c in ctrl_candidates if c != basic_nm and _catalog_has_card(catalog_cards, vocab, c)), None)
+        ctrl1_id: str | None = None
+        ctrl2_spec: dict[str, Any] | None = None
+        if ctrl_nm is not None:
+            ctrl1_id = f"ctrl_{id_prefix}_rep1"
+            ctrl_disp = _card_disp(ctrl_nm, card_label_fn, 0)
+            specs.append({
+                "id": ctrl1_id,
+                "group": "control",
+                "dose": 1,
+                "label": f"[Control] 1x {basic_disp} -> 1x {ctrl_disp}" if en else f"[中性对照] 1张{basic_disp} → 1张{ctrl_disp}",
+                "is_control": True,
+                "apply": lambda b, an=ctrl_nm: replace_basic_deck_cards(b, vocab, catalog_cards, an, count=1),
+            })
+            if n_basics >= 2:
+                ctrl2_spec = {
+                    "id": f"ctrl_{id_prefix}_rep2",
+                    "group": "control",
+                    "dose": 2,
+                    "label": f"[Control] 2x {basic_disp} -> 2x {ctrl_disp}" if en else f"[中性对照] 2张{basic_disp} → 2张{ctrl_disp}",
+                    "is_control": True,
+                    "apply": lambda b, an=ctrl_nm: replace_basic_deck_cards(b, vocab, catalog_cards, an, count=2),
+                }
+
+        for tag, anc_nm in anchors:
+            anc_disp = _card_disp(anc_nm, card_label_fn, 0)
+            root = f"{id_prefix}_{anc_nm.lower()}"
+            esc_spec: dict[str, Any] | None = None
+            if n_basics >= 2:
+                esc_spec = {
+                    "id": f"{id_prefix}_rep2_{tag}_{anc_nm.lower()}",
+                    "group": group,
+                    "dose": 2,
+                    "anchor_root": root,
+                    "label": (
+                        f"Deck already has 2x [{anc_disp}] (replacing 2 basics)"
+                        if en else f"卡组已有 2 张 [{anc_disp}]（等牌数替换 2 张基础牌）"
+                    ),
+                    "control_id": ctrl2_spec["id"] if ctrl2_spec is not None else None,
+                    "apply": lambda b, an=anc_nm: replace_basic_deck_cards(b, vocab, catalog_cards, an, count=2),
+                }
+            specs.append({
+                "id": f"{id_prefix}_rep1_{tag}_{anc_nm.lower()}",
+                "group": group,
+                "dose": 1,
+                "anchor_root": root,
+                "label": (
+                    f"Deck already has 1x [{anc_disp}] (replacing 1x {basic_disp})"
+                    if en else f"卡组已有 1 张 [{anc_disp}]（替换 1 张{basic_disp}）"
+                ),
+                "control_id": ctrl1_id,
+                "apply": lambda b, an=anc_nm: replace_basic_deck_cards(b, vocab, catalog_cards, an, count=1),
+                "escalate_spec": esc_spec,
+                "escalate_control_spec": ctrl2_spec,
+            })
+    else:
+        ctrl_nm = next((c for c in ctrl_candidates if _catalog_has_card(catalog_cards, vocab, c)), None)
+        ctrl1_id = None
+        ctrl2_spec = None
+        if ctrl_nm is not None:
+            ctrl1_id = f"ctrl_{id_prefix}_add1"
+            ctrl_disp = _card_disp(ctrl_nm, card_label_fn, 0)
+            specs.append({
+                "id": ctrl1_id,
+                "group": "control",
+                "dose": 1,
+                "label": f"[Control] +1x {ctrl_disp}" if en else f"[中性对照] +1张{ctrl_disp}",
+                "is_control": True,
+                "apply": lambda b, an=ctrl_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 1)]),
+            })
+            ctrl2_spec = {
+                "id": f"ctrl_{id_prefix}_add2",
+                "group": "control",
+                "dose": 2,
+                "label": f"[Control] +2x {ctrl_disp}" if en else f"[中性对照] +2张{ctrl_disp}",
+                "is_control": True,
+                "apply": lambda b, an=ctrl_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 2)]),
+            }
+        for tag, anc_nm in anchors:
+            anc_disp = _card_disp(anc_nm, card_label_fn, 0)
+            root = f"{id_prefix}_{anc_nm.lower()}"
+            esc_spec = {
+                "id": f"{id_prefix}_add2_{tag}_{anc_nm.lower()}",
+                "group": group,
+                "dose": 2,
+                "anchor_root": root,
+                "label": f"Deck gains 2x [{anc_disp}]" if en else f"卡组补 2 张 [{anc_disp}]",
+                "control_id": ctrl2_spec["id"] if ctrl2_spec is not None else None,
+                "apply": lambda b, an=anc_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 2)]),
+            }
+            specs.append({
+                "id": f"{id_prefix}_add1_{tag}_{anc_nm.lower()}",
+                "group": group,
+                "dose": 1,
+                "anchor_root": root,
+                "label": f"Deck gains 1x [{anc_disp}]" if en else f"卡组补 1 张 [{anc_disp}]",
+                "control_id": ctrl1_id,
+                "apply": lambda b, an=anc_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 1)]),
+                "escalate_spec": esc_spec,
+                "escalate_control_spec": ctrl2_spec,
+            })
+
+    return specs
+
+
 def build_common_state_probes(
     frame: Frame,
     vocab: Any,
@@ -899,17 +1980,9 @@ def build_common_state_probes(
                         "apply": lambda b, bn=alt_b: mutate_boss_encounter(b, vocab, bn),
                     })
 
-    # 3. Clean Relic removal (zero phantom ZONE=0 rows!)
+    # 3. Clean Relic removal (zero phantom ZONE=0 rows, prioritizing non-starter build/combat relics!)
     if include_relics:
-        rt = frame.table(Table.RELICS)
-        owned_rels: list[tuple[int, int, str]] = []
-        for i in range(len(rt)):
-            if int(rt[i, RelicCol.ZONE]) == int(ItemZone.OWNED) and int(rt[i, RelicCol.SEAT]) == 0:
-                rid = int(rt[i, RelicCol.RELIC_ID])
-                if rid > 1:
-                    rnm = vocab.name("relic", rid)
-                    owned_rels.append((i, rid, rnm))
-        for _, rid, rnm in owned_rels[:max_relics]:
+        for _, rid, rnm in prioritize_owned_relics(frame, vocab, max_relics=max_relics):
             rdisp = relic_label_fn(rnm) if callable(relic_label_fn) else rnm
             specs.append({
                 "id": f"rm_relic_{rnm.lower()}",
@@ -979,16 +2052,18 @@ def build_unified_ablation_report(
         if math.isfinite(za) and math.isfinite(zb):
             margin = round(za - zb, 4)
 
-    single_flips = [p for p in probes if p["flipped"] and not p.get("is_control")]
+    single_flips = [p for p in probes if p.get("flipped") and not p.get("is_control")]
+    ctrl_flips = [p for p in probes if p.get("flipped") and p.get("is_control")]
     has_single = bool(boundaries or single_flips)
     has_combo = bool(combo_flips)
     counts = scorer.coverage
+    stage1_incomplete = bool(getattr(scorer, "stage1_incomplete", False))
     tested = counts.numeric_points + sum(not p.get("is_control") for p in probes) + counts.combinations
     if has_single:
         verdict_kind = "flipped_single"
     elif has_combo:
         verdict_kind = "flipped_combo"
-    elif not tested or counts.unresolved:
+    elif not tested or counts.unresolved or stage1_incomplete:
         verdict_kind = "unavailable"
     else:
         verdict_kind = "no_flip_observed"
@@ -1029,12 +2104,19 @@ def build_unified_ablation_report(
         if counts.unresolved:
             bullets_zh.append("发现可能改选的条件，未能完成复核。")
             bullets_en.append("A possible switch could not be verified.")
+        elif stage1_incomplete:
+            bullets_zh.append("探测超时中断（全池/牌组扫描未完成），当前无法确认无改选结论。")
+            bullets_en.append("Ablation scan timed out before completion; cannot confirm absence of switches.")
         else:
             bullets_zh.append("没有完成有效的条件测试，无法判断何时改选。")
             bullets_en.append("No usable intervention was tested. Switching conditions are unknown.")
     elif verdict_kind == "no_flip_observed":
         bullets_zh.append(f"已测条件下仍选 [{top_lbl}]，其他条件可能改选。")
         bullets_en.append(f"[{top_lbl}] stayed first in the tested cases. Other conditions are unknown.")
+        if ctrl_flips and "label" in ctrl_flips[0] and "new_top_label" in ctrl_flips[0]:
+            cf0 = ctrl_flips[0]
+            bullets_zh.append(f"注：{cf0['label']} 自身已触发改选 [{cf0['new_top_label']}]，无单一池卡提供超额净效应。")
+            bullets_en.append(f"Note: {cf0['label']} alone switched to [{cf0['new_top_label']}]; no pool card added extra net pull.")
         if non_flips:
             best_nf = non_flips[0]
             bullets_zh.append(f"已测条件中「{best_nf['label']}」最能缩小分差（{best_nf['delta_d_a_b']:+.2f} logit）。")
@@ -1043,14 +2125,39 @@ def build_unified_ablation_report(
         bullets_zh.append("部分探测或复核未完成。")
         bullets_en.append("Some probes or verification steps did not complete.")
 
+    extra_out: dict[str, Any] = dict(extra or {})
+    st = scorer.scan_stats
+    if st["pool_cards_tested"] > 0 or st["deck_removes_tested"] > 0:
+        extra_out["exhaustive_scan"] = {
+            "pool_cards_tested": int(st["pool_cards_tested"]),
+            "deck_removes_tested": int(st["deck_removes_tested"]),
+            "verified_add_flips": int(st["verified_add_flips"]),
+            "verified_remove_flips": int(st["verified_remove_flips"]),
+            "batch_flip_candidates": int(st["batch_flip_candidates"]),
+            "unverified_extra_flips": int(st["unverified_extra_flips"]),
+            "colorless_included": False,
+        }
+        if st["unverified_extra_flips"] > 0:
+            bullets_zh.append(
+                f"全池初筛另有 {st['unverified_extra_flips']} 项候选跨过改选线（为控制延迟，已单帧精确复核前 {_MAX_VERIFY_FLIPS} 项代表性翻转）。"
+            )
+            bullets_en.append(
+                f"Batch scan flagged {st['unverified_extra_flips']} additional switch candidates "
+                f"(top {_MAX_VERIFY_FLIPS} representative flips single-frame verified within budget)."
+            )
+
     summary_zh = bullets_zh[0] if bullets_zh else f"当前首选 [{top_lbl}]"
     summary_en = bullets_en[0] if bullets_en else f"Current top pick: [{top_lbl}]"
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2) if t0 is not None else 0.0
 
+    unavail_reason = (
+        "unverified_switch"
+        if counts.unresolved
+        else ("timeout_incomplete" if stage1_incomplete else "no_valid_probes")
+    )
     return {
         "status": "unavailable" if verdict_kind == "unavailable" else "verified",
-        **({"reason": "unverified_switch" if counts.unresolved else "no_valid_probes"}
-           if verdict_kind == "unavailable" else {}),
+        **({"reason": unavail_reason} if verdict_kind == "unavailable" else {}),
         "coverage": {"tested": tested, "failed": counts.failed, "unresolved": counts.unresolved,
                      "numeric_points": counts.numeric_points, "combinations": counts.combinations},
         "screen_kind": screen_kind,
@@ -1070,7 +2177,7 @@ def build_unified_ablation_report(
         "probes": probes,
         "combo_flips": combo_flips,
         "strongest_closers": non_flips[:3],
-        "extra": extra or {},
+        "extra": extra_out,
         "summary": summary_en if en else summary_zh,
         "summary_zh": summary_zh,
         "summary_en": summary_en,
@@ -1078,7 +2185,91 @@ def build_unified_ablation_report(
         "bullets_zh": bullets_zh,
         "bullets_en": bullets_en,
         "n_forwards": scorer.n_forwards,
+        "n_cache_hits": scorer.n_cache_hits,
         "elapsed_ms": elapsed_ms,
+    }
+
+
+def build_attribution_from_ablation(
+    abl: dict[str, Any],
+    action_labels: list[str],
+    *,
+    lang: str = "zh",
+) -> dict[str, Any]:
+    """Synthesize wire-compatible ``rationale.model_attribution`` from a verified ablation report in 0 extra forwards."""
+    is_en = (lang or "zh").strip().lower().startswith("en")
+    base = abl.get("baseline") or {}
+    top1_idx = int(base.get("top_action_idx", 0))
+    top1_lbl = str(base.get("top_label") or (action_labels[top1_idx] if 0 <= top1_idx < len(action_labels) else f"#{top1_idx}"))
+    focus_raw = base.get("focus_action_idx")
+    top2_idx = int(focus_raw) if isinstance(focus_raw, int) and focus_raw >= 0 else (1 if top1_idx == 0 else 0)
+    top2_lbl = str(base.get("focus_label") or (action_labels[top2_idx] if 0 <= top2_idx < len(action_labels) else f"#{top2_idx}"))
+    raw_margin = base.get("margin_logit")
+    base_margin = round(float(raw_margin), 3) if isinstance(raw_margin, (int, float)) and math.isfinite(float(raw_margin)) else 0.0
+
+    drivers: list[dict[str, Any]] = []
+    verified_flips: list[dict[str, Any]] = []
+
+    for bd in abl.get("boundaries") or []:
+        new_idx = int(bd.get("new_top_base_idx", -1))
+        new_lbl = str(bd.get("new_top_label", ""))
+        dim = str(bd.get("dim", "hp"))
+        th = bd.get("threshold")
+        cond = f"{dim}={th}"
+        rec = {
+            "perturbation": f"boundary_{dim}_{th}",
+            "condition_zh": cond,
+            "flipped": True,
+            "new_top_idx": new_idx,
+            "new_top_label": new_lbl,
+            "base_margin": base_margin,
+            "new_margin": round(-0.01, 3),
+            "delta_margin": round(-base_margin - 0.01, 3),
+        }
+        verified_flips.append(rec)
+
+    for p in abl.get("probes") or []:
+        if p.get("is_control"):
+            continue
+        dm = p.get("delta_d_a_b")
+        d_val = float(dm) if isinstance(dm, (int, float)) and math.isfinite(float(dm)) else 0.0
+        na = p.get("d_a_b_after")
+        n_val = float(na) if isinstance(na, (int, float)) and math.isfinite(float(na)) else (base_margin + d_val)
+        rec = {
+            "perturbation": str(p.get("id", "probe")),
+            "condition_zh": str(p.get("label", "")),
+            "flipped": bool(p.get("flipped", False)),
+            "new_top_idx": int(p.get("new_top_base_idx", -1)),
+            "new_top_label": str(p.get("new_top_label", "")),
+            "base_margin": base_margin,
+            "new_margin": round(n_val, 3),
+            "delta_margin": round(d_val, 3),
+        }
+        drivers.append(rec)
+        if rec["flipped"]:
+            verified_flips.append(rec)
+
+    drivers.sort(key=lambda x: abs(float(x["delta_margin"])), reverse=True)
+    bullets = list((abl.get("bullets_en") if is_en else abl.get("bullets_zh")) or abl.get("bullets") or [])[:3]
+    if not bullets:
+        bullets = [
+            f"Verified shadow-session replay on [{top1_lbl}] vs [{top2_lbl}]."
+            if is_en else f"已在影子策略会话中完成 [{top1_lbl}] 与 [{top2_lbl}] 的单帧校验消融。"
+        ]
+
+    return {
+        "mode": "isolated_scores",
+        "source": "unified_ablation",
+        "top1_idx": top1_idx,
+        "top1_label": top1_lbl,
+        "top2_idx": top2_idx,
+        "top2_label": top2_lbl,
+        "base_margin": base_margin,
+        "n_tested": int((abl.get("coverage") or {}).get("tested", len(drivers))),
+        "verified_flips": verified_flips,
+        "isolated_rank_changes": verified_flips,
+        "top_drivers": drivers[:3],
+        "bullets": bullets,
     }
 
 
@@ -1209,83 +2400,13 @@ def build_card_reward_probes(
     relic_label_fn: Callable[[str], str] | None = None,
     enc_label_fn: Callable[[str], str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Build orthogonal all-6-class CARD_REWARD ablation probes with neutral deck-size controls."""
+    """Build orthogonal all-6-class CARD_REWARD ablation probes with 100% character pool + 100% current-deck removals."""
     en = (lang or "").lower().startswith("en")
     specs: list[dict[str, Any]] = []
-    char_name, anchors, _ = _pick_mechanism_anchors_for_offers(frame, vocab, catalog_cards, max_anchors=3)
+    seats = frame.table(Table.SEATS)
+    char_name = vocab.name("character", int(seats[0, SeatCol.CHARACTER_ID])).upper() if len(seats) > 0 else "IRONCLAD"
 
     if catalog_cards:
-        basic_hit = find_replaceable_basic_row(frame, vocab, min_count=2)
-        if basic_hit is not None:
-            _, basic_nm = basic_hit
-            basic_disp = _card_disp(basic_nm, card_label_fn, 0)
-            # Pick opposite basic card as equal-deck-size neutral control
-            ctrl_candidates = ARCHETYPE_ANCHORS.get(char_name, {}).get("control") or []
-            ctrl_nm = next((c for c in ctrl_candidates if c != basic_nm and _catalog_has_card(catalog_cards, vocab, c)), None)
-            ctrl_id = None
-            if ctrl_nm is not None:
-                ctrl_id = "ctrl_replace_2"
-                ctrl_disp = _card_disp(ctrl_nm, card_label_fn, 0)
-
-                def _apply_rep(b: bytes, add_nm: str = ctrl_nm) -> bytes | None:
-                    f_cur = parse_frame(b, verify_hashes=True)
-                    bh = find_replaceable_basic_row(f_cur, vocab, min_count=2)
-                    if bh is None:
-                        return None
-                    return replace_deck_cards(b, vocab, catalog_cards, bh[0], add_nm, count=2)
-
-                specs.append({
-                    "id": ctrl_id,
-                    "group": "control",
-                    "label": f"[Control] 2x {basic_disp} -> 2x {ctrl_disp}" if en else f"[中性对照] 2张{basic_disp} → 2张{ctrl_disp}",
-                    "is_control": True,
-                    "apply": _apply_rep,
-                })
-            for tag, anc_nm in anchors:
-                anc_disp = _card_disp(anc_nm, card_label_fn, 0)
-
-                def _apply_anc(b: bytes, add_nm: str = anc_nm) -> bytes | None:
-                    f_cur = parse_frame(b, verify_hashes=True)
-                    bh = find_replaceable_basic_row(f_cur, vocab, min_count=2)
-                    if bh is None:
-                        return None
-                    return replace_deck_cards(b, vocab, catalog_cards, bh[0], add_nm, count=2)
-
-                specs.append({
-                    "id": f"deck_rep_{tag}_{anc_nm.lower()}",
-                    "group": "deck_synergy",
-                    "label": (
-                        f"Deck already has 2x [{anc_disp}] (replacing 2x {basic_disp})"
-                        if en else f"卡组已有 2 张 [{anc_disp}]（替换 2 张{basic_disp}）"
-                    ),
-                    "control_id": ctrl_id,
-                    "apply": _apply_anc,
-                })
-        else:
-            # No stack of >=2 plain basics; add 2 copies with neutral control
-            ctrl_candidates = ARCHETYPE_ANCHORS.get(char_name, {}).get("control") or []
-            ctrl_nm = next((c for c in ctrl_candidates if _catalog_has_card(catalog_cards, vocab, c)), None)
-            ctrl_id = None
-            if ctrl_nm is not None:
-                ctrl_id = "ctrl_add_2"
-                ctrl_disp = _card_disp(ctrl_nm, card_label_fn, 0)
-                specs.append({
-                    "id": ctrl_id,
-                    "group": "control",
-                    "label": f"[Control] +2x {ctrl_disp}" if en else f"[中性对照] +2张{ctrl_disp}",
-                    "is_control": True,
-                    "apply": lambda b, an=ctrl_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 2)]),
-                })
-            for tag, anc_nm in anchors:
-                anc_disp = _card_disp(anc_nm, card_label_fn, 0)
-                specs.append({
-                    "id": f"deck_add_{tag}_{anc_nm.lower()}",
-                    "group": "deck_synergy",
-                    "label": f"Deck gains 2x [{anc_disp}]" if en else f"卡组补 2 张 [{anc_disp}]",
-                    "control_id": ctrl_id,
-                    "apply": lambda b, an=anc_nm: add_deck_cards(b, vocab, catalog_cards, [(an, 0, 2)]),
-                })
-
         # Upgrade runner-up / alternative OFFER card B (never upgrade top A so a_key stays invariant!)
         actions = frame.table(Table.ACTIONS)
         cards = frame.table(Table.CARDS)
@@ -1326,27 +2447,7 @@ def build_card_reward_probes(
                     })
                     upg_added += 1
 
-    # Remove 1 copy of up to 2 distinct non-basic cards already in the deck
-    cards = frame.table(Table.CARDS)
-    seen_rm: set[str] = set()
-    for ri in range(len(cards)):
-        if len(seen_rm) >= 2:
-            break
-        if int(cards[ri, CardCol.ZONE]) == int(Zone.DECK) and int(cards[ri, CardCol.SEAT]) == 0:
-            nm = vocab.name("card", int(cards[ri, CardCol.CARD_ID]))
-            if nm.startswith(("STRIKE", "DEFEND")) or nm in seen_rm:
-                continue
-            seen_rm.add(nm)
-            disp = _card_disp(nm, card_label_fn, int(cards[ri, CardCol.UPGRADE_LEVEL]))
-            cid_rm = int(cards[ri, CardCol.CARD_ID])
-            specs.append({
-                "id": f"rm_deck_{nm.lower()}",
-                "group": "deck_remove",
-                "label": f"Remove 1x [{disp}] from deck" if en else f"移出卡组中 1 张 [{disp}]",
-                "apply": lambda b, cid_val=cid_rm: remove_deck_card_by_id(b, cid_val, count=1),
-            })
-
-    # Shared state probes (Energy +1, Boss swap, clean Relic removal, Potion clear/add)
+    # Shared state probes (Energy +1, Boss swap, prioritized non-starter Relic removal, Potion clear/add)
     specs.extend(
         build_common_state_probes(
             frame,
@@ -1356,9 +2457,23 @@ def build_card_reward_probes(
             include_boss=True,
             include_relics=True,
             include_potions=True,
-            max_relics=2,
+            max_relics=3,
             relic_label_fn=relic_label_fn,
             enc_label_fn=enc_label_fn,
+        )
+    )
+
+    # Scheme B: 100% character single-player pool 1-card swap/add (no Colorless) + 100% current-deck 1-card removal
+    specs.extend(
+        build_exhaustive_pool_and_deck_probes(
+            frame,
+            vocab,
+            catalog_cards,
+            char_name=char_name,
+            add_group="deck_synergy",
+            id_prefix="deck",
+            lang=lang,
+            card_label_fn=card_label_fn,
         )
     )
     return specs
@@ -1380,6 +2495,7 @@ def run_card_reward_ablation(
     lang: str = "zh",
     time_limit: float = 4.0,
     cancelled: Callable[[], bool] | None = None,
+    shared_raw_cache: dict[Any, Any] | None = None,
 ) -> dict[str, Any]:
     """Run full-auto all-6-class CARD_REWARD counterfactual ablation with HP binary boundary + Beam-2."""
     t0 = time.perf_counter()
@@ -1387,7 +2503,9 @@ def run_card_reward_ablation(
     if eng is None or not pol_res or not pol_res.get("ok") or not raw_bytes:
         return unavailable_ablation("CARD_REWARD", "no_policy", lang=lang)
     cat = _resolve_catalog_cards(slot, vocab_dir, catalog_cards)
-    scorer = VerifiedReplayScorer(slot, game_id, raw_bytes, pol_res, time_limit=time_limit, cancelled=cancelled)
+    scorer = VerifiedReplayScorer(
+        slot, game_id, raw_bytes, pol_res, time_limit=time_limit, cancelled=cancelled, shared_raw_cache=shared_raw_cache
+    )
     try:
         with eng.lock:
             if not scorer.open():
@@ -1650,95 +2768,101 @@ def run_shop_ablation(
             probe_specs: list[dict[str, Any]] = []
             unaffordable_intent: list[dict[str, Any]] = []
 
-            # Dim 1A: Unaffordable items -> test exact gold=price ("Can't afford vs Wouldn't buy")
+            # Dim 1A: Unaffordable items -> batch exact gold=price checks ("Can't afford vs Wouldn't buy")
+            aff_jobs: list[tuple[int, int, int, str, bytes]] = []
             for gap_g, oi, lbl in unaffordable_opts[:4]:
                 pr = int(opts[oi, OptionCol.PRICE])
                 try:
-                    raw_aff = rebuild_shop_legality(raw_bytes, vocab, new_gold=pr)
-                    sc_aff = scorer.score_single(raw_aff)
-                    chosen_oi = -1
-                    a_top = sc_aff.frame.table(Table.ACTIONS)[sc_aff.top_row]
-                    if int(a_top[ActionCol.VERB]) == int(Verb.CHOOSE_OPTION) and int(a_top[ActionCol.SRC_TABLE]) == int(Table.OPTIONS):
-                        chosen_oi = int(a_top[ActionCol.SRC_ROW])
-                    would_buy = (chosen_oi == oi)
-                    unaffordable_intent.append({
-                        "option_row": oi,
-                        "item_label": lbl,
-                        "price": pr,
-                        "gold_gap": gap_g,
-                        "would_buy_if_affordable": would_buy,
-                        "top_at_price_label": mut_lbl(sc_aff, sc_aff.top_row),
-                        "top_at_price_prob": round(float(sc_aff.top_prob), 4),
-                    })
-                    if would_buy:
-                        probe_specs.append({
-                            "id": f"shop_afford_opt_{oi}",
-                            "group": "shop_gold",
-                            "label": f"Gold reaches {pr}G (+{gap_g}G) to afford [{lbl}]" if en else f"金币够到 {pr}G（差 {gap_g}G）买得起 [{lbl}]",
-                            "payload": raw_aff,
-                        })
-                    elif cur_gold >= 1:
-                        # Wouldn't buy at full price even with enough gold -> test WTP at discounted price!
-                        max_disc = min(cur_gold, pr - 1)
-                        if max_disc >= 1:
-                            raw_1g = rebuild_shop_legality(raw_bytes, vocab, price_overrides={oi: 1})
-                            sc_1g = scorer.score_single(raw_1g)
-                            if sc_1g.top_key != a_key:
-                                bds = binary_search_threshold(
-                                    scorer,
-                                    lambda p, o_i=oi: rebuild_shop_legality(raw_bytes, vocab, price_overrides={o_i: p}),
-                                    pr,
-                                    1,
-                                    pr - 1,
-                                    a_key=a_key,
-                                    action_labels=action_labels,
-                                    direction="lower",
-                                    mut_label_fn=mut_lbl,
-                                )
-                                for bd in bds:
-                                    bd["dim"] = "price"
-                                    bd["option_row"] = oi
-                                    bd["item_label"] = lbl
-                                    boundaries.append(bd)
-                except TimeoutError:
-                    scorer.coverage.failed += 1
-                    break
+                    aff_jobs.append((gap_g, oi, pr, lbl, rebuild_shop_legality(raw_bytes, vocab, new_gold=pr)))
                 except Exception:
                     scorer.coverage.failed += 1
                     log.debug("Ablation intervention failed", exc_info=True)
-                    continue
 
-            # Dim 1B: Top 2 affordable unpicked items -> sampled price-drop search!
-            for _, oi, pr, lbl in affordable_other_opts[:2]:
-                if pr <= 1:
-                    continue
+            wtp_candidates: list[tuple[int, int, str]] = []
+            if aff_jobs:
                 try:
-                    raw_1g = rebuild_shop_legality(raw_bytes, vocab, price_overrides={oi: 1})
-                    sc_1g = scorer.score_single(raw_1g)
-                    if sc_1g.top_key != a_key:
-                        bds = binary_search_threshold(
-                            scorer,
-                            lambda p, o_i=oi: rebuild_shop_legality(raw_bytes, vocab, price_overrides={o_i: p}),
-                            pr,
-                            1,
-                            pr - 1,
-                            a_key=a_key,
-                            action_labels=action_labels,
-                            direction="lower",
-                            mut_label_fn=mut_lbl,
-                        )
-                        for bd in bds:
-                            bd["dim"] = "price"
-                            bd["option_row"] = oi
-                            bd["item_label"] = lbl
-                            boundaries.append(bd)
+                    aff_scored = scorer.score_batch([jb[4] for jb in aff_jobs])
+                    for (gap_g, oi, pr, lbl, raw_aff), sc_aff in zip(aff_jobs, aff_scored, strict=True):
+                        if sc_aff.top_key != a_key:
+                            # Mandatory single-frame (B=1) verification before reporting any switch in unaffordable_intent!
+                            scorer.coverage.unresolved += 1
+                            sc_aff_v = scorer.score_single(raw_aff)
+                            if not sc_aff_v.ranked or not sc_aff_v.top_key:
+                                scorer.coverage.failed += 1
+                                continue
+                            scorer.coverage.unresolved -= 1
+                            sc_aff = sc_aff_v
+                        chosen_oi = -1
+                        a_top = sc_aff.frame.table(Table.ACTIONS)[sc_aff.top_row]
+                        if int(a_top[ActionCol.VERB]) == int(Verb.CHOOSE_OPTION) and int(a_top[ActionCol.SRC_TABLE]) == int(Table.OPTIONS):
+                            chosen_oi = int(a_top[ActionCol.SRC_ROW])
+                        would_buy = (chosen_oi == oi)
+                        unaffordable_intent.append({
+                            "option_row": oi,
+                            "item_label": lbl,
+                            "price": pr,
+                            "gold_gap": gap_g,
+                            "would_buy_if_affordable": would_buy,
+                            "top_at_price_key": sc_aff.top_key,
+                            "top_at_price_label": mut_lbl(sc_aff, sc_aff.top_row),
+                            "top_at_price_prob": round(float(sc_aff.top_prob), 4),
+                        })
+                        if would_buy:
+                            probe_specs.append({
+                                "id": f"shop_afford_opt_{oi}",
+                                "group": "shop_gold",
+                                "label": f"Gold reaches {pr}G (+{gap_g}G) to afford [{lbl}]" if en else f"金币够到 {pr}G（差 {gap_g}G）买得起 [{lbl}]",
+                                "payload": raw_aff,
+                            })
+                        elif cur_gold >= 1 and min(cur_gold, pr - 1) >= 1:
+                            wtp_candidates.append((oi, pr, lbl))
                 except TimeoutError:
                     scorer.coverage.failed += 1
-                    break
                 except Exception:
                     scorer.coverage.failed += 1
                     log.debug("Ablation intervention failed", exc_info=True)
-                    continue
+
+            # Dim 1B: Batch all 1G endpoint checks (non-bought unaffordables + top 2 affordable unpicked items) in ONE batch!
+            for _, oi, pr, lbl in affordable_other_opts[:2]:
+                if pr > 1 and all(x[0] != oi for x in wtp_candidates):
+                    wtp_candidates.append((oi, pr, lbl))
+
+            wtp_1g_jobs: list[tuple[int, int, str, bytes]] = []
+            for oi, pr, lbl in wtp_candidates:
+                try:
+                    wtp_1g_jobs.append((oi, pr, lbl, rebuild_shop_legality(raw_bytes, vocab, price_overrides={oi: 1})))
+                except Exception:
+                    scorer.coverage.failed += 1
+                    log.debug("Ablation intervention failed", exc_info=True)
+
+            if wtp_1g_jobs:
+                try:
+                    sc_1g_list = scorer.score_batch([jb[3] for jb in wtp_1g_jobs])
+                    price_searches = 0
+                    for (oi, pr, lbl, _), sc_1g in zip(wtp_1g_jobs, sc_1g_list, strict=True):
+                        if sc_1g.top_key != a_key and price_searches < 2:
+                            price_searches += 1
+                            bds = binary_search_threshold(
+                                scorer,
+                                lambda p, o_i=oi: rebuild_shop_legality(raw_bytes, vocab, price_overrides={o_i: p}),
+                                pr,
+                                1,
+                                pr - 1,
+                                a_key=a_key,
+                                action_labels=action_labels,
+                                direction="lower",
+                                mut_label_fn=mut_lbl,
+                            )
+                            for bd in bds:
+                                bd["dim"] = "price"
+                                bd["option_row"] = oi
+                                bd["item_label"] = lbl
+                                boundaries.append(bd)
+                except TimeoutError:
+                    scorer.coverage.failed += 1
+                except Exception:
+                    scorer.coverage.failed += 1
+                    log.debug("Ablation intervention failed", exc_info=True)
 
             # Dim 2: Sold-out opportunity cost for top purchased item
             if top_opt_row is not None:
@@ -1779,7 +2903,7 @@ def run_shop_ablation(
                 except TimeoutError:
                     scorer.coverage.failed += 1
 
-            # Dim 4: State probes (Boss, clean Relic removal, Energy, Potion belt with shop legality rebuild)
+            # Dim 4: State probes (Boss, prioritized Relics, Energy, Potions) + 100% Character Pool & 100% Deck Removal
             state_probes = build_common_state_probes(
                 frame,
                 vocab,
@@ -1788,7 +2912,7 @@ def run_shop_ablation(
                 include_boss=True,
                 include_relics=True,
                 include_potions=True,
-                max_relics=2,
+                max_relics=3,
                 relic_label_fn=relic_label_fn,
                 enc_label_fn=enc_label_fn,
             )
@@ -1799,6 +2923,21 @@ def run_shop_ablation(
                         rebuild_shop_legality(res, vocab) if (res := fn(b)) is not None else None
                     )
                 probe_specs.append(sp)
+
+            s_char = vocab.name("character", int(seats[0, SeatCol.CHARACTER_ID])).upper() if len(seats) > 0 else "IRONCLAD"
+            probe_specs.extend(
+                build_exhaustive_pool_and_deck_probes(
+                    frame,
+                    vocab,
+                    cat,
+                    char_name=s_char,
+                    add_group="deck_synergy",
+                    id_prefix="shop_deck",
+                    lang=lang,
+                    card_label_fn=card_label_fn,
+                    wrap_shop_legality=True,
+                )
+            )
 
             probes: list[dict[str, Any]] = []
             combo_flips: list[dict[str, Any]] = []
@@ -1886,8 +3025,10 @@ def run_shop_ablation(
             no_buy = [x for x in unaffordable_intent if not x["would_buy_if_affordable"]]
             if no_buy:
                 nb = no_buy[0]
-                nb_zh = f"即使补齐金币到 {nb['price']}G，策略仍不买 [{nb['item_label']}]（改买/维持 [{nb['top_at_price_label']}]）"
-                nb_en = f"Even with {nb['price']}G, policy still skips [{nb['item_label']}] (picks [{nb['top_at_price_label']}])"
+                same_as_base = nb.get("top_at_price_key") == a_key
+                verb_zh = "维持" if same_as_base else "改选"
+                nb_zh = f"即使补齐金币到 {nb['price']}G，策略仍不买 [{nb['item_label']}]（{verb_zh} [{nb['top_at_price_label']}]）"
+                nb_en = f"Even with {nb['price']}G, policy still skips [{nb['item_label']}] (keeps/picks [{nb['top_at_price_label']}])"
                 rep["bullets_zh"].append(nb_zh)
                 rep["bullets_en"].append(nb_en)
                 rep["bullets"] = rep["bullets_en"] if en else rep["bullets_zh"]
@@ -1895,6 +3036,63 @@ def run_shop_ablation(
     except Exception as exc:
         log.warning("SHOP ablation failed: %s: %s", type(exc).__name__, exc)
         return unavailable_ablation("SHOP", f"error:{type(exc).__name__}", lang=lang)
+
+
+_EVENT_VAR_LABELS: dict[str, tuple[str, str]] = {
+    "HpLoss": ("生命损失", "HP loss"),
+    "Damage": ("受伤数值", "Damage"),
+    "Heal": ("回复生命", "Heal"),
+    "HealAmount": ("回复生命", "Heal"),
+    "Gold": ("金币数值", "Gold"),
+    "GoldCost": ("花费金币", "Gold cost"),
+    "Cost": ("花费金币", "Cost"),
+    "GoldGain": ("获得金币", "Gold gain"),
+    "MaxHp": ("最大生命", "Max HP"),
+    "MaxHpLoss": ("最大生命损失", "Max HP loss"),
+    "MaxHpGain": ("最大生命提升", "Max HP gain"),
+    "Cards": ("卡牌数量", "Cards"),
+    "CardCount": ("卡牌数量", "Cards"),
+    "UpgradeCount": ("升级张数", "Upgrades"),
+    "RemoveCount": ("删牌张数", "Removals"),
+    "TransformCount": ("变化张数", "Transforms"),
+    "Relics": ("遗物数量", "Relics"),
+    "Potions": ("药水数量", "Potions"),
+}
+
+
+def _format_event_var_label(var_name: str, *, en: bool) -> str:
+    hit = _EVENT_VAR_LABELS.get(var_name)
+    if hit is not None:
+        return hit[1] if en else hit[0]
+    low = var_name.lower()
+    if "hploss" in low or "damage" in low:
+        return "HP loss" if en else "生命损失"
+    if "heal" in low:
+        return "Heal" if en else "回复生命"
+    if "maxhp" in low:
+        return "Max HP" if en else "最大生命"
+    if "gold" in low or "cost" in low or "price" in low:
+        return "Gold" if en else "金币数值"
+    if "upgrade" in low:
+        return "Upgrades" if en else "升级张数"
+    if "remove" in low:
+        return "Removals" if en else "删牌张数"
+    if "card" in low:
+        return "Cards" if en else "卡牌数量"
+    return var_name
+
+
+def _is_gold_cost_event_var(var_name: str, opt_lbl: str, opt_price: int) -> bool:
+    low = var_name.lower()
+    if opt_price > 0 and ("gold" in low or "cost" in low or "price" in low):
+        return True
+    if "goldcost" in low or low in ("cost", "price"):
+        return True
+    if "gold" in low:
+        spend_tokens = ("失去", "花费", "支付", "交出", "奉献", "spend", "lose", "pay", "offer", "give")
+        ol = opt_lbl.lower()
+        return any(tok in ol for tok in spend_tokens)
+    return False
 
 
 def run_event_ablation(
@@ -1913,12 +3111,13 @@ def run_event_ablation(
     time_limit: float = 4.0,
     cancelled: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
-    """Run full-auto EVENT ablation: HP & Gold binary thresholds, OPTIONS+VARS numeric scaling, and state probes."""
+    """Run full-auto EVENT ablation: HP & Gold binary thresholds, localized OPTIONS+VARS scaling, and prioritized probes."""
     t0 = time.perf_counter()
     en = (lang or "").lower().startswith("en")
     eng = getattr(slot, "engine", None)
     if eng is None or not pol_res or not pol_res.get("ok") or not raw_bytes:
         return unavailable_ablation("EVENT", "no_policy", lang=lang)
+    cat = _resolve_catalog_cards(slot, vocab_dir, catalog_cards)
     scorer = VerifiedReplayScorer(slot, game_id, raw_bytes, pol_res, time_limit=time_limit, cancelled=cancelled)
     try:
         with eng.lock:
@@ -2013,9 +3212,13 @@ def run_event_ablation(
                         continue
                     vid = int(vars_t[v_off + vi, VarCol.VAR_ID])
                     vnm = vocab.name(var_cat, vid) if (var_cat and vid > 1) else f"var#{vi}"
+                    v_disp = _format_event_var_label(vnm, en=en)
+                    opt_price = int(opts[oi, OptionCol.PRICE])
                     var_scanned += 1
-                    lo_v = 0 if cur_v > 1 else 0
+                    lo_v = 0
                     hi_v = min(500, max(cur_v * 2, cur_v + 5))
+                    if _is_gold_cost_event_var(vnm, opt_lbl, opt_price) and cur_v <= cur_gold:
+                        hi_v = min(hi_v, max(cur_v, cur_gold))
                     # Quick endpoint probe -> binary search if either endpoint flips!
                     try:
                         bds_v = binary_search_threshold(
@@ -2032,7 +3235,8 @@ def run_event_ablation(
                                 bd["dim"] = "var_cost"
                                 bd["option_row"] = oi
                                 bd["option_label"] = opt_lbl
-                                bd["var_label"] = vnm
+                                bd["var_name"] = vnm
+                                bd["var_label"] = v_disp
                                 boundaries.append(bd)
                         else:
                             # Keep high/low variant as a non-flipping sensitivity probe for Beam-2 & strongest_closers
@@ -2040,7 +3244,7 @@ def run_event_ablation(
                                 probe_specs.append({
                                     "id": f"ev_var_hi_{oi}_{vi}",
                                     "group": "event_var",
-                                    "label": f"[{opt_lbl}] {vnm}: {cur_v} -> {hi_v}" if en else f"[{opt_lbl}] 的 {vnm} 从 {cur_v} 增至 {hi_v}",
+                                    "label": f"[{opt_lbl}] {v_disp}: {cur_v} -> {hi_v}" if en else f"[{opt_lbl}] 的{v_disp}从 {cur_v} 增至 {hi_v}",
                                     "apply": lambda b, o_i=oi, v_i=vi, nv=hi_v: mutate_option_var(b, o_i, v_i, new_value=nv),
                                 })
                     except TimeoutError:
@@ -2051,26 +3255,7 @@ def run_event_ablation(
                         log.debug("Ablation intervention failed", exc_info=True)
                         continue
 
-            # 4. Deck non-basic removal + common state probes (Energy, Boss, clean Relics, Potions) + Beam-2
-            cards = frame.table(Table.CARDS)
-            seen_rm: set[str] = set()
-            for ri in range(len(cards)):
-                if len(seen_rm) >= 2:
-                    break
-                if int(cards[ri, CardCol.ZONE]) == int(Zone.DECK) and int(cards[ri, CardCol.SEAT]) == 0:
-                    nm = vocab.name("card", int(cards[ri, CardCol.CARD_ID]))
-                    if nm.startswith(("STRIKE", "DEFEND")) or nm in seen_rm:
-                        continue
-                    seen_rm.add(nm)
-                    disp = _card_disp(nm, card_label_fn, int(cards[ri, CardCol.UPGRADE_LEVEL]))
-                    cid_rm = int(cards[ri, CardCol.CARD_ID])
-                    probe_specs.append({
-                        "id": f"rm_deck_{nm.lower()}",
-                        "group": "deck_remove",
-                        "label": f"Remove 1x [{disp}] from deck" if en else f"移出卡组中 1 张 [{disp}]",
-                        "apply": lambda b, cid_val=cid_rm: remove_deck_card_by_id(b, cid_val, count=1),
-                    })
-
+            # 4. Common state probes + 100% Character Pool & 100% Deck Removal + Beam-2
             probe_specs.extend(
                 build_common_state_probes(
                     frame,
@@ -2080,9 +3265,22 @@ def run_event_ablation(
                     include_boss=True,
                     include_relics=True,
                     include_potions=True,
-                    max_relics=2,
+                    max_relics=3,
                     relic_label_fn=relic_label_fn,
                     enc_label_fn=enc_label_fn,
+                )
+            )
+            ev_char = vocab.name("character", int(seats[0, SeatCol.CHARACTER_ID])).upper() if len(seats) > 0 else "IRONCLAD"
+            probe_specs.extend(
+                build_exhaustive_pool_and_deck_probes(
+                    frame,
+                    vocab,
+                    cat,
+                    char_name=ev_char,
+                    add_group="deck_synergy",
+                    id_prefix="ev_deck",
+                    lang=lang,
+                    card_label_fn=card_label_fn,
                 )
             )
             probes: list[dict[str, Any]] = []
@@ -2245,6 +3443,7 @@ def run_map_ablation(
                 u_ru = int(acts[focus_row, ActionCol.SRC_ROW])
 
             masked_nodes_meta: list[dict[str, Any]] = []
+            avoid_nodes_meta: list[dict[str, Any]] = []
             if 0 <= u_top < len(nodes):
                 reach_top = _bfs_reachable_nodes(edges, u_top)
                 reach_ru = _bfs_reachable_nodes(edges, u_ru) if 0 <= u_ru < len(nodes) else set()
@@ -2302,53 +3501,48 @@ def run_map_ablation(
                             "apply": _apply_grp,
                         })
 
-            # 4. Deck power-up probe (2x basic Strike -> 2x class attack/block anchor, with neutral control!)
-            if cat is not None:
-                char_name = vocab.name("character", int(seats[0, SeatCol.CHARACTER_ID])).upper()
-                basic_hit = find_replaceable_basic_row(frame, vocab, min_count=2)
-                if basic_hit is not None:
-                    _, basic_nm = basic_hit
-                    basic_disp = _card_disp(basic_nm, card_label_fn, 0)
-                    anchors = ARCHETYPE_ANCHORS.get(char_name) or ARCHETYPE_ANCHORS["IRONCLAD"]
-                    ctrl_nm = next((c for c in (anchors.get("control") or []) if c != basic_nm and _catalog_has_card(cat, vocab, c)), None)
-                    ctrl_id = None
-                    if ctrl_nm is not None:
-                        ctrl_id = "ctrl_map_rep_2"
-                        ctrl_disp = _card_disp(ctrl_nm, card_label_fn, 0)
+                # 3B. Bidirectional hazard-avoidance masking on runner-up route B (tests if avoiding B's Elites drove picking A!)
+                excl_ru = reach_ru - reach_top
+                ru_elites: list[tuple[int, int, int]] = []
+                for nid in excl_ru:
+                    if not (0 <= nid < len(nodes)):
+                        continue
+                    pt_nm = vocab.name("enum:MapPointType", int(nodes[nid, MapNodeCol.POINT_TYPE]))
+                    if pt_nm == "Elite":
+                        ru_elites.append((int(nodes[nid, MapNodeCol.ROW]), int(nodes[nid, MapNodeCol.COL]), nid))
+                ru_elites.sort()
+                for row_i, col_i, nid in ru_elites[:3]:
+                    floor_disp = row_i + 1
+                    avoid_nodes_meta.append({"node_row": nid, "map_row": row_i, "map_col": col_i, "point_type": "Elite"})
+                    probe_specs.append({
+                        "id": f"map_avoid_elite_r{row_i}_c{col_i}",
+                        "group": "map_avoid",
+                        "label": (
+                            f"Runner-up route F{floor_disp} ({row_i},{col_i}) Elite -> Monster"
+                            if en else f"次选路线下游第 {floor_disp} 行({row_i},{col_i}) 精英改为普通小怪"
+                        ),
+                        "apply": lambda b, ni=nid: mutate_map_node_type(b, vocab, ni, "Monster"),
+                    })
+                if len(ru_elites) >= 2:
+                    ru_e_nids = tuple(nid for _, _, nid in ru_elites)
 
-                        def _apply_mctrl(b: bytes, an: str = ctrl_nm) -> bytes | None:
-                            bh = find_replaceable_basic_row(parse_frame(b, verify_hashes=True), vocab, min_count=2)
-                            return replace_deck_cards(b, vocab, cat, bh[0], an, count=2) if bh is not None else None
+                    def _apply_ru_elites(b: bytes, targets: tuple[int, ...] = ru_e_nids) -> bytes:
+                        cur = b
+                        for ni in targets:
+                            cur = mutate_map_node_type(cur, vocab, ni, "Monster")
+                        return cur
 
-                        probe_specs.append({
-                            "id": ctrl_id,
-                            "group": "control",
-                            "label": f"[Control] 2x {basic_disp} -> 2x {ctrl_disp}" if en else f"[中性对照] 2张{basic_disp} → 2张{ctrl_disp}",
-                            "is_control": True,
-                            "apply": _apply_mctrl,
-                        })
-                    for p_tag in ("attack", "block"):
-                        p_nm = next((c for c in (anchors.get(p_tag) or []) if _catalog_has_card(cat, vocab, c)), None)
-                        if p_nm is None:
-                            continue
-                        p_disp = _card_disp(p_nm, card_label_fn, 0)
+                    probe_specs.append({
+                        "id": "map_avoid_all_ru_elites",
+                        "group": "map_avoid",
+                        "label": (
+                            f"Mask all {len(ru_e_nids)} exclusive Elites on runner-up route -> Monster"
+                            if en else f"次选路线独占的 {len(ru_e_nids)} 个精英全部改为普通小怪"
+                        ),
+                        "apply": _apply_ru_elites,
+                    })
 
-                        def _apply_mpow(b: bytes, an: str = p_nm) -> bytes | None:
-                            bh = find_replaceable_basic_row(parse_frame(b, verify_hashes=True), vocab, min_count=2)
-                            return replace_deck_cards(b, vocab, cat, bh[0], an, count=2) if bh is not None else None
-
-                        probe_specs.append({
-                            "id": f"map_deck_power_{p_tag}",
-                            "group": "deck_power",
-                            "label": (
-                                f"Deck stronger: 2x {basic_disp} -> 2x [{p_disp}]"
-                                if en else f"卡组更强：2张{basic_disp} → 2张 [{p_disp}]"
-                            ),
-                            "control_id": ctrl_id,
-                            "apply": _apply_mpow,
-                        })
-
-            # 5. Common state probes (Energy, Boss, clean Relics, Potions) + Beam-2
+            # 4. Common state probes + 100% Character Pool & 100% Deck Removal + Beam-2
             probe_specs.extend(
                 build_common_state_probes(
                     frame,
@@ -2358,9 +3552,22 @@ def run_map_ablation(
                     include_boss=True,
                     include_relics=True,
                     include_potions=True,
-                    max_relics=2,
+                    max_relics=3,
                     relic_label_fn=relic_label_fn,
                     enc_label_fn=enc_label_fn,
+                )
+            )
+            map_char = vocab.name("character", int(seats[0, SeatCol.CHARACTER_ID])).upper() if len(seats) > 0 else "IRONCLAD"
+            probe_specs.extend(
+                build_exhaustive_pool_and_deck_probes(
+                    frame,
+                    vocab,
+                    cat,
+                    char_name=map_char,
+                    add_group="deck_power",
+                    id_prefix="map_pow",
+                    lang=lang,
+                    card_label_fn=card_label_fn,
                 )
             )
             probes: list[dict[str, Any]] = []
@@ -2384,7 +3591,10 @@ def run_map_ablation(
                 boundaries=boundaries,
                 probes=probes,
                 combo_flips=combo_flips,
-                extra={"tested_downstream_nodes": masked_nodes_meta},
+                extra={
+                    "tested_downstream_nodes": masked_nodes_meta,
+                    "tested_avoidance_nodes": avoid_nodes_meta,
+                },
                 lang=lang,
                 t0=t0,
             )
@@ -2409,12 +3619,13 @@ def run_rest_ablation(
     time_limit: float = 4.0,
     cancelled: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
-    """Run full-auto REST site ablation: exact Rest vs Smith HP flip threshold + Boss/Relic/Potion/Deck probes."""
+    """Run full-auto REST site ablation: exact Rest vs Smith HP flip threshold + Prime-Smith-Already-Upgraded & Relic/Boss probes."""
     t0 = time.perf_counter()
     en = (lang or "").lower().startswith("en")
     eng = getattr(slot, "engine", None)
     if eng is None or not pol_res or not pol_res.get("ok") or not raw_bytes:
         return unavailable_ablation("REST", "no_policy", lang=lang)
+    cat = _resolve_catalog_cards(slot, vocab_dir, catalog_cards)
     scorer = VerifiedReplayScorer(slot, game_id, raw_bytes, pol_res, time_limit=time_limit, cancelled=cancelled)
     try:
         with eng.lock:
@@ -2459,28 +3670,39 @@ def run_rest_ablation(
                     scorer.coverage.failed += 1
 
             probe_specs: list[dict[str, Any]] = []
-            # Remove up to 2 un-upgraded non-basic deck cards (tests if a prime Smith target drives Smith over Rest!)
-            cards = frame.table(Table.CARDS)
-            seen_rm: set[str] = set()
-            for ri in range(len(cards)):
-                if len(seen_rm) >= 2:
-                    break
-                if (
-                    int(cards[ri, CardCol.ZONE]) == int(Zone.DECK)
-                    and int(cards[ri, CardCol.SEAT]) == 0
-                    and int(cards[ri, CardCol.UPGRADE_LEVEL]) == 0
-                ):
-                    nm = vocab.name("card", int(cards[ri, CardCol.CARD_ID]))
-                    if nm.startswith(("STRIKE", "DEFEND", "ASCENDERS_BANE")) or nm in seen_rm:
+            # Test "What if prime Smith target(s) in deck were ALREADY upgraded (+)" (deck size invariant!)
+            for ri, cid_val, nm, _ in prioritize_deck_cards_for_ablation(
+                frame, vocab, cat, only_unupgraded=True, max_cards=3
+            ):
+                disp = _card_disp(nm, card_label_fn, 0)
+                if cat is not None:
+                    try:
+                        _ = upgrade_card_row(raw_bytes, vocab, cat, ri, copies=1)
+                    except Exception:
                         continue
-                    seen_rm.add(nm)
-                    disp = _card_disp(nm, card_label_fn, 0)
-                    cid_rm = int(cards[ri, CardCol.CARD_ID])
+
+                    def _apply_rest_upg(b: bytes, target_cid: int = cid_val) -> bytes | None:
+                        fc = parse_frame(b, verify_hashes=True)
+                        ct = fc.table(Table.CARDS)
+                        for idx_c in range(len(ct)):
+                            if (
+                                int(ct[idx_c, CardCol.ZONE]) == int(Zone.DECK)
+                                and int(ct[idx_c, CardCol.SEAT]) == 0
+                                and int(ct[idx_c, CardCol.POS]) == -1
+                                and int(ct[idx_c, CardCol.CARD_ID]) == target_cid
+                                and int(ct[idx_c, CardCol.UPGRADE_LEVEL]) == 0
+                            ):
+                                try:
+                                    return upgrade_card_row(b, vocab, cat, idx_c, copies=1)
+                                except ValueError:
+                                    continue
+                        return None
+
                     probe_specs.append({
-                        "id": f"rest_rm_deck_{nm.lower()}",
-                        "group": "deck_remove",
-                        "label": f"Without [{disp}] in deck" if en else f"卡组中移除 1 张 [{disp}]",
-                        "apply": lambda b, cid_val=cid_rm: remove_deck_card_by_id(b, cid_val, count=1),
+                        "id": f"rest_upg_deck_{nm.lower()}",
+                        "group": "deck_upgrade",
+                        "label": f"1x [{disp}] in deck already upgraded (+)" if en else f"卡组中 1 张 [{disp}] 已处于升级状态（+）",
+                        "apply": _apply_rest_upg,
                     })
 
             probe_specs.extend(
@@ -2495,6 +3717,19 @@ def run_rest_ablation(
                     max_relics=3,
                     relic_label_fn=relic_label_fn,
                     enc_label_fn=enc_label_fn,
+                )
+            )
+            rest_char = vocab.name("character", int(seats[0, SeatCol.CHARACTER_ID])).upper() if len(seats) > 0 else "IRONCLAD"
+            probe_specs.extend(
+                build_exhaustive_pool_and_deck_probes(
+                    frame,
+                    vocab,
+                    cat,
+                    char_name=rest_char,
+                    add_group="deck_synergy",
+                    id_prefix="rest_deck",
+                    lang=lang,
+                    card_label_fn=card_label_fn,
                 )
             )
             probes: list[dict[str, Any]] = []
@@ -2592,58 +3827,49 @@ def run_card_select_ablation(
                 except TimeoutError:
                     scorer.coverage.failed += 1
 
-            # 2. Gold binary boundary
+            # 2. Smart Gold sensitivity gate -> full binary boundary ONLY if endpoints [0, hi_gold] move scores or flip!
             hi_gold = max(cur_gold + 250, 400)
             try:
-                for bd in binary_search_threshold(
-                    scorer,
-                    lambda g: mutate_seat_gold(raw_bytes, g),
-                    cur_gold,
-                    0,
-                    hi_gold,
-                    a_key=a_key,
-                    action_labels=action_labels,
-                ):
-                    bd["dim"] = "gold"
-                    boundaries.append(bd)
+                ep_vals = [g for g in (0, hi_gold) if g != cur_gold]
+                ep_raws = [mutate_seat_gold(raw_bytes, g) for g in ep_vals]
+                ep_scored = scorer.score_batch(ep_raws) if ep_raws else []
+                scorer.coverage.numeric_points += len(ep_scored)
+                gold_sensitive = any(
+                    sc.top_key != a_key
+                    or float(np.max(np.abs(np.where(np.isfinite(sc.raw_logits) & np.isfinite(base.raw_logits), sc.raw_logits - base.raw_logits, 0.0)))) > 1e-3
+                    for sc in ep_scored
+                )
+                if gold_sensitive:
+                    for bd in binary_search_threshold(
+                        scorer,
+                        lambda g: mutate_seat_gold(raw_bytes, g),
+                        cur_gold,
+                        0,
+                        hi_gold,
+                        a_key=a_key,
+                        action_labels=action_labels,
+                    ):
+                        bd["dim"] = "gold"
+                        boundaries.append(bd)
             except TimeoutError:
                 scorer.coverage.failed += 1
 
-            probe_specs: list[dict[str, Any]] = []
-            # 3. Safe deck synergy additions (using add_deck_cards so existing selectable ACTIONS.SRC_ROW stay intact!)
-            if cat is not None:
-                char_name = vocab.name("character", int(seats[0, SeatCol.CHARACTER_ID])).upper()
-                anchors = ARCHETYPE_ANCHORS.get(char_name) or ARCHETYPE_ANCHORS["IRONCLAD"]
-                ctrl_nm = next((c for c in (anchors.get("control") or []) if _catalog_has_card(cat, vocab, c)), None)
-                ctrl_id = None
-                if ctrl_nm is not None:
-                    ctrl_id = "ctrl_cs_add_2"
-                    ctrl_disp = _card_disp(ctrl_nm, card_label_fn, 0)
-                    probe_specs.append({
-                        "id": ctrl_id,
-                        "group": "control",
-                        "label": f"[Control] +2x {ctrl_disp}" if en else f"[中性对照] 卡组 +2 张 {ctrl_disp}",
-                        "is_control": True,
-                        "apply": lambda b, an=ctrl_nm: add_deck_cards(b, vocab, cat, [(an, 0, 2)]),
-                    })
-                added_tags = 0
-                for tag, cands in anchors.items():
-                    if tag == "control" or added_tags >= 2:
-                        continue
-                    anc_nm = next((c for c in cands if _catalog_has_card(cat, vocab, c)), None)
-                    if anc_nm is None:
-                        continue
-                    anc_disp = _card_disp(anc_nm, card_label_fn, 0)
-                    probe_specs.append({
-                        "id": f"cs_add_{tag}_{anc_nm.lower()}",
-                        "group": "deck_synergy",
-                        "label": f"Deck also has 2x [{anc_disp}]" if en else f"卡组额外拥有 2 张 [{anc_disp}]",
-                        "control_id": ctrl_id,
-                        "apply": lambda b, an=anc_nm: add_deck_cards(b, vocab, cat, [(an, 0, 2)]),
-                    })
-                    added_tags += 1
+            # Extract competing candidate cards A (top) and B (runner-up) directly from SELECT_CARD actions
+            acts = frame.table(Table.ACTIONS)
+            cards = frame.table(Table.CARDS)
+            competing_names: list[str] = []
+            ab_tags: list[str] = []
+            for ai_cand in [base.top_row, focus_row] + [r for r, _ in base.ranked[2:4]]:
+                if 0 <= ai_cand < len(acts) and int(acts[ai_cand, ActionCol.VERB]) == int(Verb.SELECT_CARD) and int(acts[ai_cand, ActionCol.SRC_TABLE]) == int(Table.CARDS):
+                    sr = int(acts[ai_cand, ActionCol.SRC_ROW])
+                    if 0 <= sr < len(cards):
+                        cnm = vocab.name("card", int(cards[sr, CardCol.CARD_ID]))
+                        if cnm not in competing_names:
+                            competing_names.append(cnm)
+                            ab_tags.extend(detect_card_tags(_catalog_card_info(cat, vocab, cnm), cnm))
 
-            # 4. Common state probes (Energy +1, Boss swap, clean Relics, Potions) + Beam-2
+            probe_specs: list[dict[str, Any]] = []
+            # 3. Common state probes (Energy +1, Boss swap, prioritized non-starter Relics, Potions)
             probe_specs.extend(
                 build_common_state_probes(
                     frame,
@@ -2653,9 +3879,24 @@ def run_card_select_ablation(
                     include_boss=True,
                     include_relics=True,
                     include_potions=True,
-                    max_relics=2,
+                    max_relics=3,
                     relic_label_fn=relic_label_fn,
                     enc_label_fn=enc_label_fn,
+                )
+            )
+            # 4. 100% character single-player pool (+1 add so SELECT_CARD action indices stay intact) + 100% safe deck removals
+            cs_char = vocab.name("character", int(seats[0, SeatCol.CHARACTER_ID])).upper() if len(seats) > 0 else "IRONCLAD"
+            probe_specs.extend(
+                build_exhaustive_pool_and_deck_probes(
+                    frame,
+                    vocab,
+                    cat,
+                    char_name=cs_char,
+                    add_group="deck_synergy",
+                    id_prefix="cs",
+                    lang=lang,
+                    card_label_fn=card_label_fn,
+                    force_add_only=True,
                 )
             )
             probes: list[dict[str, Any]] = []
@@ -2671,8 +3912,60 @@ def run_card_select_ablation(
             except TimeoutError:
                 scorer.coverage.failed += 1
 
+            # 6. Sequential 2nd/3rd-choice priority rollout ("If #1 were already handled/excluded, what wins next?")
+            priority_chain: list[dict[str, Any]] = []
+            cur_cs_b = raw_bytes
+            cur_cs_sc: ScoredFrame | None = base
+            for step_i in range(2):
+                if cur_cs_sc is None:
+                    break
+                c_acts = cur_cs_sc.frame.table(Table.ACTIONS)
+                n_sel = sum(1 for i in range(len(c_acts)) if int(c_acts[i, ActionCol.VERB]) == int(Verb.SELECT_CARD))
+                if n_sel < 2:
+                    break
+                tr = cur_cs_sc.top_row
+                if int(c_acts[tr, ActionCol.VERB]) != int(Verb.SELECT_CARD):
+                    break
+                c_cards = cur_cs_sc.frame.table(Table.CARDS)
+                sr_cur = int(c_acts[tr, ActionCol.SRC_ROW])
+                if step_i == 0 and tr < len(action_labels):
+                    ex_lbl = action_labels[tr]
+                elif 0 <= sr_cur < len(c_cards):
+                    ex_lbl = _card_disp(vocab.name("card", int(c_cards[sr_cur, CardCol.CARD_ID])), card_label_fn, int(c_cards[sr_cur, CardCol.UPGRADE_LEVEL]))
+                else:
+                    ex_lbl = cur_cs_sc.top_key
+                try:
+                    nxt_cs_b = exclude_card_select_action(cur_cs_b, tr)
+                    nxt_cs_sc = scorer.score_single(nxt_cs_b)
+                    n_tr = nxt_cs_sc.top_row
+                    n_base_idx = base.key_to_row.get(nxt_cs_sc.top_key, -1)
+                    if 0 <= n_base_idx < len(action_labels):
+                        nxt_lbl = action_labels[n_base_idx]
+                    else:
+                        nc_acts = nxt_cs_sc.frame.table(Table.ACTIONS)
+                        nc_cards = nxt_cs_sc.frame.table(Table.CARDS)
+                        nsr = int(nc_acts[n_tr, ActionCol.SRC_ROW]) if int(nc_acts[n_tr, ActionCol.SRC_TABLE]) == int(Table.CARDS) else -1
+                        nxt_lbl = (
+                            _card_disp(vocab.name("card", int(nc_cards[nsr, CardCol.CARD_ID])), card_label_fn, int(nc_cards[nsr, CardCol.UPGRADE_LEVEL]))
+                            if 0 <= nsr < len(nc_cards) else nxt_cs_sc.top_key
+                        )
+                    priority_chain.append({
+                        "step": step_i + 1,
+                        "excluded_label": ex_lbl,
+                        "next_top_label": nxt_lbl,
+                        "next_top_prob": round(float(nxt_cs_sc.top_prob), 4),
+                    })
+                    cur_cs_b = nxt_cs_b
+                    cur_cs_sc = nxt_cs_sc
+                except TimeoutError:
+                    scorer.coverage.failed += 1
+                    break
+                except Exception:
+                    log.debug("CARD_SELECT priority rollout skipped at step %d", step_i + 1, exc_info=True)
+                    break
+
             sub_kind = int(frame.gvals[G.KIND_SUB])
-            return build_unified_ablation_report(
+            rep = build_unified_ablation_report(
                 screen_kind="CARD_SELECT",
                 scorer=scorer,
                 action_labels=action_labels,
@@ -2680,10 +3973,22 @@ def run_card_select_ablation(
                 boundaries=boundaries,
                 probes=probes,
                 combo_flips=combo_flips,
-                extra={"kind_sub": sub_kind},
+                extra={
+                    "kind_sub": sub_kind,
+                    "competing_cards": competing_names[:2],
+                    "priority_chain": priority_chain,
+                },
                 lang=lang,
                 t0=t0,
             )
+            if priority_chain:
+                first_p = priority_chain[0]
+                tail_zh = " → ".join(f"[{p['next_top_label']}]({p['next_top_prob']*100:.0f}%)" for p in priority_chain)
+                tail_en = " -> ".join(f"[{p['next_top_label']}]({p['next_top_prob']*100:.0f}%)" for p in priority_chain)
+                rep["bullets_zh"].append(f"顺位递补推演：若首选 [{first_p['excluded_label']}] 已处理/不可选 → 递补顺位 {tail_zh}")
+                rep["bullets_en"].append(f"Priority fallback if [{first_p['excluded_label']}] is excluded -> {tail_en}")
+                rep["bullets"] = rep["bullets_en"] if en else rep["bullets_zh"]
+            return rep
     except Exception as exc:
         log.warning("CARD_SELECT ablation failed: %s: %s", type(exc).__name__, exc)
         return unavailable_ablation("CARD_SELECT", f"error:{type(exc).__name__}", lang=lang)
@@ -2697,6 +4002,7 @@ def run_combat_ablation(
     action_labels: list[str],
     *,
     relic_label_fn: Callable[[str], str] | None = None,
+    monster_label_fn: Callable[[str], str] | None = None,
     lang: str = "zh",
     time_limit: float = 3.5,
     cancelled: Callable[[], bool] | None = None,
@@ -2770,7 +4076,7 @@ def run_combat_ablation(
                 except TimeoutError:
                     scorer.coverage.failed += 1
 
-            # 3. Tactical combat probes: Energy +1, Enemy lethal window, Potion clear, Relic removal
+            # 3. Tactical combat probes: Turn Energy +1 / -1, Multi-Enemy Target-Aware lethal/full HP, Potion clear, prioritized Relics
             probe_specs: list[dict[str, Any]] = []
             if 0 <= cur_energy < 10:
                 probe_specs.append({
@@ -2779,30 +4085,76 @@ def run_combat_ablation(
                     "label": f"Turn energy {cur_energy} -> {cur_energy + 1}" if en else f"本回合能量 {cur_energy} → {cur_energy + 1}",
                     "apply": lambda b, ne=cur_energy + 1: mutate_combat_state(b, player_energy=ne),
                 })
+            if cur_energy >= 1:
+                probe_specs.append({
+                    "id": "combat_energy_minus_1",
+                    "group": "energy",
+                    "label": f"Turn energy {cur_energy} -> {cur_energy - 1}" if en else f"本回合少 1 点能量（{cur_energy} → {cur_energy - 1}）",
+                    "apply": lambda b, ne=cur_energy - 1: mutate_combat_state(b, player_energy=ne),
+                })
 
             creatures = frame.table(Table.CREATURES)
-            enemy_rows = [
+            acts = frame.table(Table.ACTIONS)
+            alive_enemies = [
                 i for i in range(len(creatures))
                 if int(creatures[i, CreatureCol.KIND]) == int(CreatureKind.ENEMY) and int(creatures[i, CreatureCol.HP]) > 0
             ]
-            if enemy_rows:
-                er = enemy_rows[0]
-                ehp = int(creatures[er, CreatureCol.HP])
-                emax = int(creatures[er, CreatureCol.MAX_HP])
-                if ehp > 6:
-                    probe_specs.append({
-                        "id": f"combat_enemy_low_hp_{er}",
-                        "group": "enemy_hp",
-                        "label": f"Target enemy HP {ehp} -> 5 (lethal range)" if en else f"目标敌人血量降至 5 HP（原 {ehp}，斩杀线）",
-                        "apply": lambda b, row_e=er: mutate_combat_state(b, enemy_row=row_e, enemy_hp=5),
-                    })
-                if ehp < emax:
-                    probe_specs.append({
-                        "id": f"combat_enemy_full_hp_{er}",
-                        "group": "enemy_hp",
-                        "label": f"Target enemy full HP ({emax})" if en else f"目标敌人满血（{emax} HP）",
-                        "apply": lambda b, row_e=er, mh=emax: mutate_combat_state(b, enemy_row=row_e, enemy_hp=mh),
-                    })
+            if alive_enemies:
+                dmg_by_enemy: dict[int, int] = {er: 0 for er in alive_enemies}
+                for ii in range(len(intents)):
+                    orow = int(intents[ii, IntentCol.OWNER_ROW])
+                    dmg = int(intents[ii, IntentCol.DMG_SEAT0])
+                    hits = max(1, int(intents[ii, IntentCol.HITS]))
+                    if orow in dmg_by_enemy and dmg > 0:
+                        dmg_by_enemy[orow] += dmg * hits
+
+                # Prioritize enemies targeted by top action A & runner-up B first, then highest-threat enemies (up to 3)
+                prio_enemies: list[int] = []
+                for ai_t in (base.top_row, focus_row):
+                    if 0 <= ai_t < len(acts):
+                        tgt = int(acts[ai_t, ActionCol.TGT_ROW])
+                        if tgt in dmg_by_enemy and tgt not in prio_enemies:
+                            prio_enemies.append(tgt)
+                rem_enemies = sorted(
+                    [er for er in alive_enemies if er not in prio_enemies],
+                    key=lambda er: (-dmg_by_enemy.get(er, 0), int(creatures[er, CreatureCol.HP]), er),
+                )
+                prio_enemies.extend(rem_enemies)
+
+                model_counts: dict[int, int] = {}
+                for er in alive_enemies:
+                    mid = int(creatures[er, CreatureCol.MODEL_ID])
+                    model_counts[mid] = model_counts.get(mid, 0) + 1
+
+                for er in prio_enemies[:3]:
+                    ehp = int(creatures[er, CreatureCol.HP])
+                    emax = int(creatures[er, CreatureCol.MAX_HP])
+                    mid = int(creatures[er, CreatureCol.MODEL_ID])
+                    m_raw = vocab.name("monster", mid) if mid > 1 else ""
+                    m_disp = (
+                        monster_label_fn(m_raw)
+                        if (m_raw and callable(monster_label_fn))
+                        else (m_raw or ("Enemy" if en else "目标敌人"))
+                    )
+                    if model_counts.get(mid, 0) >= 2:
+                        m_disp = f"{m_disp}#{int(creatures[er, CreatureCol.POS]) + 1}"
+                    if ehp > 6:
+                        probe_specs.append({
+                            "id": f"combat_enemy_low_hp_{er}",
+                            "group": "enemy_hp",
+                            "label": (
+                                f"[{m_disp}] HP {ehp} -> 5 (lethal range)"
+                                if en else f"[{m_disp}] 血量降至 5 HP（原 {ehp}，斩杀线）"
+                            ),
+                            "apply": lambda b, row_e=er: mutate_combat_state(b, enemy_row=row_e, enemy_hp=5),
+                        })
+                    if ehp < emax:
+                        probe_specs.append({
+                            "id": f"combat_enemy_full_hp_{er}",
+                            "group": "enemy_hp",
+                            "label": f"[{m_disp}] full HP ({emax})" if en else f"[{m_disp}] 处于满血（{emax} HP）",
+                            "apply": lambda b, row_e=er, mh=emax: mutate_combat_state(b, enemy_row=row_e, enemy_hp=mh),
+                        })
 
             # Cleanly clear owned potions if carrying (never adds invalid USE_POTION actions!)
             pots = frame.table(Table.POTIONS)
@@ -2818,7 +4170,7 @@ def run_combat_ablation(
                     "apply": lambda b: clear_owned_potions(b),
                 })
 
-            # Clean relic removal (up to 2 owned relics)
+            # Clean relic removal (up to 3 prioritized non-starter combat relics)
             probe_specs.extend(
                 build_common_state_probes(
                     frame,
@@ -2828,7 +4180,7 @@ def run_combat_ablation(
                     include_boss=False,
                     include_relics=True,
                     include_potions=False,
-                    max_relics=2,
+                    max_relics=3,
                     relic_label_fn=relic_label_fn,
                 )
             )
@@ -2867,6 +4219,120 @@ def run_combat_ablation(
         return unavailable_ablation("COMBAT", f"error:{type(exc).__name__}", lang=lang)
 
 
+def run_generic_macro_ablation(
+    screen_name: str,
+    expected_kind: int,
+    slot: Any,
+    game_id: str,
+    raw_bytes: bytes,
+    pol_res: dict[str, Any] | None,
+    action_labels: list[str],
+    *,
+    vocab_dir: Path | None = None,
+    catalog_cards: dict[str, list[dict[str, Any]]] | None = None,
+    focus_action_idx: int | None = None,
+    card_label_fn: Callable[[str, int], str] | None = None,
+    relic_label_fn: Callable[[str], str] | None = None,
+    enc_label_fn: Callable[[str], str] | None = None,
+    lang: str = "zh",
+    time_limit: float = 4.0,
+    cancelled: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    """Run Scheme B exhaustive character-pool + deck-removal + HP/state ablation for REWARD, TREASURE, BUNDLE, CONFIRM."""
+    t0 = time.perf_counter()
+    eng = getattr(slot, "engine", None)
+    if eng is None or not pol_res or not pol_res.get("ok") or not raw_bytes:
+        return unavailable_ablation(screen_name, "no_policy", lang=lang)
+    cat = _resolve_catalog_cards(slot, vocab_dir, catalog_cards)
+    scorer = VerifiedReplayScorer(slot, game_id, raw_bytes, pol_res, time_limit=time_limit, cancelled=cancelled)
+    try:
+        with eng.lock:
+            if not scorer.open():
+                return unavailable_ablation(screen_name, scorer.unavailable_reason or "unavailable", lang=lang)
+            assert scorer.base_scored is not None
+            base = scorer.base_scored
+            frame = base.frame
+            if int(frame.kind) != int(expected_kind) or int(frame.gvals[G.IN_COMBAT]) != 0 or len(base.ranked) < 2:
+                return unavailable_ablation(screen_name, "unsupported_screen", lang=lang)
+
+            vocab = scorer.vocab
+            a_key = base.top_key
+            focus_row = (
+                focus_action_idx
+                if (focus_action_idx is not None and focus_action_idx != base.top_row and focus_action_idx in base.row_to_key)
+                else base.ranked[1][0]
+            )
+            b_key = base.row_to_key.get(focus_row)
+            seats = frame.table(Table.SEATS)
+            cur_hp = int(seats[0, SeatCol.HP]) if len(seats) > 0 else 0
+            max_hp = int(seats[0, SeatCol.MAX_HP]) if len(seats) > 0 else 0
+
+            boundaries: list[dict[str, Any]] = []
+            if 1 <= cur_hp <= max_hp <= 512 and max_hp > 1:
+                try:
+                    for bd in binary_search_threshold(
+                        scorer,
+                        lambda h: mutate_seat_hp(raw_bytes, h),
+                        cur_hp,
+                        1,
+                        max_hp,
+                        a_key=a_key,
+                        action_labels=action_labels,
+                    ):
+                        bd["dim"] = "hp"
+                        boundaries.append(bd)
+                except TimeoutError:
+                    scorer.coverage.failed += 1
+
+            probe_specs = build_common_state_probes(
+                frame,
+                vocab,
+                lang=lang,
+                include_energy=True,
+                include_boss=True,
+                include_relics=True,
+                include_potions=True,
+                max_relics=3,
+                relic_label_fn=relic_label_fn,
+                enc_label_fn=enc_label_fn,
+            )
+            char_name = vocab.name("character", int(seats[0, SeatCol.CHARACTER_ID])).upper() if len(seats) > 0 else "IRONCLAD"
+            probe_specs.extend(
+                build_exhaustive_pool_and_deck_probes(
+                    frame,
+                    vocab,
+                    cat,
+                    char_name=char_name,
+                    add_group="deck_synergy",
+                    id_prefix=f"{screen_name.lower()}_deck",
+                    lang=lang,
+                    card_label_fn=card_label_fn,
+                )
+            )
+            probes, combo_flips = evaluate_probes_with_beam2(
+                scorer,
+                probe_specs,
+                a_key=a_key,
+                b_key=b_key,
+                action_labels=action_labels,
+                mut_label_fn=lambda sc, r: _label_mutated_action(sc, r, vocab, card_label_fn, lang=lang),
+            )
+            return build_unified_ablation_report(
+                screen_kind=screen_name,
+                scorer=scorer,
+                action_labels=action_labels,
+                focus_idx=focus_row,
+                boundaries=boundaries,
+                probes=probes,
+                combo_flips=combo_flips,
+                lang=lang,
+                t0=t0,
+            )
+    except Exception as exc:
+        log.warning("%s ablation failed: %s: %s", screen_name, type(exc).__name__, exc)
+        return unavailable_ablation(screen_name, f"error:{type(exc).__name__}", lang=lang)
+
+
 def run_screen_ablation(
     kind_val: int,
     slot: Any,
@@ -2883,10 +4349,16 @@ def run_screen_ablation(
     potion_label_fn: Callable[[str], str] | None = None,
     enc_label_fn: Callable[[str], str] | None = None,
     lang: str = "zh",
-    time_limit: float = 4.0,
+    time_limit: float | None = None,
     cancelled: Callable[[], bool] | None = None,
+    shared_raw_cache: dict[Any, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Unified screen dispatcher for automatic counterfactual ablation."""
+    eff_limit = (
+        float(time_limit)
+        if time_limit is not None
+        else default_time_limit_for_slot(slot, is_shop=(kind_val == int(Kind.SHOP)))
+    )
     if kind_val == int(Kind.CARD_REWARD):
         return run_card_reward_ablation(
             slot,
@@ -2901,8 +4373,9 @@ def run_screen_ablation(
             relic_label_fn=relic_label_fn,
             enc_label_fn=enc_label_fn,
             lang=lang,
-            time_limit=time_limit,
+            time_limit=eff_limit,
             cancelled=cancelled,
+            shared_raw_cache=shared_raw_cache,
         )
     if kind_val == int(Kind.SHOP):
         return run_shop_ablation(
@@ -2918,7 +4391,7 @@ def run_screen_ablation(
             potion_label_fn=potion_label_fn,
             enc_label_fn=enc_label_fn,
             lang=lang,
-            time_limit=max(time_limit, 4.5),
+            time_limit=max(eff_limit, 4.5),
             cancelled=cancelled,
         )
     if kind_val == int(Kind.EVENT):
@@ -2934,7 +4407,7 @@ def run_screen_ablation(
             relic_label_fn=relic_label_fn,
             enc_label_fn=enc_label_fn,
             lang=lang,
-            time_limit=time_limit,
+            time_limit=eff_limit,
             cancelled=cancelled,
         )
     if kind_val == int(Kind.MAP):
@@ -2950,7 +4423,7 @@ def run_screen_ablation(
             relic_label_fn=relic_label_fn,
             enc_label_fn=enc_label_fn,
             lang=lang,
-            time_limit=time_limit,
+            time_limit=eff_limit,
             cancelled=cancelled,
         )
     if kind_val == int(Kind.REST):
@@ -2966,7 +4439,7 @@ def run_screen_ablation(
             relic_label_fn=relic_label_fn,
             enc_label_fn=enc_label_fn,
             lang=lang,
-            time_limit=time_limit,
+            time_limit=eff_limit,
             cancelled=cancelled,
         )
     if kind_val == int(Kind.CARD_SELECT):
@@ -2982,7 +4455,32 @@ def run_screen_ablation(
             relic_label_fn=relic_label_fn,
             enc_label_fn=enc_label_fn,
             lang=lang,
-            time_limit=time_limit,
+            time_limit=eff_limit,
+            cancelled=cancelled,
+        )
+    macro_extra_kinds = {
+        int(Kind.REWARD): "REWARD",
+        int(Kind.TREASURE): "TREASURE",
+        int(Kind.BUNDLE): "BUNDLE",
+        int(Kind.CONFIRM): "CONFIRM",
+    }
+    if kind_val in macro_extra_kinds:
+        return run_generic_macro_ablation(
+            macro_extra_kinds[kind_val],
+            kind_val,
+            slot,
+            game_id,
+            raw_bytes,
+            pol_res,
+            action_labels,
+            vocab_dir=vocab_dir,
+            catalog_cards=catalog_cards,
+            focus_action_idx=focus_action_idx,
+            card_label_fn=card_label_fn,
+            relic_label_fn=relic_label_fn,
+            enc_label_fn=enc_label_fn,
+            lang=lang,
+            time_limit=eff_limit,
             cancelled=cancelled,
         )
     return None

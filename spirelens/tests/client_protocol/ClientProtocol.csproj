@@ -7,6 +7,7 @@
     <RestoreConfigFile>$(MSBuildThisFileDirectory)../../mod/NuGet.Config</RestoreConfigFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../mod/src/Config.cs" Link="Config.cs" />
     <Compile Include="../../mod/src/Net/LensClient.cs" Link="LensClient.cs" />
     <Compile Include="../../mod/src/Ui/PredictionDisplay.cs" Link="PredictionDisplay.cs" />
   </ItemGroup>

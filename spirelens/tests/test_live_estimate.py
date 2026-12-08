@@ -109,6 +109,39 @@ class LiveTest(unittest.TestCase):
             self.assertGreaterEqual(a["loss_q90_coverage"], 0.85)
             self.assertLessEqual(a["loss_q90_coverage"], 0.95)
 
+    def test_non_combat_screen_with_in_combat_flag_omits_combat_payload(self):
+        ckpt = ROOT / "models/RadarNet_v21_IRONCLAD.pt"
+        if not ckpt.is_file():
+            self.skipTest("RadarNet_v21_IRONCLAD.pt not installed")
+        import numpy as np
+        import frame_mutator as fm
+        import spirelens_server as srv
+        from spire.schema import G, Kind, Table
+
+        rt = srv.SpireLensRuntime(ROOT / "vocab", [ckpt], device="cpu", num_threads=2)
+        with gzip.open(ROOT / "tests/phase2_sample_frames.json.gz", "rt", encoding="utf8") as f:
+            obs = json.load(f)["COMBAT"]
+        raw_combat = base64.b64decode(obs.get("raw_b64") or obs["frame_b64"])
+        res_combat = rt._handle_infer(
+            {"op": "infer", "id": 1, "game": "t_combat", "wishlist": False, "attribution": False},
+            raw_combat,
+        )
+        self.assertEqual(res_combat["screen_kind"], "COMBAT")
+        self.assertIsNotNone(res_combat["combat"])
+
+        # Simulate mid-combat CARD_SELECT where G.IN_COMBAT is still 1.
+        gvals = np.array(self.frame.gvals, dtype="<i4")
+        gvals[G.KIND] = int(Kind.CARD_SELECT)
+        self.assertNotEqual(int(gvals[G.IN_COMBAT]), 0)
+        tables = [self.frame.table(t).copy() for t in range(len(Table))]
+        raw_select = fm._pack_frame(self.frame, gvals, tables)
+        res_select = rt._handle_infer(
+            {"op": "infer", "id": 2, "game": "t_combat", "wishlist": False, "attribution": False},
+            raw_select,
+        )
+        self.assertEqual(res_select["screen_kind"], "CARD_SELECT")
+        self.assertIsNone(res_select["combat"])
+
 
 if __name__ == "__main__":
     unittest.main()

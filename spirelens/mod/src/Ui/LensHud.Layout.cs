@@ -109,8 +109,9 @@ public sealed partial class LensHud
 
     public void ApplyLanguage()
     {
-        _titleLbl.TooltipText = T($"SpireLens v{Entry.Version} — 按住拖动位置，双击展开/收起",
-            $"SpireLens v{Entry.Version} — Drag to move, double-click to expand");
+        _titleLbl.TooltipText = T(
+            $"SpireLens v{Entry.Version} — 拖动移动，双击展开；{_cfg.ToggleKey} 隐藏/显示 · {_cfg.ToggleExpandKey} 展开 · {_cfg.ToggleHighlightKey} 高亮 · {_cfg.ScreenshotKey} 截图",
+            $"SpireLens v{Entry.Version} — Drag to move, double-click to expand; {_cfg.ToggleKey} Toggle · {_cfg.ToggleExpandKey} Expand · {_cfg.ToggleHighlightKey} Overlays · {_cfg.ScreenshotKey} Shot");
         _exportBtn.Text = T("导出考题", "Export");
         _scaleBtn.Text = BuildScaleLabel();
         _langBtn.Text = Labels.Chinese ? "中" : "EN";
@@ -122,7 +123,7 @@ public sealed partial class LensHud
             ? T("打开本局心愿与牌组面板", "Open run wishlist & deck tab")
             : T($"打开本局心愿与牌组面板 ({_cfg.CycleTabKey})", $"Open run wishlist & deck tab ({_cfg.CycleTabKey})");
         _exportBtn.TooltipText = T("导出当前局面快照到本机", "Export this observation snapshot locally");
-        _highlightBtn.TooltipText = T("开关画面悬浮高亮", "Toggle in-world overlays");
+        _highlightBtn.TooltipText = T($"开关画面悬浮高亮 ({_cfg.ToggleHighlightKey})", $"Toggle in-world overlays ({_cfg.ToggleHighlightKey})");
         _scaleBtn.TooltipText = T("调整面板字号", "Cycle HUD scale");
         if (_lastReply != null && !_isIdle) ScheduleRender();
         else FitPanelSize();

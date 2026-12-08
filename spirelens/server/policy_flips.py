@@ -26,12 +26,27 @@ from advisor_explain import (
     format_share,
 )
 from attribution import _clone_mutate_seat, _clone_remove_one_relic, _patch_table_hash
+from ablation_engine import (
+    _catalog_card_info,
+    _catalog_has_card,
+    _pick_mechanism_anchors_for_offers,
+    ARCHETYPE_ANCHORS,
+    count_replaceable_basics,
+    detect_card_tags,
+    frame_cache_key,
+    prioritize_deck_cards_for_ablation,
+    prioritize_owned_relics,
+)
 from frame_mutator import (
     add_deck_cards,
     load_card_catalog,
     mutate_boss_encounter,
     mutate_max_energy,
     mutate_relic_counter,
+    remove_deck_card_by_id,
+    remove_deck_cards,
+    remove_relic_by_id,
+    replace_basic_deck_cards,
     replace_deck_cards,
     swap_potion_slots,
     upgrade_card_row,
@@ -412,6 +427,7 @@ def _build_controlled_probes(
     *,
     card_label=None,
     enc_label=None,
+    relic_label=None,
     en: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """Build deterministic, schema-validated P1 input-hypothesis probes from the unmodified frame."""
@@ -538,7 +554,83 @@ def _build_controlled_probes(
             try_add("silent_add_acrobatics", "deck_add", f"牌组加 2 张{ac}", f"+2 {ac} in deck",
                     lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [("ACROBATICS", 0, 2)]))
 
-    # 3. Basic Strike / Defend balance controls (for all 6 classes if not already added).
+    # 3. Unified 1-card all-6-class mechanism-anchor & prioritized removal probes (shared cache w/ ablation_engine)
+    #    Keep Silent Accuracy suite unchanged above; for all other rewards, run 1-card equal-deck-size replacement first!
+    is_silent_accuracy = (role == "SILENT" and "ACCURACY" in offer_cids)
+    if not is_silent_accuracy:
+        char_name, anchors, offered_names = _pick_mechanism_anchors_for_offers(frame, vocab, catalog_cards, max_anchors=3)
+        n_basics, basic_nm = count_replaceable_basics(frame, vocab)
+        ctrl_candidates = ARCHETYPE_ANCHORS.get(char_name, {}).get("control") or []
+        if n_basics >= 1 and basic_nm:
+            bdisp = cname(basic_nm, 0)
+            ctrl_nm = next((c for c in ctrl_candidates if c != basic_nm and _catalog_has_card(catalog_cards, vocab, c)), None)
+            if ctrl_nm is not None:
+                cdisp = cname(ctrl_nm, 0)
+                try_add(
+                    "ctrl_deck_rep1",
+                    "deck_control",
+                    f"对照：1张{bdisp} → 1张{cdisp}",
+                    f"Control: 1x {bdisp} -> 1x {cdisp}",
+                    lambda an=ctrl_nm: replace_basic_deck_cards(raw_bytes, vocab, catalog_cards, an, count=1),
+                )
+            for tag, anc_nm in anchors:
+                adisp = cname(anc_nm, 0)
+                try_add(
+                    f"deck_rep1_{tag}_{anc_nm.lower()}",
+                    "deck_replace",
+                    f"卡组已有 1 张{adisp}（替换 1 张{bdisp}）",
+                    f"Deck has 1x {adisp} (replacing 1x {bdisp})",
+                    lambda an=anc_nm: replace_basic_deck_cards(raw_bytes, vocab, catalog_cards, an, count=1),
+                )
+            has_basics_added = True
+        else:
+            ctrl_nm = next((c for c in ctrl_candidates if _catalog_has_card(catalog_cards, vocab, c)), None)
+            if ctrl_nm is not None:
+                cdisp = cname(ctrl_nm, 0)
+                try_add(
+                    "ctrl_deck_add1",
+                    "deck_control",
+                    f"对照：牌组加 1 张{cdisp}",
+                    f"Control: +1 {cdisp}",
+                    lambda an=ctrl_nm: add_deck_cards(raw_bytes, vocab, catalog_cards, [(an, 0, 1)]),
+                )
+            for tag, anc_nm in anchors:
+                adisp = cname(anc_nm, 0)
+                try_add(
+                    f"deck_add1_{tag}_{anc_nm.lower()}",
+                    "deck_add",
+                    f"牌组加 1 张{adisp}",
+                    f"+1 {adisp} in deck",
+                    lambda an=anc_nm: add_deck_cards(raw_bytes, vocab, catalog_cards, [(an, 0, 1)]),
+                )
+            has_basics_added = True
+
+        # Prioritized high-impact deck card removal & non-starter relic removal (all 6 classes)
+        offer_tags: list[str] = []
+        for onm in offered_names:
+            offer_tags.extend(detect_card_tags(_catalog_card_info(catalog_cards, vocab, onm), onm))
+        for ri_rm, _cid_rm, nm_rm, upg_rm in prioritize_deck_cards_for_ablation(
+            frame, vocab, catalog_cards, target_tags=offer_tags, max_cards=2
+        ):
+            rdisp_c = cname(nm_rm, upg_rm)
+            rm_suf = f"_{upg_rm}" if upg_rm > 0 else ""
+            try_add(
+                f"rm_deck_{nm_rm.lower()}{rm_suf}_r{ri_rm}",
+                "deck_remove",
+                f"移出卡组中 1 张{rdisp_c}",
+                f"Remove 1x {rdisp_c} from deck",
+                lambda r_idx=ri_rm: remove_deck_cards(raw_bytes, r_idx, count=1),
+            )
+        for _, rid_rm, rnm_rm in prioritize_owned_relics(frame, vocab, max_relics=2):
+            rdisp_r = relic_label(rnm_rm) if callable(relic_label) else rnm_rm.replace("_", " ").title()
+            try_add(
+                f"rm_relic_{rnm_rm.lower()}",
+                "relic",
+                f"移除遗物{rdisp_r}",
+                f"Without relic {rdisp_r}",
+                lambda rv=rid_rm: remove_relic_by_id(raw_bytes, rv),
+            )
+
     if not has_basics_added and vocab.id("card", strike_id) > 1 and vocab.id("card", defend_id) > 1:
         sname = cname(strike_id, 0)
         dname = cname(defend_id, 0)
@@ -772,8 +864,18 @@ def _build_per_action_summaries(
                     f"{hp_nearest['hp']} HP{sp}" if en else f"{hp_nearest['hp']} 血{sp}"
                 )
             if flipped_probes:
-                # Prefer non-control meaningful probes first (upgrade_offer, producer_swap, deck_replace, deck_add, energy, boss).
-                pref_order = {"upgrade_offer": 0, "producer_swap": 1, "deck_replace": 2, "deck_add": 3, "upgrade_deck": 4, "energy": 5, "boss": 6}
+                # Prefer non-control meaningful probes first (upgrade_offer, producer_swap, deck_replace, deck_add, upgrade_deck, energy, boss, relic, deck_remove).
+                pref_order = {
+                    "upgrade_offer": 0,
+                    "producer_swap": 1,
+                    "deck_replace": 2,
+                    "deck_add": 3,
+                    "upgrade_deck": 4,
+                    "energy": 5,
+                    "boss": 6,
+                    "relic": 7,
+                    "deck_remove": 8,
+                }
                 flipped_probes.sort(key=lambda r: pref_order.get(r["group"], 9))
                 switch_bits.append(flipped_probes[0]["label"])
             if switch_bits:
@@ -919,7 +1021,9 @@ def verify_reward_flips(
     cancelled=None,
     card_label=None,
     enc_label=None,
+    relic_label=None,
     vocab_dir: Path | None = None,
+    shared_raw_cache: dict[Any, Any] | None = None,
 ):
     """Replay only the matching live policy decision; return JSON-safe, bounded evidence."""
     en = normalize_lang(lang) == "en"
@@ -963,6 +1067,29 @@ def verify_reward_flips(
             if time.monotonic() >= deadline or (cancelled is not None and cancelled()):
                 return _unavailable(en, "timeout")
 
+            def _record_shared(pf, acts_out: list[dict[str, Any]], *, single_verified: bool) -> None:
+                if shared_raw_cache is None:
+                    return
+                n_a = int(pf.n_actions)
+                rl_arr = np.full(n_a, -np.inf, dtype=np.float64)
+                pr_arr = np.zeros(n_a, dtype=np.float64)
+                ban_set: set[int] = set()
+                for a_item in acts_out:
+                    r_i = int(a_item["row"])
+                    if 0 <= r_i < n_a:
+                        rl_arr[r_i] = float(a_item.get("logit", -np.inf))
+                        pr_arr[r_i] = float(a_item.get("prob", 0.0))
+                        if a_item.get("banned"):
+                            ban_set.add(r_i)
+                ck = frame_cache_key(pf)
+                prev_sv = bool((shared_raw_cache.get(ck) or {}).get("single_verified", False))
+                shared_raw_cache[ck] = {
+                    "raw_logits": rl_arr,
+                    "probs": pr_arr,
+                    "banned": ban_set,
+                    "single_verified": bool(single_verified or prev_sv),
+                }
+
             # --- P0.3 Unmodified Baseline Self-Check (single-frame shadow replay) ---
             def probe_single(raw: bytes, *, expected_overrides: dict[int, str] | None = None, require_same_mask: bool = True):
                 if time.monotonic() >= deadline or (cancelled is not None and cancelled()):
@@ -971,6 +1098,7 @@ def verify_reward_flips(
                 if not resp["ok"] or resp.get("character_mismatch") or resp["model_file"] != pol_res["model_file"]:
                     raise ValueError("model mismatch")
                 pf = parse_frame(raw, verify_hashes=True)
+                _record_shared(pf, resp["actions"], single_verified=True)
                 p_ids = extract_action_identities(pf, vocab)
                 mapping, align_info = align_action_identities(
                     base_ids, p_ids, required_rows=rows, expected_key_overrides=expected_overrides
@@ -1030,7 +1158,7 @@ def verify_reward_flips(
 
             # --- Fast Verified Batched Scorer (used only when public_history=False & exact match verified) ---
             m = engine.model
-            use_batched = (not m.tok.config.public_history) and (not m.device.type == "cuda")
+            use_batched = (not m.tok.config.public_history)
 
             def _score_batch_raw(raw_list: list[bytes]) -> list[tuple[np.ndarray, np.ndarray, list[dict[str, Any]]]]:
                 """Run batched SpireNet forward + per-item forked CycleBan + UXGuard (peek=True)."""
@@ -1050,8 +1178,10 @@ def verify_reward_flips(
                         per_cyc_bans.append(set())
                 batch = m.tok.collate_encoded(enc, 0, len(parsed))
                 dev_batch = slot._infer.batch_to(batch, m.device, non_blocking=False)
+                bf16_fn = getattr(slot._infer, "_bf16_autocast_enabled", None)
+                use_bf16 = bool(bf16_fn(m.device)) if callable(bf16_fn) else (m.device.type == "cuda" and torch.cuda.is_bf16_supported())
                 m.raw_score_box[0] = None
-                with torch.inference_mode():
+                with torch.inference_mode(), torch.autocast(m.device.type, dtype=torch.bfloat16, enabled=use_bf16):
                     out = m.net(dev_batch)
                     raw_score_t = m.raw_score_box[0]
                 m.raw_score_box[0] = None
@@ -1088,6 +1218,7 @@ def verify_reward_flips(
                         p_v = 0.0 if is_b else float(probs[r_i])
                         acts_out.append({"row": r_i, "prob": p_v, "logit": z_v, "delta_logit": z_v - z_max, "banned": is_b})
                     acts_out.sort(key=lambda item: (item["banned"], -item["prob"], -item["logit"], item["row"]))
+                    _record_shared(f_i, acts_out, single_verified=False)
                     results_out.append((rl, probs, acts_out))
                 return results_out
 
@@ -1097,11 +1228,15 @@ def verify_reward_flips(
                     test_b = _score_batch_raw([frame_bytes, frame_bytes])
                     b_probs = {a["row"]: a["prob"] for a in test_b[0][2]}
                     b_logits = {a["row"]: a["logit"] for a in test_b[0][2]}
+                    p_tol = 1e-2 if m.device.type == "cuda" else 1e-5
+                    l_tol = 0.25 if m.device.type == "cuda" else 1e-4
                     if (
-                        max(abs(b_probs[r] - replay_probs_full[r]) for r in range(frame.n_actions)) > 1e-5
-                        or max(abs(b_logits[r] - replay_logits_full[r]) for r in finite_rows) > 1e-4
+                        max(abs(b_probs[r] - replay_probs_full[r]) for r in range(frame.n_actions)) > p_tol
+                        or max(abs(b_logits[r] - replay_logits_full[r]) for r in finite_rows) > l_tol
                     ):
                         use_batched = False
+                    elif shared_raw_cache is not None:
+                        shared_raw_cache["__batched_verified__"] = (game_id, m.ckpt_path.name)
                 except Exception:
                     use_batched = False
 
@@ -1189,32 +1324,93 @@ def verify_reward_flips(
                     raise TimeoutError()
                 complete = (not timed_out) and (len(points) == maximum)
 
-                # Single-frame verify key boundary points when batched mode was used & sweep is complete.
+                # Fixed-point single-frame (B=1) verification of all reported flip boundaries & adjacent HPs.
                 if complete and use_batched:
-                    cur_w = points[hp][0]
-                    verify_hps: set[int] = set()
-                    alts = [x for x, (w, _, _) in points.items() if w != cur_w]
-                    if alts:
-                        nx = min(alts, key=lambda v: (abs(v - hp), v))
-                        verify_hps.add(nx)
-                        adj = nx + (1 if nx < hp else -1)
-                        if 1 <= adj <= maximum:
-                            verify_hps.add(adj)
-                    # Also verify any candidate's nearest flip HP.
-                    for r in rows:
-                        if r == cur_w:
-                            continue
-                        r_hps = [x for x, (w, _, _) in points.items() if w == r]
-                        if r_hps:
-                            verify_hps.add(min(r_hps, key=lambda v: (abs(v - hp), v)))
-                    for vx in sorted(verify_hps):
+                    verified_b1_hps: set[int] = {hp} if is_primary else set()
+                    while True:
                         if time.monotonic() >= deadline or (cancelled is not None and cancelled()):
+                            complete = False
                             break
-                        vraw = raw_origin if vx == hp else _clone_mutate_seat(raw_origin, SeatCol.HP, vx).payload
-                        vres = probe_single(vraw)
-                        rk = vres["ranked"]
-                        points[vx] = (rk[0][0], rk[1][0], rk[0][1] - rk[1][1])
-                        point_details[vx] = {"winner": rk[0][0], "logits": vres["logits"]}
+                        if hp not in verified_b1_hps:
+                            try:
+                                vres0 = probe_single(raw_origin)
+                            except TimeoutError:
+                                complete = False
+                                break
+                            rk0 = vres0["ranked"]
+                            points[hp] = (rk0[0][0], rk0[1][0], rk0[0][1] - rk0[1][1])
+                            point_details[hp] = {"winner": rk0[0][0], "logits": vres0["logits"]}
+                            verified_b1_hps.add(hp)
+
+                        cur_w = points[hp][0]
+                        need_hps: set[int] = set()
+                        alts = [x for x, (w, _, _) in points.items() if w != cur_w]
+                        if alts:
+                            nx = min(alts, key=lambda v: (abs(v - hp), v))
+                            if nx not in verified_b1_hps:
+                                need_hps.add(nx)
+                            adj = nx + (1 if nx < hp else -1)
+                            if 1 <= adj <= maximum and adj not in verified_b1_hps:
+                                need_hps.add(adj)
+
+                        # Verify every candidate's nearest_flip + adjacent_hp and non-baseline segment endpoints.
+                        for r in rows:
+                            if r == cur_w:
+                                continue
+                            r_hps = sorted(x for x, (w, _, _) in points.items() if w == r)
+                            if not r_hps:
+                                continue
+                            r_nx = min(r_hps, key=lambda v: (abs(v - hp), v))
+                            if r_nx not in verified_b1_hps:
+                                need_hps.add(r_nx)
+                            r_adj = r_nx + (1 if r_nx < hp else -1)
+                            if 1 <= r_adj <= maximum and r_adj not in verified_b1_hps:
+                                need_hps.add(r_adj)
+                            # Segment boundary endpoints for r
+                            seg_start = r_hps[0]
+                            seg_prev = r_hps[0]
+                            r_segs: list[tuple[int, int]] = []
+                            for x_r in r_hps[1:]:
+                                if x_r == seg_prev + 1:
+                                    seg_prev = x_r
+                                else:
+                                    r_segs.append((seg_start, seg_prev))
+                                    seg_start = seg_prev = x_r
+                            r_segs.append((seg_start, seg_prev))
+                            for s_lo, s_hi in r_segs:
+                                for b_pt in (s_lo, s_hi, s_lo - 1, s_hi + 1):
+                                    if 1 <= b_pt <= maximum and b_pt not in verified_b1_hps:
+                                        need_hps.add(b_pt)
+
+                        if not need_hps:
+                            break
+                        aborted_verify = False
+                        for vx in sorted(need_hps, key=lambda v: (abs(v - hp), v)):
+                            if time.monotonic() >= deadline or (cancelled is not None and cancelled()):
+                                complete = False
+                                aborted_verify = True
+                                break
+                            vraw = raw_origin if vx == hp else _clone_mutate_seat(raw_origin, SeatCol.HP, vx).payload
+                            try:
+                                vres = probe_single(vraw)
+                            except TimeoutError:
+                                complete = False
+                                aborted_verify = True
+                                break
+                            rk = vres["ranked"]
+                            points[vx] = (rk[0][0], rk[1][0], rk[0][1] - rk[1][1])
+                            point_details[vx] = {"winner": rk[0][0], "logits": vres["logits"]}
+                            verified_b1_hps.add(vx)
+                        if aborted_verify:
+                            break
+
+                    if not complete:
+                        # Strip any unverified non-baseline batch points so partial reports never emit unverified flips.
+                        cur_w_safe = points[hp][0] if hp in points else -1
+                        for x_k in list(points.keys()):
+                            if x_k not in verified_b1_hps and points[x_k][0] != cur_w_safe:
+                                del points[x_k]
+                                point_details.pop(x_k, None)
 
                 return _summarize(
                     points,
@@ -1272,6 +1468,7 @@ def verify_reward_flips(
                 rows,
                 card_label=card_label,
                 enc_label=enc_label,
+                relic_label=relic_label,
                 en=en,
             )
             probe_results: list[dict[str, Any]] = []

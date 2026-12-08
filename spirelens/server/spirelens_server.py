@@ -40,7 +40,7 @@ from advisor_explain import (
     room_key_of,
 )
 from attribution import run_minimal_perturbation_attribution, shop_price_thresholds
-from ablation_engine import run_combat_ablation, run_screen_ablation
+from ablation_engine import build_attribution_from_ablation, run_combat_ablation, run_screen_ablation
 from choice_explainer import build_choice_explanations
 from run_recap import RunRecapTracker
 from reward_comparison import build_advisor_choice_views, build_reward_comparison
@@ -554,6 +554,7 @@ class SpireLensRuntime:
                     c_pol,
                     c_labels,
                     relic_label_fn=lambda rid: c_radar.relic_label(rid, lang=lang),
+                    monster_label_fn=lambda mid: c_radar.monster_label(mid, lang=lang),
                     lang=lang,
                     time_limit=float(header.get("time_limit", 4.0)),
                     cancelled=cancelled,
@@ -902,35 +903,38 @@ class SpireLensRuntime:
             )
 
             def compute_attribution(cancelled=None):
-                result = run_minimal_perturbation_attribution(
-                    frame_bytes,
-                    frame,
-                    base_logits if base_logits is not None else np.zeros(frame.n_actions),
-                    action_labels,
-                    self.vocab,
-                    self.policy if policy_active_for_attr else None,
-                    card_title_fn=lambda cid: radar_eng.card_label(cid, 0, lang=lang),
-                    enc_title_fn=lambda eid: radar_eng.enc_label(eid, lang=lang),
-                    relic_title_fn=lambda rid: radar_eng.relic_label(rid, lang=lang),
-                    potion_title_fn=lambda pid: radar_eng.potion_label(pid, lang=lang),
-                    card_meta_by_name=radar_eng.builder.card_meta_by_name,
-                    priority_card_ids=prio_cids,
-                    lang=lang,
-                )
-                updates = {"model_attribution": result}
+                updates: dict[str, Any] = {}
+                shared_cache: dict[Any, Any] = {}
+                is_peek = bool(header.get("peek", False))
+                is_shop_screen = (kind_val == int(Kind.SHOP))
+
                 if is_reward and policy_active_for_attr:
                     try:
                         updates["policy_flips"] = verify_reward_flips(
-                            self.policy, gid, frame_bytes, pol_res, action_labels, lang=lang,
-                            peek=bool(header.get("peek", False)), cancelled=cancelled,
+                            self.policy,
+                            gid,
+                            frame_bytes,
+                            pol_res,
+                            action_labels,
+                            lang=lang,
+                            peek=is_peek,
+                            cancelled=cancelled,
                             card_label=lambda cid, level: radar_eng.card_label(cid, level, lang=lang),
                             enc_label=lambda eid: radar_eng.enc_label(eid, lang=lang),
-                            vocab_dir=self.vocab_dir)
+                            relic_label=lambda rid: radar_eng.relic_label(rid, lang=lang),
+                            vocab_dir=self.vocab_dir,
+                            shared_raw_cache=shared_cache,
+                        )
                     except Exception as exc:
                         print(f"[SpireLens] Reward check failed: {type(exc).__name__}", file=sys.stderr)
-                        updates["policy_flips"] = {"status": "unavailable", "candidates": [],
-                            "summary": "Verification failed" if is_en else "本帧未通过改选复核"}
-                if policy_active_for_attr and not bool(header.get("peek", False)):
+                        updates["policy_flips"] = {
+                            "status": "unavailable",
+                            "candidates": [],
+                            "summary": "Verification failed" if is_en else "本帧未通过改选复核",
+                        }
+
+                abl: dict[str, Any] | None = None
+                if policy_active_for_attr and not is_peek:
                     try:
                         abl = run_screen_ablation(
                             kind_val,
@@ -945,13 +949,36 @@ class SpireLensRuntime:
                             potion_label_fn=lambda pid: radar_eng.potion_label(pid, lang=lang),
                             enc_label_fn=lambda eid: radar_eng.enc_label(eid, lang=lang),
                             lang=lang,
-                            time_limit=4.0,
+                            time_limit=None,
                             cancelled=cancelled,
+                            shared_raw_cache=shared_cache,
                         )
                         if abl is not None:
                             updates["ablation"] = abl
                     except Exception as exc:
                         print(f"[SpireLens] Screen ablation failed ({kind_name}): {type(exc).__name__}", file=sys.stderr)
+
+                # Unify model_attribution from verified shadow ablation in 0 extra forwards on non-SHOP screens;
+                # keep SHOP fixed_shop_actions & Pure-Coach / fallback paths intact!
+                if policy_active_for_attr and not is_shop_screen and abl is not None and abl.get("status") == "verified":
+                    result = build_attribution_from_ablation(abl, action_labels, lang=lang)
+                else:
+                    result = run_minimal_perturbation_attribution(
+                        frame_bytes,
+                        frame,
+                        base_logits if base_logits is not None else np.zeros(frame.n_actions),
+                        action_labels,
+                        self.vocab,
+                        self.policy if policy_active_for_attr else None,
+                        card_title_fn=lambda cid: radar_eng.card_label(cid, 0, lang=lang),
+                        enc_title_fn=lambda eid: radar_eng.enc_label(eid, lang=lang),
+                        relic_title_fn=lambda rid: radar_eng.relic_label(rid, lang=lang),
+                        potion_title_fn=lambda pid: radar_eng.potion_label(pid, lang=lang),
+                        card_meta_by_name=radar_eng.builder.card_meta_by_name,
+                        priority_card_ids=prio_cids,
+                        lang=lang,
+                    )
+                updates["model_attribution"] = result
                 if cache_key is not None:
                     self._attr_cache = (cache_key, result, updates.get("ablation"))
                 return updates
@@ -1357,7 +1384,7 @@ class SpireLensRuntime:
                 "action_count": int(frame.n_actions),
                 "action_keys": [it["semantic_key"] for it in action_identities],
             },
-            "combat": visible_combat(frame, self.vocab, radar_eng, lang, raw_state) if is_combat else None,
+            "combat": visible_combat(frame, self.vocab, radar_eng, lang, raw_state) if is_combat_turn else None,
             "wish_upgrades": upgrade_targets(radar_eng, state, v2_out.get("rest"), lang),
             "slots": self.slot_info(),
             "policy": policy_out,

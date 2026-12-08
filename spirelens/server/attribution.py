@@ -107,10 +107,20 @@ def _clone_remove_one_relic(raw_bytes: bytes, target_relic_id: int) -> Frame | N
 
 
 def _clone_remove_one_deck_card(raw_bytes: bytes, target_card_id: int) -> Frame | None:
-    """Cleanly decrement or delete one Zone.DECK card copy via frame_mutator."""
+    """Cleanly decrement or delete one removable Zone.DECK card copy via frame_mutator."""
     from frame_mutator import remove_deck_card_by_id
     try:
         mut = remove_deck_card_by_id(raw_bytes, target_card_id, count=1)
+    except ValueError:
+        return None
+    return parse_frame(mut, verify_hashes=True) if mut is not None else None
+
+
+def _clone_remove_deck_row(raw_bytes: bytes, row_idx: int) -> Frame | None:
+    """Cleanly decrement or delete one removable Zone.DECK card copy at exact row_idx."""
+    from frame_mutator import remove_deck_cards
+    try:
+        mut = remove_deck_cards(raw_bytes, row_idx, count=1)
     except ValueError:
         return None
     return parse_frame(mut, verify_hashes=True) if mut is not None else None
@@ -423,25 +433,36 @@ def run_minimal_perturbation_attribution(
                         _clone_mutate_global(raw_frame_bytes, int(G.BOSS_ENCOUNTER), alt_id),
                     ))
 
-    # Remove up to 3 high-impact non-basic cards from Zone.DECK (prioritizing Rare/Power/upgraded/core cards, NOT alphabetical!)
+    # Remove up to 3 high-impact non-basic removable cards from Zone.DECK (never Eternal / unremovable cards)
+    from frame_mutator import card_referenced_rows, is_eternal_card_row
     ct = base_frame.table(Table.CARDS)
+    ref_card_rows = card_referenced_rows(base_frame)
     prio_rank = {str(c): idx for idx, c in enumerate(priority_card_ids or [])}
-    deck_cands: list[tuple[int, int, str]] = []
-    seen_cids: set[int] = set()
+    deck_cands: list[tuple[int, int, str, int]] = []
+    seen_card_variants: set[tuple[int, int]] = set()
     basic_skip = {
         "BASH", "NEUTRALIZE", "SURVIVOR", "ZAP", "DUALCAST",
         "FALLING_STAR", "VENERATE", "BODYGUARD", "UNLEASH", "FOOLISH_SHOT",
     }
     for i in range(len(ct)):
-        if int(ct[i, CardCol.ZONE]) == int(Zone.DECK) and int(ct[i, CardCol.SEAT]) == 0:
+        if (
+            int(ct[i, CardCol.ZONE]) == int(Zone.DECK)
+            and int(ct[i, CardCol.SEAT]) == 0
+            and int(ct[i, CardCol.POS]) == -1
+            and int(ct[i, CardCol.COUNT]) > 0
+        ):
+            if is_eternal_card_row(ct[i]):
+                continue
+            if int(ct[i, CardCol.COUNT]) == 1 and i in ref_card_rows:
+                continue
             cid = int(ct[i, CardCol.CARD_ID])
-            if cid <= 1 or cid in seen_cids:
+            upg = int(ct[i, CardCol.UPGRADE_LEVEL])
+            if cid <= 1 or (cid, upg) in seen_card_variants:
                 continue
             cnm = vocab.name("card", cid)
             if cnm.startswith(("STRIKE", "DEFEND")) or cnm in basic_skip:
                 continue
-            seen_cids.add(cid)
-            upg = int(ct[i, CardCol.UPGRADE_LEVEL])
+            seen_card_variants.add((cid, upg))
             score = 50
             if cnm in prio_rank:
                 score -= (40 - min(30, prio_rank[cnm]))
@@ -457,14 +478,16 @@ def run_minimal_perturbation_attribution(
                     score -= 10
             if upg >= 1:
                 score -= 5
-            deck_cands.append((score, cid, cnm))
-    deck_cands.sort(key=lambda x: (x[0], x[2]))
-    for _, cid, cnm in deck_cands[:3]:
-        f_rm = _clone_remove_one_deck_card(raw_frame_bytes, cid)
+            deck_cands.append((score, i, cnm, upg))
+    deck_cands.sort(key=lambda x: (x[0], x[2], -x[3]))
+    for _, row_i, cnm, upg in deck_cands[:3]:
+        f_rm = _clone_remove_deck_row(raw_frame_bytes, row_i)
         if f_rm is not None:
-            disp = card_title_fn(cnm) if card_title_fn else cnm
+            base_disp = card_title_fn(cnm) if card_title_fn else cnm
+            disp = f"{base_disp}+" if upg >= 1 and not str(base_disp).endswith("+") else base_disp
+            suf = f"_{upg}" if upg >= 1 else ""
             pert_specs.append((
-                f"rm_card_{cnm}",
+                f"rm_card_{cnm}{suf}",
                 f"deck lacked [{disp}]" if is_en else f"牌库中缺少 [{disp}]",
                 f_rm,
             ))

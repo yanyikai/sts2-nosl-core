@@ -140,6 +140,7 @@ public sealed partial class LensHud : IDisposable
     private string? _previewKey;
     private bool _hasCounterfactuals;
     private bool _highlightsOn;
+    private bool _combatOverlaySuppressed;
     private bool _isRendering;
     private bool _renderScheduled;
     private bool _disposed;
@@ -175,6 +176,14 @@ public sealed partial class LensHud : IDisposable
         if (_externalAdvisorActive == active) return;
         _externalAdvisorActive = active;
         ApplyLanguage();
+    }
+
+    public void SetCombatOverlaySuppressed(bool suppressed)
+    {
+        if (_combatOverlaySuppressed == suppressed) return;
+        _combatOverlaySuppressed = suppressed;
+        if (_lastReply != null && !_isIdle && LastScreenKind == "COMBAT")
+            ScheduleRender();
     }
 
     public LensHud(Node parent, Config cfg, string configPath)
@@ -424,6 +433,7 @@ public sealed partial class LensHud : IDisposable
     {
         if (_isIdle && _corePrimaryBtn.Text == message && _corePrimaryBtn.Visible) return;
         _isIdle = true;
+        _combatOverlaySuppressed = false;
         _lastReply = null;
         _lastLocalLabels = null;
         _hasCounterfactuals = false;
@@ -436,6 +446,17 @@ public sealed partial class LensHud : IDisposable
         _corePrimaryBtn.Text = _corePrimaryBtn.TooltipText = message;
         _corePrimaryBtn.AddThemeColorOverride("font_color", pending ? Cyan : Muted);
         _corePrimaryStyle.BorderColor = GoldDim;
+        ClearChildren(_alertHost);
+        ClearChildren(_combatHost);
+        ClearChildren(_offersHost);
+        ClearChildren(_insightHost);
+        ClearChildren(_flipHost);
+        ClearChildren(_threatMiniRow);
+        _alertHost.Visible = false;
+        _combatHost.Visible = false;
+        _offersHost.Visible = false;
+        _insightHost.Visible = false;
+        _flipHost.Visible = false;
         _decision.Visible = false;
         _threatMiniRow.Visible = false;
         _detailWrap.Visible = false;
@@ -479,10 +500,12 @@ public sealed partial class LensHud : IDisposable
             _previewKey = null;
             _hoveredRewardAction = null;
             _hudHoverAction = null;
+            _combatOverlaySuppressed = false;
         }
         if (screenChanged)
         {
             _userPickedTab = false;
+            _combatOverlaySuppressed = false;
         }
         _isIdle = false;
         _lastReply = resp;

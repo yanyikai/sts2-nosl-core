@@ -70,6 +70,22 @@ public sealed class ScanResult
 /// </summary>
 public sealed class Scanner
 {
+    internal static bool IsCoveringNonCombatUiOpen()
+    {
+        if (NCapstoneContainer.Instance?.InUse == true) return true;
+        if ((NOverlayStack.Instance?.ScreenCount ?? 0) > 0) return true;
+        if (NMapScreen.Instance?.IsOpen == true) return true;
+        if (NModalContainer.Instance?.OpenModal != null) return true;
+        NGame? ng = NGame.Instance;
+        if (ng != null && GodotObject.IsInstanceValid(ng))
+        {
+            if (ng.FeedbackScreen is CanvasItem fb && GodotObject.IsInstanceValid(fb) && fb.IsVisibleInTree()) return true;
+            if (ng.InspectCardScreen is CanvasItem ic && GodotObject.IsInstanceValid(ic) && ic.IsVisibleInTree()) return true;
+            if (ng.InspectRelicScreen is CanvasItem ir && GodotObject.IsInstanceValid(ir) && ir.IsVisibleInTree()) return true;
+        }
+        return false;
+    }
+
     private readonly Decision _d = new Decision();
     private readonly MapContext _map = new MapContext();
     private readonly CombatContext _combat = new CombatContext();
@@ -169,6 +185,17 @@ public sealed class Scanner
         {
             r.Note = "room change";
             return r;
+        }
+        NGame? ng = NGame.Instance;
+        if (ng != null && GodotObject.IsInstanceValid(ng))
+        {
+            if ((ng.FeedbackScreen is CanvasItem fb && GodotObject.IsInstanceValid(fb) && fb.IsVisibleInTree())
+                || (ng.InspectCardScreen is CanvasItem ic && GodotObject.IsInstanceValid(ic) && ic.IsVisibleInTree())
+                || (ng.InspectRelicScreen is CanvasItem ir && GodotObject.IsInstanceValid(ir) && ir.IsVisibleInTree()))
+            {
+                r.Note = "overlay";
+                return r;
+            }
         }
         bool built;
         var openModal = NModalContainer.Instance?.OpenModal;
@@ -303,10 +330,15 @@ public sealed class Scanner
                 return true;
         }
 
-        // the map (it opens on top of a finished terminal reward screen)
+        // the map (it opens on top of a finished terminal reward screen, or read-only as a preview during combat/rooms)
         NMapScreen? map = NMapScreen.Instance;
-        if (map != null && map.IsOpen && map.IsTravelEnabled)
+        if (map != null && map.IsOpen)
         {
+            if (!map.IsTravelEnabled)
+            {
+                r.Note = "map preview";
+                return false;
+            }
             if (!Quiet(rm))
             {
                 r.Note = "busy";

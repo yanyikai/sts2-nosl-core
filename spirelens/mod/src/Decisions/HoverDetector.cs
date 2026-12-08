@@ -204,6 +204,24 @@ public static class HoverDetector
                             ?? FindHoveredCardInGrid(upg._grid, preferBaseCard: true);
                         return c != null ? CardKey("upg_", c) : null;
                     }
+                    case NDeckTransformSelectScreen xfm:
+                    {
+                        CardModel? c = SingleSelected(xfm._selectedCards)
+                            ?? FindHoveredCardInGrid(xfm._grid, preferBaseCard: false);
+                        return c != null ? CardKey("xfm_", c) : null;
+                    }
+                    case NDeckEnchantSelectScreen enc:
+                    {
+                        CardModel? c = SingleSelected(enc._selectedCards)
+                            ?? FindHoveredCardInGrid(enc._grid, preferBaseCard: true);
+                        return c != null ? CardKey("enc_", c) : null;
+                    }
+                    case NCombatPileCardSelectScreen pile:
+                    {
+                        CardModel? c = SingleSelected(pile._selectedCards)
+                            ?? FindHoveredCardInGrid(pile._grid, preferBaseCard: false);
+                        return c != null ? CardKey("pile_", c) : null;
+                    }
                     case NDeckCardSelectScreen deckSel:
                     {
                         CardModel? c = SingleSelected(deckSel._selectedCards)

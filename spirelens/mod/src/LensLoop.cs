@@ -5,6 +5,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Godot;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
@@ -36,11 +37,35 @@ public sealed class LensLoop : IDisposable
     private readonly LensHud _hud;
     private readonly LensHighlighter _highlighter;
     private readonly Node _uiRoot;
-    private readonly Key _toggleExpandKey;
-    private readonly Key _toggleKey;
-    private readonly Key _wishKey;
-    private readonly Key _toggleHighlightKey;
-    private readonly Key _screenshotKey;
+    private sealed class BoundHotkey
+    {
+        public readonly Key Key;
+        public readonly bool Alt;
+        public readonly bool Ctrl;
+        public readonly bool Shift;
+        public readonly string Display;
+        public bool PrevKeyDown;
+        public bool Pending;
+        public long LastTriggerMs = -1000;
+
+        public BoundHotkey(Key key, bool alt, bool ctrl, bool shift, string display)
+        {
+            Key = key;
+            Alt = alt;
+            Ctrl = ctrl;
+            Shift = shift;
+            Display = display;
+        }
+
+        public bool ModifiersMatch(bool alt, bool ctrl, bool shift) =>
+            Alt == alt && Ctrl == ctrl && Shift == shift;
+    }
+
+    private readonly BoundHotkey _toggleExpandHotkey;
+    private readonly BoundHotkey _toggleHotkey;
+    private readonly BoundHotkey _wishHotkey;
+    private readonly BoundHotkey _toggleHighlightHotkey;
+    private readonly BoundHotkey _screenshotHotkey;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     private long _lastFrameMs;
@@ -48,6 +73,7 @@ public sealed class LensLoop : IDisposable
     private long _lastHoverMs;
     private long _lastAdvisorCheckMs = -10000;
     private bool _scanBlocked;
+    private bool _highlightsClearedForOverlay;
     private long _connectionEpoch;
     private bool _hasConnectedBefore;
     private bool _reconnectedSinceLastInfer;
@@ -56,13 +82,6 @@ public sealed class LensLoop : IDisposable
     private int? _lastHoveredRewardAction;
     private byte[]? _lastEncodedFrameBytes;
     private readonly Window _inputWindow;
-    private bool _expandPending;
-    private bool _prevExpandDown;
-    private long _lastExpandToggleMs = -1000;
-    private bool _prevToggleDown;
-    private bool _prevWishDown;
-    private bool _prevHighlightDown;
-    private bool _prevScreenshotDown;
     private int _lastEpisode = -1;
     private int _stepId;
     private ulong _lastFrameHash;
@@ -115,11 +134,12 @@ public sealed class LensLoop : IDisposable
         _hud.ExportCaseRequested += OnExportCaseRequested;
         _hud.HighlightToggled += OnHighlightToggled;
         _hud.ScaleChanged += OnScaleChanged;
-        _toggleExpandKey = ParseKey(cfg.ToggleExpandKey, Key.F6);
-        _toggleKey = ParseKey(cfg.ToggleKey, Key.F8);
-        _wishKey = ParseKey(cfg.CycleTabKey, Key.F7);
-        _toggleHighlightKey = ParseKey(cfg.ToggleHighlightKey, Key.F9);
-        _screenshotKey = ParseKey(cfg.ScreenshotKey, Key.F10);
+        _toggleExpandHotkey = ParseHotkey(cfg.ToggleExpandKey, "F3");
+        _toggleHotkey = ParseHotkey(cfg.ToggleKey, "F1");
+        _wishHotkey = ParseHotkey(cfg.CycleTabKey, "BracketLeft");
+        _toggleHighlightHotkey = ParseHotkey(cfg.ToggleHighlightKey, "F5");
+        _screenshotHotkey = ParseHotkey(cfg.ScreenshotKey, "BracketRight");
+        Log.Info($"SpireLens hotkeys: toggle={_toggleHotkey.Display} expand={_toggleExpandHotkey.Display} highlight={_toggleHighlightHotkey.Display} wish={_wishHotkey.Display} screenshot={_screenshotHotkey.Display}");
         _lastFrameMs = _clock.ElapsedMilliseconds;
 
         _lastGameLang = LocalizationSync.CurrentGameLanguage();
@@ -265,6 +285,8 @@ public sealed class LensLoop : IDisposable
     {
         if (pending && _lastReply != null)
             _hud.SetIdle(T("正在分析当前局面…", "Analyzing this decision…"), pending: true);
+        _hud.SetCombatOverlaySuppressed(false);
+        _highlightsClearedForOverlay = false;
         _client.Invalidate();
         _latestInferSerial = 0;
         _quickRendered = false;
@@ -538,15 +560,58 @@ public sealed class LensLoop : IDisposable
             }
             if (_scanBlocked)
             {
-                // Keep the last valid panel (and counterfactual previews during upgrade/removal confirm dialogs) visible.
+                bool combatInProgress = CombatManager.Instance?.IsInProgress == true;
+                bool showingCombat = _lastDecisionKind == DecisionKind.Combat
+                    || string.Equals(_hud.LastScreenKind, "COMBAT", StringComparison.Ordinal);
+
+                // If combat has ended or the game is transitioning rooms, drop the stale combat card immediately.
+                if ((showingCombat && !combatInProgress) || string.Equals(scan.Note, "room change", StringComparison.Ordinal))
+                {
+                    if (_lastReply != null || _latestInferSerial != 0)
+                    {
+                        InvalidateFrame(pending: true);
+                    }
+                    return;
+                }
+
+                // Direct live check of covering full-screen/overlay UIs + busy/UiOnly state
+                bool hasCoveringUi = (scan.State == ScanState.Auto && scan.UiOnly)
+                    || Scanner.IsCoveringNonCombatUiOpen();
+
+                // When another full-screen/overlay page is open (Map preview, Deck/Piles, Pause/Settings, Inspect, CardSelect, Rewards, etc.),
+                // hide combat KPI card and in-world highlights so they never bleed over the new page.
+                if (PredictionDisplay.ShouldSuppressCombatOverlayForBusyNote(scan.Note, combatInProgress, hasCoveringUi))
+                {
+                    if (!_highlightsClearedForOverlay)
+                    {
+                        _highlighter.Clear();
+                        _highlightsClearedForOverlay = true;
+                    }
+                    _hud.SetCombatOverlaySuppressed(true);
+                    return;
+                }
+
+                // Brief mid-combat action/enemy animation: clear stale combat marks while keeping HUD stable.
+                if (showingCombat && scan.State == ScanState.Busy && !_highlightsClearedForOverlay)
+                {
+                    _highlighter.Clear();
+                    _highlightsClearedForOverlay = true;
+                }
                 return;
             }
+
+            _hud.SetCombatOverlaySuppressed(false);
 
             Decision d = scan.Decision;
             byte[] frame = _frames.Encode(d, _lastEpisode, _stepId, 0);
             ulong h = FrameSource.ContentHash(frame);
             if (h == _lastFrameHash)
             {
+                if (_highlightsClearedForOverlay && _lastReply != null && _lastActions != null)
+                {
+                    _highlightsClearedForOverlay = false;
+                    _highlighter.ApplyReply(_lastReply, _lastDecisionKind, _lastActions);
+                }
                 if (_client.HasReply) RenderMatchingReply(d);
                 return;
             }
@@ -873,73 +938,94 @@ public sealed class LensLoop : IDisposable
         return (added, removed, added == 1 ? addedKey : null);
     }
 
-    // A quick press and release can fall between ProcessFrame callbacks, and automated Win32
-    // SendInput may populate Keycode without PhysicalKeycode. Accept either with debounce.
-    private void OnWindowInput(InputEvent input)
+    private void SuppressSiblingBindings(BoundHotkey triggered, long now)
     {
-        if (_disposed || _toggleExpandKey == Key.None ||
-            input is not InputEventKey { Pressed: true, Echo: false } key) return;
-        if ((key.Keycode == _toggleExpandKey || key.PhysicalKeycode == _toggleExpandKey) && _hud.Visible)
+        BoundHotkey[] all = { _toggleHotkey, _toggleExpandHotkey, _wishHotkey, _toggleHighlightHotkey, _screenshotHotkey };
+        for (int i = 0; i < all.Length; i++)
         {
-            long now = _clock.ElapsedMilliseconds;
-            if (now - _lastExpandToggleMs >= 120)
+            if (!ReferenceEquals(all[i], triggered) && all[i].Key == triggered.Key)
             {
-                _lastExpandToggleMs = now;
-                _expandPending = true;
+                all[i].LastTriggerMs = now;
+                all[i].PrevKeyDown = true;
             }
         }
     }
 
+    private bool TryArmHotkeyFromInput(BoundHotkey hk, InputEventKey key, long now)
+    {
+        if (hk.Key == Key.None) return false;
+        if (key.Keycode != hk.Key && key.PhysicalKeycode != hk.Key) return false;
+        if (!hk.ModifiersMatch(key.AltPressed, key.CtrlPressed, key.ShiftPressed)) return false;
+        if (now - hk.LastTriggerMs < 120) return false;
+        hk.LastTriggerMs = now;
+        hk.Pending = true;
+        SuppressSiblingBindings(hk, now);
+        return true;
+    }
+
+    private bool ConsumePolledHotkey(BoundHotkey hk, bool alt, bool ctrl, bool shift, bool allowed, long now)
+    {
+        bool keyDown = hk.Key != Key.None
+            && (Input.IsPhysicalKeyPressed(hk.Key) || Input.IsKeyPressed(hk.Key));
+        // Only fire on the rising edge of the primary key so releasing Alt/Ctrl/Shift first never triggers a bare binding.
+        if (keyDown && !hk.PrevKeyDown && allowed && hk.ModifiersMatch(alt, ctrl, shift) && now - hk.LastTriggerMs >= 120)
+        {
+            hk.LastTriggerMs = now;
+            hk.Pending = true;
+        }
+        hk.PrevKeyDown = keyDown;
+        if (!hk.Pending) return false;
+        hk.Pending = false;
+        return allowed;
+    }
+
+    // A quick press and release can fall between ProcessFrame callbacks, and automated Win32
+    // SendInput/PostMessage may populate Keycode without PhysicalKeycode. Accept either with debounce.
+    private void OnWindowInput(InputEvent input)
+    {
+        if (_disposed || input is not InputEventKey { Pressed: true, Echo: false } key) return;
+        long now = _clock.ElapsedMilliseconds;
+        TryArmHotkeyFromInput(_toggleHotkey, key, now);
+        if (_hud.Visible) TryArmHotkeyFromInput(_toggleExpandHotkey, key, now);
+        if (_hud.Visible && !(_externalAdvisorActive && _wishHotkey.Key == Key.F7 && _wishHotkey.ModifiersMatch(false, false, false)))
+            TryArmHotkeyFromInput(_wishHotkey, key, now);
+        TryArmHotkeyFromInput(_toggleHighlightHotkey, key, now);
+        TryArmHotkeyFromInput(_screenshotHotkey, key, now);
+    }
+
     private void PollHotkeys()
     {
-        bool expandDown = _toggleExpandKey != Key.None
-            && (Input.IsPhysicalKeyPressed(_toggleExpandKey) || Input.IsKeyPressed(_toggleExpandKey));
-        if (expandDown && !_prevExpandDown && _hud.Visible)
-        {
-            long now = _clock.ElapsedMilliseconds;
-            if (now - _lastExpandToggleMs >= 120)
-            {
-                _lastExpandToggleMs = now;
-                _expandPending = true;
-            }
-        }
-        _prevExpandDown = expandDown;
+        long now = _clock.ElapsedMilliseconds;
+        bool alt = Input.IsKeyPressed(Key.Alt);
+        bool ctrl = Input.IsKeyPressed(Key.Ctrl);
+        bool shift = Input.IsKeyPressed(Key.Shift);
 
-        if (_expandPending)
-        {
-            _expandPending = false;
-            if (_hud.Visible) _hud.ToggleExpand();
-        }
-
-        bool toggleDown = _toggleKey != Key.None && Input.IsPhysicalKeyPressed(_toggleKey);
-        if (toggleDown && !_prevToggleDown)
+        if (ConsumePolledHotkey(_toggleHotkey, alt, ctrl, shift, allowed: true, now))
         {
             _hud.Visible = !_hud.Visible;
         }
-        _prevToggleDown = toggleDown;
 
-        bool wishDown = _wishKey != Key.None && Input.IsPhysicalKeyPressed(_wishKey);
-        // Advisor already owns F7 for its details. The inline Wishes button
-        // stays accessible and a custom binding is still honored.
-        if (wishDown && !_prevWishDown && _hud.Visible && !(_externalAdvisorActive && _wishKey == Key.F7))
+        if (ConsumePolledHotkey(_toggleExpandHotkey, alt, ctrl, shift, allowed: _hud.Visible, now))
+        {
+            _hud.ToggleExpand();
+        }
+
+        bool wishAllowed = _hud.Visible
+            && !(_externalAdvisorActive && _wishHotkey.Key == Key.F7 && _wishHotkey.ModifiersMatch(false, false, false));
+        if (ConsumePolledHotkey(_wishHotkey, alt, ctrl, shift, allowed: wishAllowed, now))
         {
             _hud.ToggleWishes();
         }
-        _prevWishDown = wishDown;
 
-        bool hlDown = _toggleHighlightKey != Key.None && Input.IsPhysicalKeyPressed(_toggleHighlightKey);
-        if (hlDown && !_prevHighlightDown)
+        if (ConsumePolledHotkey(_toggleHighlightHotkey, alt, ctrl, shift, allowed: true, now))
         {
             OnHighlightToggled();
         }
-        _prevHighlightDown = hlDown;
 
-        bool shotDown = _screenshotKey != Key.None && Input.IsPhysicalKeyPressed(_screenshotKey);
-        if (shotDown && !_prevScreenshotDown)
+        if (ConsumePolledHotkey(_screenshotHotkey, alt, ctrl, shift, allowed: true, now))
         {
             CaptureScreenshot();
         }
-        _prevScreenshotDown = shotDown;
     }
 
     private void CaptureScreenshot()
@@ -979,10 +1065,18 @@ public sealed class LensLoop : IDisposable
         }
     }
 
-    private static Key ParseKey(string name, Key fallback)
+    private static BoundHotkey ParseHotkey(string? spec, string fallbackSpec)
     {
-        if (string.IsNullOrWhiteSpace(name)) return Key.None;
-        return Enum.TryParse<Key>(name.Trim(), ignoreCase: true, out Key k) ? k : fallback;
+        if (string.IsNullOrWhiteSpace(spec))
+            return new BoundHotkey(Key.None, false, false, false, "None");
+        PredictionDisplay.HotkeySpec parsed = PredictionDisplay.HotkeySpec.Parse(spec);
+        if (parsed.IsNone)
+            return new BoundHotkey(Key.None, false, false, false, "None");
+        if (Enum.TryParse<Key>(parsed.KeyName, ignoreCase: true, out Key k) && k != Key.None)
+            return new BoundHotkey(k, parsed.Alt, parsed.Ctrl, parsed.Shift, spec.Trim());
+        PredictionDisplay.HotkeySpec fb = PredictionDisplay.HotkeySpec.Parse(fallbackSpec);
+        Key fbk = Enum.TryParse<Key>(fb.KeyName, ignoreCase: true, out Key parsedFb) ? parsedFb : Key.None;
+        return new BoundHotkey(fbk, fb.Alt, fb.Ctrl, fb.Shift, fallbackSpec);
     }
 
     internal void StopNetwork() => _client.Dispose();

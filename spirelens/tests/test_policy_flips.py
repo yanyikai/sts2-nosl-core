@@ -191,10 +191,24 @@ class FlipContracts(unittest.TestCase):
         check_frame(mut_r)
         assert_no_phantom_entities(mut_r)
         self.assertEqual(len(mut_r.table(Table.RELICS)), len(relics0) - 1)
-        # Deck card removal cleanly decrements or deletes row without ZONE=0
+        # Deck card removal cleanly decrements or deletes removable row without ZONE=0, and rejects Eternal cards
         from spire.schema import Zone
+        from frame_mutator import is_eternal_card_row, remove_deck_cards
         cards0 = f0.table(Table.CARDS)
-        deck_rows = [i for i in range(len(cards0)) if int(cards0[i, CardCol.ZONE]) == int(Zone.DECK) and int(cards0[i, CardCol.COUNT]) == 1]
+        eternal_rows = [
+            i for i in range(len(cards0))
+            if int(cards0[i, CardCol.ZONE]) == int(Zone.DECK) and is_eternal_card_row(cards0[i])
+        ]
+        if eternal_rows:
+            with self.assertRaises(ValueError):
+                remove_deck_cards(raw, eternal_rows[0], count=1)
+            self.assertIsNone(remove_deck_card_by_id(raw, int(cards0[eternal_rows[0], CardCol.CARD_ID]), count=1))
+        deck_rows = [
+            i for i in range(len(cards0))
+            if int(cards0[i, CardCol.ZONE]) == int(Zone.DECK)
+            and int(cards0[i, CardCol.COUNT]) == 1
+            and not is_eternal_card_row(cards0[i])
+        ]
         self.assertTrue(deck_rows)
         cid1 = int(cards0[deck_rows[0], CardCol.CARD_ID])
         mut_c_bytes = remove_deck_card_by_id(raw, cid1, count=1)
