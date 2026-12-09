@@ -1,0 +1,93 @@
+{
+  "schema": "spirelens_whitebox_stage2_summary_v1",
+  "created_at_utc": "2026-12-08T20:56:00Z",
+  "remote_private_root": "/inspire/hdd/global_user/260107800031/sts2-parity/whitebox-prep-20261208",
+  "zero_mod_intrusion_verified": true,
+  "credits_consumed": 0.0,
+  "t05_ct_probes": {
+    "report_rel_path": "stage2_t05_probes/ct_probes_report.json",
+    "report_sha256": "d8760501da60ca3836de1bbdf39145d120298746e44524d49376758d035c938d",
+    "h_final_beats_slot2_door_hp_mae_roles": 6,
+    "wb_val_map_door_hp_mae_by_role": {
+      "IRONCLAD": {"h_final_probe": 8.2589, "slot2_arrival_head": 8.955, "diff_ci95": [-1.152, -0.2368]},
+      "SILENT": {"h_final_probe": 8.2758, "slot2_arrival_head": 8.4751, "diff_ci95": [-0.9085, 0.5055]},
+      "DEFECT": {"h_final_probe": 8.0427, "slot2_arrival_head": 8.1804, "diff_ci95": [-0.7436, 0.4726]},
+      "REGENT": {"h_final_probe": 8.5329, "slot2_arrival_head": 8.6446, "diff_ci95": [-0.6568, 0.457]},
+      "NECROBINDER": {"h_final_probe": 6.9913, "slot2_arrival_head": 7.4177, "diff_ci95": [-0.9921, 0.1269]},
+      "FOOL": {"h_final_probe": 9.0485, "slot2_arrival_head": 9.5397, "diff_ci95": [-1.0881, 0.0771]}
+    }
+  },
+  "t06_pcbm": {
+    "report_rel_path": "stage2_t06_pcbm/pcbm_report.json",
+    "report_sha256": "b438c118f1756a0729b3559df0e4f28ae2a0a2b1251619708eb77e91f5ade387",
+    "high_residual_sha256": "17585cc9164743f2648649920106d035d6bcc2048a63838a24a40459d60476bc",
+    "swap_antisymmetry_wb_val_violations": 0,
+    "all_roles_pass_pure_concept_gate": true,
+    "all_roles_pass_total_r2_90_gate": true,
+    "wb_val_r2_by_role": {
+      "IRONCLAD": {"generic42_noprior": 0.35513, "generic42_cav_q16_noprior": 0.47467, "hard_only": 0.61211, "hard_plus_slot2": 0.633, "cav_q16": 0.68257, "cav_cont": 0.69011, "pcbm_h_total_obs": 0.94534, "pcbm_h_total_cav": 0.98888},
+      "SILENT": {"generic42_noprior": 0.39449, "generic42_cav_q16_noprior": 0.51942, "hard_only": 0.62188, "hard_plus_slot2": 0.64354, "cav_q16": 0.70164, "cav_cont": 0.70851, "pcbm_h_total_obs": 0.9493, "pcbm_h_total_cav": 0.98763},
+      "DEFECT": {"generic42_noprior": 0.37132, "generic42_cav_q16_noprior": 0.48199, "hard_only": 0.59906, "hard_plus_slot2": 0.62188, "cav_q16": 0.6704, "cav_cont": 0.67901, "pcbm_h_total_obs": 0.93827, "pcbm_h_total_cav": 0.98453},
+      "REGENT": {"generic42_noprior": 0.36892, "generic42_cav_q16_noprior": 0.47427, "hard_only": 0.64873, "hard_plus_slot2": 0.66345, "cav_q16": 0.7086, "cav_cont": 0.71625, "pcbm_h_total_obs": 0.9527, "pcbm_h_total_cav": 0.98783},
+      "NECROBINDER": {"generic42_noprior": 0.35055, "generic42_cav_q16_noprior": 0.48108, "hard_only": 0.63646, "hard_plus_slot2": 0.65696, "cav_q16": 0.70339, "cav_cont": 0.71153, "pcbm_h_total_obs": 0.95536, "pcbm_h_total_cav": 0.98675},
+      "FOOL": {"generic42_noprior": 0.392, "generic42_cav_q16_noprior": 0.511, "hard_only": 0.64305, "hard_plus_slot2": 0.65679, "cav_q16": 0.72566, "cav_cont": 0.73468, "pcbm_h_total_obs": 0.94513, "pcbm_h_total_cav": 0.98678}
+    }
+  },
+  "t08_combat_micro": {
+    "report_rel_path": "stage2_t08_combat_micro/combat_micro_report.json",
+    "report_sha256": "b392a3eab40836785dd9541f21b4fd07367c02bb890e292b35ae6ff43a2b0248",
+    "natural_trajectory_confounded_loss_forbidden": true,
+    "mod_tip_enabled_by_role": {
+      "IRONCLAD": true,
+      "SILENT": false,
+      "DEFECT": false,
+      "REGENT": false,
+      "NECROBINDER": false,
+      "FOOL": false
+    },
+    "ironclad_heldout_val_pairwise_acc": [0.85, 1.0]
+  },
+  "t11_map_lora": {
+    "report_rel_path": "stage2_t11_map_lora/map_pmno_lora_report.json",
+    "report_sha256": "e8cd9cfbcc216f44fbd4f330dcd2c552f30b1a4f187457da4156840a64da431c",
+    "all_roles_pass_98pct_agreement_gate": true,
+    "exact_2frame_guardrail_wb_val_flips_recovered": "6/6",
+    "overall_wb_val_top1_agreement_range": [0.99992, 1.0],
+    "normal_non_crisis_wb_val_map_agreement_range": [0.99912, 1.0]
+  },
+  "t04_live_paired_evals": {
+    "defect_map_lora": {
+      "n_paired_seeds": 80,
+      "receipt_sha256": "d89946cb984170e1f966003f802aa0d6624686c6b4b841f86d3cf8fcd4d6d2b2",
+      "nontarget_top1_agreement_rate": 1.0,
+      "baseline_wins": 78,
+      "intervened_wins": 78
+    },
+    "defect_map_soft_mfight": {
+      "n_paired_seeds": 80,
+      "receipt_sha256": "c60d76d86dab5f6f0b472b0271d4892a14f442c8543b7d0e7feccb6fb4d38a44",
+      "nontarget_top1_agreement_rate": 0.99996,
+      "baseline_wins": 78,
+      "intervened_wins": 78
+    },
+    "ironclad_combat_micro": {
+      "n_paired_seeds": 72,
+      "receipt_sha256": "b2db8ff20829374379cc0fbcca96dddba4d017490859e034efa0b52d8b8e69b2",
+      "nontarget_top1_agreement_rate": 1.0,
+      "baseline_wins": 63,
+      "intervened_wins": 66,
+      "mean_terminal_floor_delta": 0.9028,
+      "mean_fight_hp_loss_delta": 0.0325
+    },
+    "fool_combat_micro_counterexample": {
+      "n_paired_seeds": 72,
+      "intervention_override": "@alpha=0.6",
+      "receipt_sha256": "d6e229e9a215cc20865e706fffb263c411db0eb530ec929701152d1246517f93",
+      "nontarget_top1_agreement_rate": 1.0,
+      "baseline_wins": 64,
+      "intervened_wins": 62,
+      "mean_fight_hp_loss_delta": 1.5927,
+      "gated_off_in_mod_by_cv_and_heldout_val": true
+    }
+  }
+}

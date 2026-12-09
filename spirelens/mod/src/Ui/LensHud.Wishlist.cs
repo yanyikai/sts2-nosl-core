@@ -192,10 +192,83 @@ public sealed partial class LensHud
                 Muted, MicroFs, bold: false, wrap: true));
         }
 
-        // Candidate Recommendations: Top-3 Add / Top-3 Upgrade / Top-3 Remove with Δrisk bars!
+        // Candidate Recommendations: Slot-3 Weight-Intrinsic Synergy Puzzle (T15) + Top-3 Add / Upgrade / Remove
         var wishlist = resp["wishlist"] as JsonObject;
         if (wishlist != null)
         {
+            if (wishlist["whitebox_puzzle"] is JsonObject wbPuzzle && OptBool(wbPuzzle["available"]))
+            {
+                var puzRows = WishRows(wbPuzzle["items"]).Take(3).ToList();
+                PanelContainer puzBox = MakeDynCard(CardAltBg, new Color(MacroPurple, 0.55f), leftAccentW: 3, padH: 6f, padV: 5f, radius: 4);
+                VBoxContainer puzVb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                puzVb.AddThemeConstantOverride("separation", 4);
+                puzBox.AddChild(puzVb);
+
+                puzVb.AddChild(MakeDynLabel(
+                    T("◈ 权重内禀协同拼图（Slot 3 · 边际抓牌抬升）", "◈ Weight Synergy Puzzle (Slot 3 · Causal Pick Lift)"),
+                    MacroPurple, MicroFs, bold: true, wrap: true));
+
+                if (puzRows.Count > 0)
+                {
+                    double maxLift = 1.5;
+                    foreach (var pr in puzRows) maxLift = Math.Max(maxLift, OptDouble(pr["total_synergy_lift"]) ?? 0.0);
+
+                    foreach (JsonObject pr in puzRows)
+                    {
+                        WishKey key = WishIdentity(pr, "add_card");
+                        string name = Field(pr, "display_name");
+                        if (string.IsNullOrEmpty(key.Card) || string.IsNullOrEmpty(name)) continue;
+                        double lift = OptDouble(pr["total_synergy_lift"]) ?? 0.0;
+                        bool coldUnlock = OptBool(pr["is_cold_archetype_unlock"]);
+                        string partnerLine = Field(pr, "partners_summary");
+                        bool pinned = _wishPins.Any(p => p.Key == key);
+                        bool full = _wishPins.Count >= 3;
+
+                        VBoxContainer itemBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                        itemBox.AddThemeConstantOverride("separation", 2);
+                        puzVb.AddChild(itemBox);
+
+                        HBoxContainer row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                        row.AddThemeConstantOverride("separation", 5);
+                        itemBox.AddChild(row);
+
+                        row.AddChild(MakeBadge(T("拼", "Syn"), MacroPurple));
+                        row.AddChild(MakeDynLabel(name, pinned ? Gold : Cream, SubFs, bold: pinned, wrap: true));
+                        if (coldUnlock)
+                            row.AddChild(MakeBadge(T("破冷门", "Unlock"), Cyan));
+                        row.AddChild(MakeDynLabel($"+{lift:0.00}", MacroPurple, MicroFs, bold: true, wrap: false));
+
+                        WishItem wItem = new WishItem(key, name);
+                        Button pinBtn = MakeDynActionButton(
+                            pinned ? T("★已关", "★On") : T("☆关注", "+Pin"),
+                            pinned ? Gold : Cream,
+                            pinned ? Gold : MacroPurple,
+                            disabled: !pinned && full
+                        );
+                        pinBtn.Pressed += () =>
+                        {
+                            if (_isRendering || _disposed || !ReferenceEquals(_lastReply, capturedReply)) return;
+                            if (pinned) _wishPins.RemoveAll(p => p.Key == wItem.Key);
+                            else if (_wishPins.Count < 3 && !_wishPins.Any(p => p.Key == wItem.Key)) _wishPins.Add(wItem);
+                            ScheduleRender();
+                        };
+                        row.AddChild(pinBtn);
+
+                        if (!string.IsNullOrWhiteSpace(partnerLine))
+                            itemBox.AddChild(MakeDynLabel(partnerLine, Muted, MicroFs, bold: false, wrap: true));
+                        itemBox.AddChild(MakeMeterBar((float)Math.Clamp(lift / maxLift, 0.08, 1.0), MacroPurple, baseHeight: 4f));
+                    }
+                }
+                else
+                {
+                    string note = Field(wbPuzzle, "note");
+                    if (!string.IsNullOrWhiteSpace(note))
+                        puzVb.AddChild(MakeDynLabel(note, Muted, MicroFs, bold: false, wrap: true));
+                }
+
+                vb.AddChild(puzBox);
+            }
+
             var groups = new (string field, string kind, string titleZh, string titleEn)[]
             {
                 ("top_add", "add_card", "最值得找（抓取收益）", "Top Cards to Find"),
@@ -212,14 +285,14 @@ public sealed partial class LensHud
                 vb.AddChild(MakeDynLabel(T(zh, en), kindCol, MicroFs, bold: true, wrap: true));
 
                 double maxAbs = 4.0;
-                foreach (var r in rows) maxAbs = Math.Max(maxAbs, Math.Abs(OptDouble(r["delta_weighted_risk"]) ?? 0.0));
+                foreach (var r in rows) maxAbs = Math.Max(maxAbs, Math.Abs(OptDouble(r["delta_weighted_risk"] ?? r["delta_risk"]) ?? 0.0));
 
                 foreach (JsonObject r in rows)
                 {
                     WishKey key = WishIdentity(r, kind);
                     string name = Field(r, "display_name");
                     if (string.IsNullOrEmpty(key.Card) || string.IsNullOrEmpty(name)) continue;
-                    double dr = OptDouble(r["delta_weighted_risk"]) ?? 0.0;
+                    double dr = OptDouble(r["delta_weighted_risk"] ?? r["delta_risk"]) ?? 0.0;
                     bool pinned = _wishPins.Any(p => p.Key == key);
                     bool full = _wishPins.Count >= 3;
 

@@ -1,10 +1,10 @@
-# SpireLens — 《杀戮尖塔 2》可解释教学顾问与独立遭遇雷达 (`v3.4.1`)
+# SpireLens — 《杀戮尖塔 2》可解释教学顾问与独立遭遇雷达 (`v4.4.0`)
 
-`SpireLens` 是面向《杀戮尖塔 2》（Steam `v0.114.0`）单人标准 A10 的**纯只读教学顾问与全自动反事实消融工具**（`affects_gameplay: false`）。内置全六职业独立训练的 `RadarNet v2.2` 与 `ArrivalHPHead` 权重及战中校准表 `live_combat v2`，支持单独以**纯教练模式**运行，也可与本机 `SpireAdvisor` 同屏组成**双槽位模式**，在不代打、不改存档、不改 RNG 的前提下回答“为什么选这张、什么条件下会改选、进下一场精英或 Boss 预计掉多少血”。
+`SpireLens` 是面向《杀戮尖塔 2》（Steam `v0.114.0`）单人标准 A10 的**纯只读教学顾问、全自动反事实消融与 `Slot 3` 白盒权重级解释工具**（`affects_gameplay: false`）。内置全六职业独立训练的 `RadarNet v2.2` 与 `ArrivalHPHead` 权重、战中校准表 `live_combat v2` 及原创轻量 `Slot 3` 白盒增强配件包（`models/whitebox/`，全六职业 42 份配件共 `8.22 MiB`，`contains_third_party_spirenet_weights: false`）；支持单独以**纯教练模式**运行，也可与本机 `SpireAdvisor` 同屏组成**三槽位模式**，在不代打、不改存档、不改 RNG 的前提下回答“为什么选这张、内部权重在权衡哪三笔账、什么条件下会改选、进下一场精英或 Boss 预计掉多少血”。
 
 - **Steam 创意工坊**：<https://steamcommunity.com/sharedfiles/filedetails/?id=3851213788>（条目 ID `3851213788`）
 - **构建与依赖校验**：[../deploy/README.md](../deploy/README.md)
-- **已验证评测摘要**：[六职业雷达与到门评测](tests/eval_v21_all_chars_summary.json) · [同场未截断到门复核](tests/retrain_341_summary.json) · [独立战中留出集验证](tests/live_eval.json) · [牌奖字段覆盖复核](tests/reward_coverage.json) · [双槽 TCP 回归报告](tests/e2e_tcp_report.json)
+- **已验证评测摘要**：[六职业雷达与到门评测](tests/eval_v21_all_chars_summary.json) · [同场未截断到门复核](tests/retrain_341_summary.json) · [独立战中留出集验证](tests/live_eval.json) · [白盒阶段 1–3 核验摘要](tests/whitebox_stage3_summary.json) · [Slot 3 清单契约](models/whitebox/manifest_sha256.json) · [双槽/三槽 TCP 回归报告](tests/e2e_tcp_report.json)
 
 ![SpireLens v3.4.1 实机原生 Godot 4 面板预览](../docs/images/spirelens-v34-ingame-hud.png)
 
@@ -16,15 +16,16 @@
 - **战斗实时 4 联 KPI 卡**：仅在活跃战斗回合显示（打开暂停、地图预览、奖励或查看非决策展开页签时自动收起避免重复叠加），同屏展示阶段/回合、样本数、敌方血量、**致死率 / 预计战损 / 生还损血 p90 / 生还药带净减少**及双层血线缓冲条（`现血 → 战后预计 → 生还损血 p90 对应余血`）。
 - **选牌定量条与置顶消融**：不重复抄写游戏牌面已有描述，直接呈现候选标记、卡名、主策略概率、logit 分差、`Δ风险分`、`WL#` 与概率进度条，下方置顶最多 3 条**经单帧二次复核的实测改选条件**。鼠标悬停或点击任意备选牌 B 仅锁定对比视图（何时改选 B、最拉近因子及战损差），**绝不代玩家提交选牌**。
 - **最危精英 & 本幕 Boss 双列威胁卡**：无截断展示死亡率、生还均掉血、耗药与 `p90` / 空药带副注，点击直达详情页「遭遇体检」。
+- **`Slot 3` 紧凑顶栏指示灯与护栏轻提示**：主策略 SHA-256 命中时，顶栏至多展示 `<= 2` 枚经留出集双 `F1 >= 0.80` 准入的 `TopK-32 SAE` 内部状态徽章（如 `终幕冲刺态`、静默 `逆风承压态`）；地图问号存在出怪盲区翻选时内联提示 `▲ 问号盲区护栏`，铁甲 `P(Win) >= 0.85` 稳赢区间存在经 `Layer 0` 支配审查的省血排序时内联提示 `◈ 稳赢省血微操`。
 
 ### 2. 有界滚动四页签详情页（`516px`，`CARD_REWARD` 贴左保持 `444px` 不挡三选一卡面）
 
 ![SpireLens v3.4.1 五画面自动消融与四页签功能全景](../docs/images/spirelens-v34-ablation-and-tabs.png)
 
-1. **`决策·消融`**：主策略 Top-5 概率条 + 统一消融引擎（`server/ablation_engine.py`）结构化卡片，覆盖选牌、商店（含顺序连买路径与 Top-3 购物篮）、事件、选路、火堆（睡觉与敲牌对账）、牌库选择及宝藏/奖励画面。对**本职单人卡池 100% 穷举（铁甲/愚者 85 张、其余四职 86 张，不含无色与联机独占）+ 当前牌组全部可移除卡牌**执行单张 `1x` 探针优先扫描（零翻转时对高影响候选二阶段升级 `2x`），配合 `O(log N)` 二分边界搜索、等牌数中性对照 `delta_net` 与 `B=1` 单帧不动点复核具体翻转边界。
+1. **`决策·消融`**：置顶 `Slot 3` 白盒三维透明加减账单（流派机制配合 / 短期战损风险 / 长期 Boss 准备 / 未解释残差，六职纯概念 $R^2_{\text{concept}} = 0.7209–0.7931$、总和 $R^2 = 0.9096–0.9270$）+ 8 点 Gauss-Legendre 物理通路占比 + 4 档只读教练对比视角（`原版均衡 / 求稳保命 / 流派专精 / 盲区护栏`，严格限定局外 `Kind != COMBAT`）+ 主策略 Top-5 概率条 + 统一消融引擎（`server/ablation_engine.py`）结构化卡片，覆盖选牌、商店（含顺序连买路径与 Top-3 购物篮）、事件、选路、火堆（睡觉与敲牌对账）、牌库选择及宝藏/奖励画面。对**本职单人卡池 100% 穷举（铁甲/愚者 85 张、其余四职 86 张，不含无色与联机独占）+ 当前牌组全部可移除卡牌**执行单张 `1x` 探针优先扫描（零翻转时对高影响候选二阶段升级 `2x`），配合 `O(log N)` 二分边界搜索、等牌数中性对照 `delta_net` 与 `B=1` 单帧不动点复核具体翻转边界；底栏附一键「复盘 / Recap」导出 1–50 层连续 SAE 状态指示灯时间轴与分歧账单（`%LOCALAPPDATA%\SpireLens\run_recaps\`）。
 2. **`遭遇体检`**：按本幕精英、本幕 Boss、本幕高危小怪分组展示风险条、`p10/p50/p90` 生还损血分位与 `现 / 80% / 满血` 过关徽章；携药时并列渲染 **RadarNet v2.2 三态药水卡（`空药带起始` / `自然交药` / `激进用药`）**，底部附第三幕终局 4 档血量通过率与药水留存收益。
-3. **`路线推演`**：逐分支展示「走到下一火堆前预计 HP 与途中暴毙率」「抵达 Boss 门前预计 HP（含空药带对照及不睡/睡 1 次徽章）」「单 Boss 与 A10 第三幕双 Boss 连战联合过关率」及同类走法历史过幕统计。
-4. **`心愿·牌组`**：五维卡组实力条 + 零权重两阶段超几何首手抽牌 4 联 KPI（首手格挡率、首手群攻率、`≥2` 高费卡手率、牌库轮转回合）+ 4D 短板诊断 + 交互式心愿单（最多关注 3 项，牌奖或商店命中自动高亮，`找 / 敲 / 删` Top-3 `Δ风险分` 条，严格剔除不可删的 `Eternal` 卡牌）。
+3. **`路线推演`**：置顶**问号出怪盲区双模护栏卡**（跨任意主策略版本可用的 2 帧精确协议展开 `protocol_2frame_exact` + `< 0.05 ms` 零均值中心化 `MapPmnoLoRA` 快评；当地图首选为局外饮药时自动静默让位），逐分支展示「走到下一火堆前预计 HP 与途中暴毙率」「抵达 Boss 门前预计 HP（含空药带对照及不睡/睡 1 次徽章）」「单 Boss 与 A10 第三幕双 Boss 连战联合过关率」及同类走法历史过幕统计。
+4. **`心愿·牌组`**：五维卡组实力条 + 零权重两阶段超几何首手抽牌 4 联 KPI（首手格挡率、首手群攻率、`≥2` 高费卡手率、牌库轮转回合）+ 4D 短板诊断 + **`Slot 3` `< 0.05 ms` 权重内禀协同拼图 Top-3 卡**（按当前已持卡牌与流派遗物实时计算条件协同增益并标注词表负偏置压制的 `[破冷门]` 核心牌）+ 交互式心愿单（最多关注 3 项，牌奖或商店命中自动高亮，`找 / 敲 / 删` Top-3 `Δ风险分` 条，严格剔除不可删的 `Eternal` 卡牌）。
 
 ### 3. 无冲突默认快捷键与场景高亮
 
@@ -42,7 +43,7 @@
 
 ---
 
-## 二、双槽位解耦架构与零污染安全保证
+## 二、三槽位解耦架构与零污染安全保证
 
 ![全六职业 RadarNet v2.2 独立评测指标与双槽位纯只读架构](../docs/images/spirelens-v34-validation-and-arch.png)
 
@@ -52,13 +53,17 @@
        └── SpireLens 本地推理服务 (server/spirelens_server.py · 按局内职业惰性加载)
             ├── Layer 0 [零权重 · 精确机制]
             │    • 两阶段超几何首手抽牌数学、严格 Eternal 不可删牌剔除（静态 7 牌 + 动态 CardKeyword.Eternal 位 1<<6）
-            │    • 战斗确定性支配检查（核对可见成长牌、敌人能力、格挡与合法动作，有限反例集见 tests/）
+            │    • 战斗确定性支配检查（核对可见成长牌、敌人能力、格挡与合法动作，并为 Slot 3 微操提示提供一票否决护栏）
             ├── Slot 2 [内置独立权重 · 全六职业反事实后果]
             │    • RadarNet v2.2 (沿用 RadarNet_v21_<CHAR>.pt 兼容命名) + ArrivalHPHead_v21_<CHAR>.pt + live_combat v2
             │    • 从零训练（六职预训练 → 逐职微调，含三态药水对照），不读取主策略隐层；启动核验全部 12 份权重 SHA-256
-            └── Slot 1 [可选 · 只读挂载主策略 + 五画面全自动消融]
-                 • 默认自动只读发现同机 SpireAdvisor 六职业 v2.2 权重；未安装时自动回退纯教练模式
-                 • 热切换主策略对 Slot 2 独立雷达输出最大差值为 0.0
+            ├── Slot 1 [可选 · 只读挂载主策略 + 全池自动消融]
+            │    • 默认自动只读发现同机 SpireAdvisor 六职业 v2.2 权重；未安装时自动回退纯教练模式
+            │    • 热切换主策略对 Slot 2 独立雷达输出最大差值为 0.0
+            └── Slot 3 [可选 · 原创轻量白盒增强槽 · server/whitebox_slot.py + models/whitebox/]
+                 • 零第三方底模再分发（42 份原创配件共 8.22 MiB < 15 MiB），双重 SHA-256 指纹门控
+                 • 单次前向钩取末层汇合态 h_final[:, 0] 与 a_final (float32，finally 100% 拆卸)，总延迟 < 0.3 ms
+                 • 主权重未安装或跨版本升级时自动静默休眠（2 帧精确地图协议展开仍跨版本独立可用）
 ```
 
 - **纯只读与潘多拉防护**：`SpireLens.json` 声明 `has_pck: false, has_dll: true, affects_gameplay: false, min_game_version: "0.114.0"`。Harmony 补丁仅只读捕获公开状态并内置 3 处潘多拉 `.ToArray()` 快照防护，不修改任何存档、卡牌效果或随机数序列。
@@ -83,7 +88,7 @@
 | **愚者 `FOOL`** | 5,060 | `0.0097` | `6.68 pp` | `0.858` / `6.70 HP` | `8.56` / `9.45 HP` | `1.5e-5` | `0` |
 
 - **独立战中扩展（[live_eval.json](tests/live_eval.json)）**：留出集排除潘多拉后共 `140` 局、`3,089` 场战斗、`19` 次死亡。开场阶段覆盖 `3,056/3,061`，净掉血 MAE **`6.44 HP`**；局中阶段覆盖 `3,062/3,079`，净掉血 MAE **`4.22 HP`**。两阶段每战至多各取一次，样本不可相加；死亡样本较少，高危区间的死亡率估计波动较大。
-- **双槽 TCP 性能（[e2e_tcp_report.json](tests/e2e_tcp_report.json)）**：4 线程 CPU 下 20 次暖缓存 `MAP` 请求单帧中位耗时 **`7.69 ms`**（P95 **`10.25 ms`**，不含服务冷启动与异步消融探针）。
+- **双槽/三槽 TCP 性能（[e2e_tcp_report.json](tests/e2e_tcp_report.json)）**：4 线程 CPU 下 20 次暖缓存 `MAP` 请求单帧中位耗时 **`12.87 ms`**（P95 **`14.32 ms`**，不含服务冷启动与异步消融探针）。
 
 ### 2. 怎样读这些数字（诚实边界）
 - **改选条件不外推区间**：例如“血量 `22` 时改选、`23` 时保留原选项”仅陈述经单帧复核的相邻实测点，不能外推为所有更低血量单调成立；未观测到翻转或证据不足时如实返回 `no_flip_observed` / `unavailable`。
@@ -95,10 +100,11 @@
 
 ## 四、从源码构建与本地回归验证
 
-按 [../deploy/README.md](../deploy/README.md) 校验并就位编译引用（`refs`）、授权词表（`vocab`）与 12 份发行权重（`models`）后，在仓库根目录执行：
+按 [../deploy/README.md](../deploy/README.md) 校验并就位编译引用（`refs`）、授权词表（`vocab`）、12 份 `Slot 2` 发行权重（`models`）及 24 份 `Slot 3` 轻量白盒权重（`whitebox_models`）后，在仓库根目录执行：
 
 ```powershell
-# 1. 编译 Release 程序集并执行 12 份审计模型与发布清单哈希核验（不写入个人配置；加 -Update 可无损更新本机已安装旧版）
+# 1. 校验版本锁步、编译 Release 程序集并执行 12 份 Slot 2 + 42 份 Slot 3 发布清单 SHA-256 核验（加 -Update 可无损更新本机已安装版本）
+powershell -NoProfile -ExecutionPolicy Bypass -File spirelens/scripts/sync_version.ps1 -CheckOnly
 powershell -NoProfile -ExecutionPolicy Bypass -File spirelens/scripts/build_mod.ps1 -NoConfig
 powershell -NoProfile -ExecutionPolicy Bypass -File spirelens/scripts/package_test_bundle.ps1 -NoBuild
 

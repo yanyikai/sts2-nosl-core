@@ -132,6 +132,7 @@ public sealed class LensLoop : IDisposable
         _uiRoot = uiRoot;
         _hud.LanguageToggled += OnLanguageToggled;
         _hud.ExportCaseRequested += OnExportCaseRequested;
+        _hud.ExportRecapRequested += OnExportRecapRequested;
         _hud.HighlightToggled += OnHighlightToggled;
         _hud.ScaleChanged += OnScaleChanged;
         _toggleExpandHotkey = ParseHotkey(cfg.ToggleExpandKey, "F3");
@@ -279,6 +280,60 @@ public sealed class LensLoop : IDisposable
             _hud.SetStatus(T("导出失败（见日志）", "Export failed (see log)"));
             Log.Warn($"ExportCase failed: {ex.Message}");
         }
+    }
+
+    private void OnExportRecapRequested()
+    {
+        string gameId = _lastReply?["game"]?.GetValue<string>() ?? (_lastEpisode >= 0 ? $"run_{_lastEpisode}" : "default");
+        string lang = Labels.Chinese ? "zh" : "en";
+        string host = _cfg.ServerHost;
+        int port = _cfg.ServerPort;
+        _hud.SetStatus(T("正在导出复盘…", "Exporting recap…"));
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                JsonObject req = new JsonObject
+                {
+                    ["op"] = "run_recap",
+                    ["game"] = gameId,
+                    ["lang"] = lang,
+                };
+                JsonObject resp = LensClient.QueryOneShot(host, port, req, timeoutMs: 2500);
+                if (resp["ok"]?.GetValue<bool>() != true)
+                    throw new IOException(resp["error"]?.GetValue<string>() ?? "run_recap_failed");
+
+                string md = resp["markdown"]?.GetValue<string>() ?? "";
+                string dir = Path.Combine(
+                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                    "SpireLens",
+                    "run_recaps"
+                );
+                Directory.CreateDirectory(dir);
+                string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                string safeGame = string.Concat(gameId.Split(Path.GetInvalidFileNameChars()));
+                string baseName = $"recap_{ts}_{safeGame}";
+                string mdPath = Path.Combine(dir, $"{baseName}.md");
+                string jsonPath = Path.Combine(dir, $"{baseName}.json");
+                File.WriteAllText(mdPath, md);
+                File.WriteAllText(jsonPath, resp.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                Log.Info($"Exported SpireLens run recap (with Slot-3 SAE timeline) -> {mdPath}");
+                Callable.From(() =>
+                {
+                    if (!_disposed)
+                        _hud.SetStatus(T($"已导出复盘: {baseName}.md", $"Recap saved: {baseName}.md"));
+                }).CallDeferred();
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"ExportRecap failed: {ex.Message}");
+                Callable.From(() =>
+                {
+                    if (!_disposed)
+                        _hud.SetStatus(T("复盘导出失败（见日志）", "Recap export failed"));
+                }).CallDeferred();
+            }
+        });
     }
 
     private void InvalidateFrame(bool pending = true)
@@ -1088,6 +1143,7 @@ public sealed class LensLoop : IDisposable
         if (GodotObject.IsInstanceValid(_inputWindow)) _inputWindow.WindowInput -= OnWindowInput;
         _hud.LanguageToggled -= OnLanguageToggled;
         _hud.ExportCaseRequested -= OnExportCaseRequested;
+        _hud.ExportRecapRequested -= OnExportRecapRequested;
         _hud.HighlightToggled -= OnHighlightToggled;
         _hud.ScaleChanged -= OnScaleChanged;
         try { _client.Dispose(); } catch { }

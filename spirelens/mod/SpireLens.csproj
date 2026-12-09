@@ -10,7 +10,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <AssemblyName>SpireLens</AssemblyName>
-    <Version>3.4.1</Version>
+    <Version>4.4.0</Version>
     <RootNamespace>SpireLens</RootNamespace>
     <ImplicitUsings>disable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

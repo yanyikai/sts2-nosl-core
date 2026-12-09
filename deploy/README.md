@@ -10,12 +10,14 @@
 | --- | --- | --- |
 | refs | sts2.publicized.dll、GodotSharp.dll、0Harmony.dll | 三个 Mod 共用的编译引用 |
 | vocab | catalog.json、fair-localization-eng.json | 与 SpireAdvisor 1.7.2 词表摘要一致的授权副本，SpireTrace 只用前者 |
-| models | 6 份 RadarNet 和 6 份 ArrivalHPHead | SpireLens v2.2 发行权重，文件名沿用 v21。不要混用候选版 |
+| models | 6 份 RadarNet 和 6 份 ArrivalHPHead | SpireLens Slot 2 v2.2 发行权重，文件名沿用 v21。不要混用候选版 |
+| whitebox_models | 24 份 Slot 3 原创轻量白盒配件（`.pt`） | SpireLens v4.4.0 Slot 3 白盒探针/SAE/微操/问号 LoRA 权重（共 8.22 MiB，零第三方底模再分发；清单见 `spirelens/models/whitebox/manifest_sha256.json`） |
 
 ~~~powershell
 python -I -B deploy/assets.py refs --from-dir "$env:STS2_REFS" --install
 python -I -B deploy/assets.py vocab --from-dir "$env:STS2_VOCAB" --install
 python -I -B deploy/assets.py models --from-dir "$env:STS2_MODELS" --install
+python -I -B deploy/assets.py whitebox_models --from-dir "$env:STS2_WHITEBOX_MODELS" --install
 ~~~
 
 各变量均指向对应的本地目录。只检查已安装文件时执行 `python -I -B deploy/assets.py refs` 等命令。共享词表的 ID 和评分已随项目提供。

@@ -461,6 +461,7 @@ public sealed partial class LensHud : IDisposable
         _threatMiniRow.Visible = false;
         _detailWrap.Visible = false;
         ClearWishesView();
+        ClearWhiteboxStripBadges();
         FitPanelSize();
     }
 
@@ -585,6 +586,8 @@ public sealed partial class LensHud : IDisposable
             _statusLbl.TooltipText = $"SpireLens {Entry.Version} · Server {_serverVersion ?? "?"}";
             JsonObject? preview = FindActivePreview(resp, _previewKey);
             RenderDecision(resp, preview);
+            RenderWhiteboxCompactGuardrails(resp);
+            RenderWhiteboxStripSaeBadges(resp);
             RenderWishHitBanner(resp);
             _detailWrap.Visible = _expanded;
             if (_expanded)

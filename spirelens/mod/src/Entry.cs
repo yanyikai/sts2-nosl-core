@@ -25,7 +25,7 @@ namespace SpireLens;
 [ModInitializer("Init")]
 public static class Entry
 {
-    public const string Version = "3.4.1";
+    public const string Version = "4.4.0";
 
     public static string ModDir = "";
     public static string DataDir = "";

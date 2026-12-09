@@ -14,7 +14,7 @@ public sealed partial class LensHud
         ClearChildren(_detailInner);
         if (_activeTab == TabDecision) RenderDecisionAblationTab(resp, preview);
         else if (_activeTab == TabRadar) RenderRadarTab(resp);
-        else if (_activeTab == TabRoutes) RenderRoutesTab(resp, preview);
+        else if (_activeTab == TabRoutes) { RenderWhiteboxMapGuardrailExpanded(resp); RenderRoutesTab(resp, preview); }
         else RenderDeckWishTab(resp);
 
         string actDisp = Field(resp["radar"], "act_display");
@@ -40,6 +40,9 @@ public sealed partial class LensHud
         {
             RenderPolicyRankingCard(policy, cands, preview);
         }
+
+        // 1b. Slot-3 White-Box 3-Bar Additive Decision Ledger & Read-Only Coach Personas (T16)
+        RenderWhiteboxLedgerAndPersonasCard(resp, policy, preview);
 
         // 2. Unified Auto-Ablation Visual Card (Boundaries + Probes + Combo + Shop Chain)
         if (rationale?["ablation"] is JsonObject abl)

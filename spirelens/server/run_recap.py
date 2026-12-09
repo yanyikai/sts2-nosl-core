@@ -39,6 +39,7 @@ class _LastMacro:
     action_probs: dict[int, float]
     ablation_summary: str
     raw_bytes: bytes
+    action_potentials: dict[int, dict[str, float]] = field(default_factory=dict)
 
 
 @dataclass
@@ -50,6 +51,31 @@ class _GameLog:
     bookmarks: list[dict[str, Any]] = field(default_factory=list)
     last_macro: _LastMacro | None = None
     last_frame_snapshot: dict[str, Any] | None = None
+    slot3_observed_floors: set[int] = field(default_factory=set)
+    sae_floor_records: dict[int, dict[str, dict[str, Any]]] = field(default_factory=dict)
+
+
+def _format_consecutive_floor_spans(floors_sorted: list[int], *, en: bool) -> list[str]:
+    """Group strictly consecutive integer floors (zero interpolation across unobserved gaps)."""
+    if not floors_sorted:
+        return []
+    spans: list[tuple[int, int]] = []
+    s0 = floors_sorted[0]
+    prev = s0
+    for f in floors_sorted[1:]:
+        if f == prev + 1:
+            prev = f
+        else:
+            spans.append((s0, prev))
+            s0 = prev = f
+    spans.append((s0, prev))
+    out: list[str] = []
+    for a, b in spans:
+        if a == b:
+            out.append(f"F{a}" if en else f"第 {a} 层")
+        else:
+            out.append(f"F{a}–F{b}" if en else f"第 {a}–{b} 层")
+    return out
 
 
 class RunRecapTracker:
@@ -85,15 +111,73 @@ class RunRecapTracker:
         combat_out: dict[str, Any] | None,
         ablation_out: dict[str, Any] | None,
         radar_summary: dict[str, Any] | None = None,
+        whitebox_out: dict[str, Any] | None = None,
     ) -> None:
         g = self._get(game_id)
         ch = str(state.get("character") or g.character or "IRONCLAD").upper()
         g.character = ch
-        floor = int(state.get("total_floor", state.get("floor", 0)))
+        raw_tf = state.get("total_floor")
+        if raw_tf is not None and int(raw_tf) > 0:
+            floor = int(raw_tf)
+        elif state.get("floor") is not None:
+            floor = int(state.get("floor", 0))
+        elif int(state.get("act_floor", 0)) > 0:
+            floor = max(0, int(state.get("act_index", 0))) * 17 + int(state.get("act_floor", 0))
+        else:
+            floor = 0
         hp = int(state.get("hp", 0))
         max_hp = max(1, int(state.get("max_hp", 80)))
         n_pots = len(state.get("potions") or [])
         is_combat = (screen_kind == "COMBAT") or bool(state.get("in_combat", False))
+
+        # 0. Record Slot-3 TopK SAE residual-stream state indicators across floors 1..50+ (T17)
+        wb_active = bool(isinstance(whitebox_out, dict) and whitebox_out.get("active"))
+        wb_sae = whitebox_out.get("sae_indicators") if (wb_active and isinstance(whitebox_out, dict)) else None
+        active_sae_list: list[dict[str, Any]] = []
+        if isinstance(wb_sae, dict) and wb_sae.get("available"):
+            if len(g.slot3_observed_floors) < 128 or floor in g.slot3_observed_floors:
+                g.slot3_observed_floors.add(floor)
+            raw_inds = wb_sae.get("active_indicators") or ()
+            if raw_inds:
+                f_bucket = g.sae_floor_records.get(floor)
+                if f_bucket is None:
+                    if len(g.sae_floor_records) >= 128:
+                        g.sae_floor_records.pop(min(g.sae_floor_records.keys()), None)
+                    f_bucket = {}
+                    g.sae_floor_records[floor] = f_bucket
+                for ind in raw_inds:
+                    if not isinstance(ind, dict):
+                        continue
+                    cid = str(ind.get("concept_id", "")).strip()
+                    if not cid:
+                        continue
+                    act_v = float(ind.get("activation", 0.0))
+                    conf_v = float(ind.get("confidence_ratio", 0.0))
+                    active_sae_list.append(dict(ind))
+                    rec = f_bucket.get(cid)
+                    if rec is None:
+                        f_bucket[cid] = {
+                            "concept_id": cid,
+                            "name_zh": str(ind.get("name_zh") or ind.get("label") or cid),
+                            "name_en": str(ind.get("name_en") or ind.get("label") or cid),
+                            "target_source": str(ind.get("target_source", "external_game_state")),
+                            "strip_badge_candidate": bool(ind.get("strip_badge_candidate", False)),
+                            "latent_idx": int(ind.get("latent_idx", -1)),
+                            "peak_activation": round(act_v, 5),
+                            "threshold": round(float(ind.get("threshold", 0.0)), 5),
+                            "peak_confidence_ratio": round(conf_v, 3),
+                            "wb_val_f1": round(float(ind.get("wb_val_f1", 0.0)), 4),
+                            "screens": [str(screen_kind)],
+                            "fire_frames": 1,
+                        }
+                    else:
+                        if act_v > float(rec["peak_activation"]):
+                            rec["peak_activation"] = round(act_v, 5)
+                        if conf_v > float(rec["peak_confidence_ratio"]):
+                            rec["peak_confidence_ratio"] = round(conf_v, 3)
+                        if str(screen_kind) not in rec["screens"] and len(rec["screens"]) < 8:
+                            rec["screens"].append(str(screen_kind))
+                        rec["fire_frames"] = int(rec["fire_frames"]) + 1
 
         # 1. Close pending macro decision if player executed prev_action!
         if g.last_macro is not None and 0 <= prev_action < len(g.last_macro.action_labels):
@@ -103,7 +187,7 @@ class RunRecapTracker:
                 chosen_p = float(lm.action_probs.get(prev_action, 0.0))
                 prob_gap = max(0.0, lm.top_prob - chosen_p)
                 if prob_gap >= 0.15:
-                    g.divergences.append({
+                    div_rec: dict[str, Any] = {
                         "floor": lm.floor,
                         "screen_kind": lm.screen_kind,
                         "player_action_idx": int(prev_action),
@@ -114,7 +198,18 @@ class RunRecapTracker:
                         "policy_prob": round(lm.top_prob, 4),
                         "prob_gap": round(prob_gap, 4),
                         "ablation_summary": lm.ablation_summary,
-                    })
+                    }
+                    p_pol = lm.action_potentials.get(lm.top_action_idx)
+                    p_ply = lm.action_potentials.get(int(prev_action))
+                    if p_pol is not None and p_ply is not None:
+                        div_rec["whitebox_ledger"] = {
+                            "delta_logit": round(p_pol["logit"] - p_ply["logit"], 4),
+                            "synergy_mech": round(p_pol["synergy_mech"] - p_ply["synergy_mech"], 4),
+                            "short_term_risk": round(p_pol["short_term_risk"] - p_ply["short_term_risk"], 4),
+                            "long_term_boss": round(p_pol["long_term_boss"] - p_ply["long_term_boss"], 4),
+                            "residual": round(p_pol["residual"] - p_ply["residual"], 4),
+                        }
+                    g.divergences.append(div_rec)
                     if len(g.divergences) > 64:
                         g.divergences = g.divergences[-64:]
             g.last_macro = None
@@ -165,7 +260,12 @@ class RunRecapTracker:
         pol_lbl = ""
         pol_prob = 0.0
         probs_map: dict[int, float] = {}
-        if policy_out and policy_out.get("mounted") and policy_out.get("ok"):
+        if (
+            policy_out
+            and policy_out.get("mounted")
+            and policy_out.get("ok", True)
+            and not bool((policy_out.get("audit") or {}).get("external_conflict", False))
+        ):
             pol_top = int(policy_out.get("top_action_idx", -1))
             for cand in policy_out.get("candidates") or []:
                 ai = int(cand.get("action_idx", -1))
@@ -176,6 +276,23 @@ class RunRecapTracker:
                         pol_prob = p
                         pol_lbl = str(cand.get("label") or (action_labels[ai] if ai < len(action_labels) else f"#{ai}"))
         abl_sum = str((ablation_out or {}).get("summary") or "") if isinstance(ablation_out, dict) else ""
+
+        wb_dl = whitebox_out.get("decision_ledger") if (wb_active and isinstance(whitebox_out, dict)) else None
+        wb_ledger_obj = wb_dl.get("ledger") if isinstance(wb_dl, dict) else None
+        potentials_map: dict[int, dict[str, float]] = {}
+        wb_pair_snap: dict[str, Any] | None = None
+        if isinstance(wb_ledger_obj, dict) and wb_ledger_obj.get("available"):
+            if isinstance(wb_ledger_obj.get("pair"), dict):
+                wb_pair_snap = dict(wb_ledger_obj["pair"])
+            for p_row in wb_ledger_obj.get("action_potentials") or ():
+                if isinstance(p_row, dict) and "action_idx" in p_row:
+                    potentials_map[int(p_row["action_idx"])] = {
+                        "logit": float(p_row.get("logit", 0.0)),
+                        "synergy_mech": float(p_row.get("synergy_mech", 0.0)),
+                        "short_term_risk": float(p_row.get("short_term_risk", 0.0)),
+                        "long_term_boss": float(p_row.get("long_term_boss", 0.0)),
+                        "residual": float(p_row.get("residual", 0.0)),
+                    }
 
         if not is_combat and pol_top >= 0 and len(action_labels) >= 2:
             g.last_macro = _LastMacro(
@@ -188,6 +305,7 @@ class RunRecapTracker:
                 action_probs=probs_map,
                 ablation_summary=abl_sum,
                 raw_bytes=bytes(raw_bytes),
+                action_potentials=potentials_map,
             )
 
         # 4. Always keep latest snapshot for instant 1-click controversy bookmarking
@@ -206,6 +324,9 @@ class RunRecapTracker:
             "policy_top_prob": round(pol_prob, 4),
             "ablation_summary": abl_sum,
             "radar_summary": radar_summary,
+            "whitebox_active": wb_active,
+            "whitebox_sae_indicators": active_sae_list,
+            "whitebox_ledger_pair": wb_pair_snap,
             "frame_b64": base64.b64encode(raw_bytes).decode("ascii") if raw_bytes else "",
         }
 
@@ -252,10 +373,108 @@ class RunRecapTracker:
             "total_bookmarks": len(g.bookmarks),
         }
 
+    def _build_sae_timeline(self, g: _GameLog, *, en: bool) -> dict[str, Any]:
+        obs_sorted = sorted(g.slot3_observed_floors)
+        fired_floors_sorted = sorted(f for f, b in g.sae_floor_records.items() if b)
+
+        by_concept_floors: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+        floors_out: list[dict[str, Any]] = []
+        for fl in fired_floors_sorted:
+            bucket = g.sae_floor_records[fl]
+            ordered_recs = sorted(
+                bucket.values(),
+                key=lambda r: (
+                    0 if r["target_source"] == "internal_model_belief" else 1,
+                    -float(r["peak_confidence_ratio"]),
+                    -float(r["wb_val_f1"]),
+                    str(r["concept_id"]),
+                ),
+            )
+            fl_inds: list[dict[str, Any]] = []
+            for rec in ordered_recs:
+                cid = str(rec["concept_id"])
+                by_concept_floors.setdefault(cid, []).append((fl, rec))
+                is_bel = rec["target_source"] == "internal_model_belief"
+                src_lbl = ("Internal Belief" if en else "内部信念") if is_bel else ("State Latent" if en else "局面表征")
+                fl_inds.append(
+                    {
+                        "concept_id": cid,
+                        "label": rec["name_en"] if en else rec["name_zh"],
+                        "name_zh": rec["name_zh"],
+                        "name_en": rec["name_en"],
+                        "target_source": rec["target_source"],
+                        "source_label": src_lbl,
+                        "strip_badge_candidate": bool(rec["strip_badge_candidate"]),
+                        "latent_idx": int(rec["latent_idx"]),
+                        "peak_activation": float(rec["peak_activation"]),
+                        "threshold": float(rec["threshold"]),
+                        "peak_confidence_ratio": float(rec["peak_confidence_ratio"]),
+                        "wb_val_f1": float(rec["wb_val_f1"]),
+                        "screens": list(rec["screens"]),
+                        "fire_frames": int(rec["fire_frames"]),
+                    }
+                )
+            floors_out.append({"floor": int(fl), "indicators": fl_inds})
+
+        concept_spans: list[dict[str, Any]] = []
+        for cid, pairs in by_concept_floors.items():
+            c_floors = [p[0] for p in pairs]
+            meta0 = pairs[0][1]
+            peak_fl, peak_rec = max(pairs, key=lambda p: (float(p[1]["peak_confidence_ratio"]), -p[0]))
+            is_bel = meta0["target_source"] == "internal_model_belief"
+            src_lbl = ("Internal Belief" if en else "内部信念") if is_bel else ("State Latent" if en else "局面表征")
+            concept_spans.append(
+                {
+                    "concept_id": cid,
+                    "label": meta0["name_en"] if en else meta0["name_zh"],
+                    "name_zh": meta0["name_zh"],
+                    "name_en": meta0["name_en"],
+                    "target_source": meta0["target_source"],
+                    "source_label": src_lbl,
+                    "strip_badge_candidate": bool(meta0["strip_badge_candidate"]),
+                    "latent_idx": int(meta0["latent_idx"]),
+                    "wb_val_f1": float(meta0["wb_val_f1"]),
+                    "first_floor": int(c_floors[0]),
+                    "last_floor": int(c_floors[-1]),
+                    "total_floors_fired": len(c_floors),
+                    "fired_floors": c_floors,
+                    "spans": _format_consecutive_floor_spans(c_floors, en=en),
+                    "peak_floor": int(peak_fl),
+                    "peak_confidence_ratio": float(peak_rec["peak_confidence_ratio"]),
+                }
+            )
+        concept_spans.sort(
+            key=lambda c: (
+                0 if c["target_source"] == "internal_model_belief" else 1,
+                c["first_floor"],
+                -float(c["peak_confidence_ratio"]),
+                str(c["concept_id"]),
+            )
+        )
+
+        return {
+            "slot3_monitored": bool(len(obs_sorted) > 0),
+            "observed_floors_count": len(obs_sorted),
+            "min_observed_floor": int(obs_sorted[0]) if obs_sorted else 0,
+            "max_observed_floor": int(obs_sorted[-1]) if obs_sorted else 0,
+            "fired_floors_count": len(floors_out),
+            "concept_spans": concept_spans,
+            "floors": floors_out,
+        }
+
     def build_recap(self, game_id: str, *, lang: str = "zh") -> dict[str, Any]:
         en = (lang or "").lower().startswith("en")
         g = self._games.get(game_id)
         if g is None:
+            empty_tl = {
+                "slot3_monitored": False,
+                "observed_floors_count": 0,
+                "min_observed_floor": 0,
+                "max_observed_floor": 0,
+                "fired_floors_count": 0,
+                "concept_spans": [],
+                "floors": [],
+            }
             return {
                 "ok": True,
                 "game": game_id,
@@ -265,6 +484,7 @@ class RunRecapTracker:
                 "top_combat_surprises": [],
                 "top_divergences": [],
                 "bookmarks": [],
+                "sae_timeline": empty_tl,
                 "markdown": "# Run Recap\n\nNo frames recorded yet." if en else "# 本局复盘摘要\n\n暂无已记录的决策帧。",
             }
 
@@ -281,12 +501,45 @@ class RunRecapTracker:
             {k: v for k, v in bm.items() if k != "frame_b64"}
             for bm in g.bookmarks
         ]
+        sae_tl = self._build_sae_timeline(g, en=en)
 
         lines: list[str] = []
         if en:
             lines.append(f"# SpireLens Run Recap ({g.character}, game={game_id})")
             lines.append("")
-            lines.append(f"- Combats tracked: **{len(g.combats)}** | Out-of-combat divergences: **{len(g.divergences)}** | Controversy bookmarks: **{len(g.bookmarks)}**")
+            lines.append(
+                f"- Combats tracked: **{len(g.combats)}** | Out-of-combat divergences: **{len(g.divergences)}** "
+                f"| Controversy bookmarks: **{len(g.bookmarks)}** | Slot-3 SAE floors lit: **{sae_tl['fired_floors_count']}/{sae_tl['observed_floors_count']}**"
+            )
+            lines.append("")
+            lines.append("## Floor 1–50 AI Internal State Timeline (Slot 3 SAE)")
+            if not sae_tl["slot3_monitored"]:
+                lines.append("- Slot 3 white-box indicators were inactive during this run (unmounted or Pure-Coach Mode).")
+            elif not sae_tl["concept_spans"]:
+                lines.append(
+                    f"- Monitored **F{sae_tl['min_observed_floor']}–F{sae_tl['max_observed_floor']}** "
+                    f"({sae_tl['observed_floors_count']} floor(s)): no `wb_val F1>=0.80` SAE threshold crossed yet (normal progression)."
+                )
+            else:
+                lines.append(
+                    f"- Monitored **F{sae_tl['min_observed_floor']}–F{sae_tl['max_observed_floor']}** "
+                    f"({sae_tl['observed_floors_count']} sampled floor(s), **{sae_tl['fired_floors_count']}** active floor(s)):"
+                )
+                for cs in sae_tl["concept_spans"]:
+                    span_txt = ", ".join(cs["spans"])
+                    lines.append(
+                        f"- **◈ {cs['label']}** ({cs['source_label']}, latent `#{cs['latent_idx']}`, `wb_val F1={cs['wb_val_f1']:.2f}`): "
+                        f"**{span_txt}** ({cs['total_floors_fired']} floor(s), peak F{cs['peak_floor']} `{cs['peak_confidence_ratio']:.2f}x` threshold)"
+                    )
+                trace_tokens = [
+                    f"F{fl_row['floor']}("
+                    + "+".join(f"{it['label']} {it['peak_confidence_ratio']:.2f}x" for it in fl_row["indicators"])
+                    + ")"
+                    for fl_row in sae_tl["floors"][:24]
+                ]
+                if len(sae_tl["floors"]) > 24:
+                    trace_tokens.append(f"... (+{len(sae_tl['floors']) - 24} floors)")
+                lines.append("- Chronological trace: " + " -> ".join(trace_tokens))
             lines.append("")
             lines.append("## Top-3 Closest Calls / Radar Surprises")
             if not top_combats:
@@ -304,9 +557,17 @@ class RunRecapTracker:
                 lines.append("- None recorded yet.")
             for d in top_divs:
                 abl_s = f" | Ablation: {d['ablation_summary']}" if d.get("ablation_summary") else ""
+                wbl = d.get("whitebox_ledger")
+                wb_s = (
+                    f" | White-box (AI-Player Δ{wbl['delta_logit']:+.2f}): "
+                    f"Syn {wbl['synergy_mech']:+.2f} / Risk {wbl['short_term_risk']:+.2f} / "
+                    f"Boss {wbl['long_term_boss']:+.2f} / Res {wbl['residual']:+.2f}"
+                    if isinstance(wbl, dict)
+                    else ""
+                )
                 lines.append(
                     f"- **F{d['floor']} {d['screen_kind']}**: Player picked [{d['player_label']}] ({d['player_prob']:.0%}) "
-                    f"vs Policy [{d['policy_label']}] ({d['policy_prob']:.0%}, gap {d['prob_gap']*100:.0f}pp){abl_s}"
+                    f"vs Policy [{d['policy_label']}] ({d['policy_prob']:.0%}, gap {d['prob_gap']*100:.0f}pp){abl_s}{wb_s}"
                 )
             lines.append("")
             lines.append("## Controversy Bookmarks")
@@ -317,7 +578,39 @@ class RunRecapTracker:
         else:
             lines.append(f"# SpireLens 整局复盘摘要（{g.character}，game={game_id}）")
             lines.append("")
-            lines.append(f"- 已追踪战斗：**{len(g.combats)} 场**｜局外人机分歧：**{len(g.divergences)} 处**｜争议书签：**{len(g.bookmarks)} 个**")
+            lines.append(
+                f"- 已追踪战斗：**{len(g.combats)} 场**｜局外人机分歧：**{len(g.divergences)} 处**｜争议书签：**{len(g.bookmarks)} 个**"
+                f"｜Slot-3 指示灯点亮：**{sae_tl['fired_floors_count']}/{sae_tl['observed_floors_count']} 层**"
+            )
+            lines.append("")
+            lines.append("## 1–50 层 AI 内部状态指示灯时间轴（Slot 3 SAE）")
+            if not sae_tl["slot3_monitored"]:
+                lines.append("- 本局未挂载匹配的 Slot 3 白盒增强槽（或处于纯教练模式）。")
+            elif not sae_tl["concept_spans"]:
+                lines.append(
+                    f"- 已监测 **第 {sae_tl['min_observed_floor']}–{sae_tl['max_observed_floor']} 层**（共 {sae_tl['observed_floors_count']} 层）："
+                    f"暂未触发 `wb_val F1≥0.80` 超阈值指示灯（常规发育巡航态）。"
+                )
+            else:
+                lines.append(
+                    f"- 监测范围：**第 {sae_tl['min_observed_floor']}–{sae_tl['max_observed_floor']} 层**"
+                    f"（共采样 {sae_tl['observed_floors_count']} 层，点亮 **{sae_tl['fired_floors_count']}** 层）："
+                )
+                for cs in sae_tl["concept_spans"]:
+                    span_txt = "、".join(cs["spans"])
+                    lines.append(
+                        f"- **◈ {cs['label']}**（{cs['source_label']}，潜变量 `#{cs['latent_idx']}`，`wb_val F1={cs['wb_val_f1']:.2f}`）："
+                        f"**{span_txt}**（共 {cs['total_floors_fired']} 层，峰值第 {cs['peak_floor']} 层 `{cs['peak_confidence_ratio']:.2f}×` 阈值）"
+                    )
+                trace_tokens = [
+                    f"F{fl_row['floor']}["
+                    + "+".join(f"{it['label']} {it['peak_confidence_ratio']:.2f}×" for it in fl_row["indicators"])
+                    + "]"
+                    for fl_row in sae_tl["floors"][:24]
+                ]
+                if len(sae_tl["floors"]) > 24:
+                    trace_tokens.append(f"...（另 {len(sae_tl['floors']) - 24} 层）")
+                lines.append("- 逐层脑电图轨迹：" + " → ".join(trace_tokens))
             lines.append("")
             lines.append("## Top-3 惊险战斗 / 雷达偏差复盘")
             if not top_combats:
@@ -336,9 +629,17 @@ class RunRecapTracker:
                 lines.append("- 暂未记录高分差人机分歧。")
             for d in top_divs:
                 abl_s = f"｜消融：{d['ablation_summary']}" if d.get("ablation_summary") else ""
+                wbl = d.get("whitebox_ledger")
+                wb_s = (
+                    f"｜白盒账单(AI−玩家 Δ{wbl['delta_logit']:+.2f})："
+                    f"配合 {wbl['synergy_mech']:+.2f} / 短期 {wbl['short_term_risk']:+.2f} / "
+                    f"Boss {wbl['long_term_boss']:+.2f} / 残差 {wbl['residual']:+.2f}"
+                    if isinstance(wbl, dict)
+                    else ""
+                )
                 lines.append(
                     f"- **第 {d['floor']} 层 {d['screen_kind']}**：玩家选 [{d['player_label']}]（{d['player_prob']:.0%}） "
-                    f"vs 策略首选 [{d['policy_label']}]（{d['policy_prob']:.0%}，分差 {d['prob_gap']*100:.0f}pp）{abl_s}"
+                    f"vs 策略首选 [{d['policy_label']}]（{d['policy_prob']:.0%}，分差 {d['prob_gap']*100:.0f}pp）{abl_s}{wb_s}"
                 )
             lines.append("")
             lines.append("## 争议书签")
@@ -357,5 +658,6 @@ class RunRecapTracker:
             "top_combat_surprises": top_combats,
             "top_divergences": top_divs,
             "bookmarks": bm_brief,
+            "sae_timeline": sae_tl,
             "markdown": "\n".join(lines),
         }

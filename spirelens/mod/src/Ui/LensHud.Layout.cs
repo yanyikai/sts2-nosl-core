@@ -113,6 +113,7 @@ public sealed partial class LensHud
             $"SpireLens v{Entry.Version} — 拖动移动，双击展开；{_cfg.ToggleKey} 隐藏/显示 · {_cfg.ToggleExpandKey} 展开 · {_cfg.ToggleHighlightKey} 高亮 · {_cfg.ScreenshotKey} 截图",
             $"SpireLens v{Entry.Version} — Drag to move, double-click to expand; {_cfg.ToggleKey} Toggle · {_cfg.ToggleExpandKey} Expand · {_cfg.ToggleHighlightKey} Overlays · {_cfg.ScreenshotKey} Shot");
         _exportBtn.Text = T("导出考题", "Export");
+        EnsureWhiteboxRecapFooterButton();
         _scaleBtn.Text = BuildScaleLabel();
         _langBtn.Text = Labels.Chinese ? "中" : "EN";
         SetHighlightState(_highlightsOn);

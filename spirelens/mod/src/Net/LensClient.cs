@@ -326,6 +326,19 @@ public sealed class LensClient : IDisposable
         return ExchangeRawHeader(s, jb, frame);
     }
 
+    public static JsonObject QueryOneShot(string host, int port, JsonObject header, int timeoutMs = 2500)
+    {
+        using TcpClient tcp = new TcpClient();
+        tcp.NoDelay = true;
+        tcp.ReceiveTimeout = timeoutMs;
+        tcp.SendTimeout = timeoutMs;
+        tcp.Connect(host, port);
+        using NetworkStream stream = tcp.GetStream();
+        stream.ReadTimeout = timeoutMs;
+        stream.WriteTimeout = timeoutMs;
+        return Exchange(stream, header, Array.Empty<byte>());
+    }
+
     private static JsonObject ExchangeRawHeader(NetworkStream s, byte[] jb, byte[] frame)
     {
         WritePacket(s, jb, frame);

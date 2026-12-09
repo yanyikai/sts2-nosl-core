@@ -1,0 +1,205 @@
+{
+  "schema": "spirelens_whitebox_prep_summary_v1",
+  "created_at_utc": "2026-12-08T17:27:00Z",
+  "remote_private_root": "/inspire/hdd/global_user/260107800031/sts2-parity/whitebox-prep-20261208",
+  "remote_permissions": {
+    "directories": "0700",
+    "data_and_manifests": "0600",
+    "wb_eval_final_txt": "0400"
+  },
+  "total_remote_disk_gib": 7.36,
+  "credits_consumed": 0.0,
+  "zero_mod_intrusion_verified": true,
+  "verify_all_from_tmp_passed": true,
+  "cleanroom_audit_stage1_passed": true,
+  "standalone_loader": "spirelens/research/whitebox/load_whitebox_data.py",
+  "stages": {
+    "P01": {
+      "title": "Zero-leakage 4-split seed manifest",
+      "verified_from_tmp": true,
+      "manifest_rel_path": "seeds/whitebox_seed_manifest.json",
+      "manifest_sha256": "b69573c1dfa60c98e6e9e6c85b7521f5042cffd4f8ffd20180a3b74f5025dd40",
+      "historical_sources_scanned": 21,
+      "historical_unique_identities_banned": 8931,
+      "new_seeds_generated": 18800,
+      "verified_disjoint_total_identities": 27731,
+      "split_counts": {
+        "wb_train_per_class": 1700,
+        "wb_train_total": 10200,
+        "wb_train_tier2k_total": 1800,
+        "wb_val_per_class": 300,
+        "wb_val_total": 1800,
+        "wb_val_tier2k_total": 360,
+        "wb_eval_fast": 300,
+        "wb_eval_final_sealed": 6500
+      },
+      "public_split_file_sha256": {
+        "wb_eval_fast.txt": "cb2e7475e095ff34c9f54ba650904a917da8b486d121aa98262c4f9485db2377",
+        "wb_eval_final.txt": "967507b3f46d92def9a6400c2116cb63196a3daf8ad89f15e6267fc5ab86c5c9"
+      },
+      "wb_eval_final_chmod_0400": true,
+      "raw_seeds_exported": false
+    },
+    "P02": {
+      "title": "Six-class v2.2 static audit, vocab priors, and IRONCLAD v2.4-v2.2 weight diff",
+      "verified_from_tmp": true,
+      "manifest_rel_path": "static_audit/dead_channels_v22.json",
+      "manifest_sha256": "286ca73d8909a18e5879159c8435c8b92f109104cdb6a70599f1e04e1991ad55",
+      "layer_counts_by_role": {
+        "IRONCLAD": 8,
+        "SILENT": 8,
+        "DEFECT": 12,
+        "REGENT": 8,
+        "NECROBINDER": 8,
+        "FOOL": 8
+      },
+      "param_counts_by_role": {
+        "IRONCLAD": 20432732,
+        "SILENT": 20388844,
+        "DEFECT": 27860540,
+        "REGENT": 20350044,
+        "NECROBINDER": 20396412,
+        "FOOL": 20425708
+      },
+      "role_singleplayer_collectible_cards": 80,
+      "shared_exact_zero_tensors_per_class": 4,
+      "shared_exact_zero_params_per_class": 30785,
+      "shared_dead_columns": {
+        "macro_obs_v1.map_node_out.weight": [13, 17, 18],
+        "macro_obs_v1.card_out.weight": [14, 36],
+        "in_proj.weight": [290, 291, 292, 293, 294, 295, 296]
+      },
+      "ironclad_v24_vs_v22_blocks7_proj_energy_shannon_erank": 9.925,
+      "ironclad_v24_vs_v22_blocks7_proj_roy_vetterli_l1_erank": 105.906,
+      "ironclad_v24_vs_v22_blocks7_proj_stable_rank": 2.0004
+    },
+    "P03": {
+      "title": "Pilot 200-run dual-tier pack and hook/precision empirical audit",
+      "verified_from_tmp": true,
+      "manifest_rel_path": "pilot200/collection_manifest.json",
+      "manifest_sha256": "75c058b86def5e6e9bf3ebdc8e2f6c044aa90e6315a1558c566ca21be21a5b58",
+      "hook_audit_rel_path": "pilot200/hook_precision_audit.json",
+      "hook_audit_sha256": "e221b44cb4e29d1a4302b36aa40566169c0192c8bd49fb4e56bbf1031269348b",
+      "total_runs": 204,
+      "total_wins": 179,
+      "overall_win_rate": 0.8775,
+      "total_macro_frames": 42555,
+      "total_combat_sampled_frames": 12821,
+      "disk_mib": 675.08,
+      "max_float32_logit_recompute_err": 1.1444e-05,
+      "max_float32_logit_recompute_err_by_role": {
+        "IRONCLAD": 7.629e-06,
+        "SILENT": 7.629e-06,
+        "DEFECT": 1.1444e-05,
+        "REGENT": 5.722e-06,
+        "NECROBINDER": 5.722e-06,
+        "FOOL": 7.629e-06
+      },
+      "old_out_norm_hook_max_logit_err": 4.29302,
+      "old_out_norm_hook_top1_flips": 193,
+      "float16_violate_1e5_frames": 42547,
+      "float16_max_logit_err": 0.002362
+    },
+    "P04": {
+      "title": "Formal tier2k (2,160 runs) dual-tier raw-frame + float32 activation base and split-isolated 8L/12L Brain-CT covariances",
+      "verified_from_tmp": true,
+      "ct_split_isolated": true,
+      "manifest_rel_path": "tier2k/collection_manifest.json",
+      "manifest_sha256": "050cb77da4787f2d797a25e5dc2978211ee87e9405061ada2dd103be1c07be33",
+      "total_runs": 2160,
+      "total_wins": 1958,
+      "overall_win_rate": 0.9065,
+      "total_decisions": 1873654,
+      "decisions_per_sec": 507.3,
+      "total_macro_frames": 463392,
+      "total_combat_sampled_frames": 136942,
+      "total_combat_fork_candidates": 810,
+      "disk_mib": 6743.84,
+      "max_float32_logit_recompute_err": 1.1444e-05,
+      "max_float32_logit_recompute_err_by_role": {
+        "IRONCLAD": 7.629e-06,
+        "SILENT": 9.537e-06,
+        "DEFECT": 1.1444e-05,
+        "REGENT": 7.629e-06,
+        "NECROBINDER": 7.629e-06,
+        "FOOL": 7.629e-06
+      },
+      "streaming_ct_sites_by_layers": {
+        "8L_five_classes": 11,
+        "12L_DEFECT": 15
+      },
+      "wb_val_heldout_r2_h_final": {
+        "model_pwin_prob_range": [0.95631, 0.98684],
+        "act_boss_door_hp_ratio_range": [0.44221, 0.61434],
+        "run_won_alpha_1e4_range": [0.04553, 0.38598],
+        "map_unk_pmno_decay_pct_range": [-0.3904, -0.2432]
+      }
+    },
+    "P05": {
+      "title": "Action-differential hard/soft concept tables and belief-vs-RadarNet controversy dataset",
+      "verified_from_tmp": true,
+      "manifest_rel_path": "concepts/concepts_manifest.json",
+      "manifest_sha256": "75ec76875275be3c24a416bbd764d2bd257a128cb1b3cdeabf8fad3f9f35a317",
+      "controversy_rel_path": "concepts/controversy_belief_vs_radar.json",
+      "controversy_sha256": "ff6c63d1373867e0d128999770fef41435e05e375657df49589c6b1449436e4e",
+      "total_action_pair_rows": 541931,
+      "total_nonzero_delta_rows": 503190,
+      "nonzero_delta_coverage_rate": 0.92851,
+      "total_controversy_frames": 14969,
+      "controversy_empirical_outcomes": {
+        "intertemporal_tradeoff": {
+          "count": 8755,
+          "mean_model_pwin_prob": 0.8787,
+          "mean_radar_survival_est": 0.5679,
+          "empirical_run_win_rate": 0.916
+        },
+        "internal_overoptimism": {
+          "count": 3821,
+          "mean_model_pwin_prob": 0.8719,
+          "mean_radar_survival_est": 0.2479,
+          "empirical_run_win_rate": 0.9089
+        },
+        "unmodeled_mechanic_or_prior": {
+          "count": 2393,
+          "mean_model_pwin_prob": 0.8914,
+          "mean_radar_survival_est": 0.8585,
+          "empirical_run_win_rate": 0.9269
+        }
+      }
+    },
+    "P06": {
+      "title": "Three counterfactual truth packs (80x80 X-cost-complete causal vocab synergy, symmetric 5-state MAP PMNO, CRN paired combat micro)",
+      "verified_from_tmp": true,
+      "manifest_rel_path": "counterfactuals/counterfactuals_manifest.json",
+      "manifest_sha256": "8dd35f5f8ec440d01781aeb22824246463fe735498fd6bfa8ebb12f8d7b64df1",
+      "synergy_causal_files": 6,
+      "synergy_covered_cards_per_role": "80/80",
+      "anchors_id0_distinct_runs_per_role": 18,
+      "anchors_syn_distinct_runs_per_role": 6,
+      "map_pmno_5state": {
+        "symmetric_multi_unk_expansion": true,
+        "evaluated_forks_total": 1440,
+        "multi_unk_forks_total": 48,
+        "route_table_bit_exact_total": "1440/1440",
+        "validated_5state_frames_total": 7200,
+        "top1_flips_total": 38,
+        "crisis_pmno35_hp60_flips_total": "15/402",
+        "crisis_pmno40_hp50_flips_total": "5/213",
+        "soft_mfight_top1_agreement_range": [0.9667, 0.9833]
+      },
+      "combat_paired_micro": {
+        "paired_states_total": 432,
+        "crn_branch_rollouts_total": 1296,
+        "top1_strictly_suboptimal_by_role": {
+          "IRONCLAD": 7,
+          "SILENT": 0,
+          "DEFECT": 2,
+          "REGENT": 3,
+          "NECROBINDER": 0,
+          "FOOL": 11
+        },
+        "top1_layer0_dominance_alerts_total": 8
+      }
+    }
+  }
+}

@@ -53,6 +53,10 @@ $distManifestVer = ([string]((Get-Content -LiteralPath (Join-Path $distDir "Spir
 if ($distManifestVer -ne $Version) {
     throw "Built dist\SpireLens\SpireLens.json version '$distManifestVer' != '$Version' (rebuild without -NoBuild)"
 }
+$checkRelease = Join-Path $scriptDir "check_release.ps1"
+if (Test-Path -LiteralPath $checkRelease) {
+    & $checkRelease -PayloadDir $distDir -ExpectedVersion $Version -AllowConfig:(Test-Path -LiteralPath (Join-Path $distDir "SpireLens.config.json"))
+}
 
 New-Item -ItemType Directory -Force -Path $releasesDir | Out-Null
 if (Test-Path -LiteralPath $bundleDir) { Remove-Item -LiteralPath $bundleDir -Recurse -Force }
@@ -246,6 +250,7 @@ SpireLens v$Version —— 《杀戮尖塔 2》(v0.114.0 单人标准 A10) 全�
 
 三、核心能力摘要
 - 六画面全自动反事实消融：挂载本地主策略时，穷举本职业单人完整卡池（不含无色）单卡替换与当前牌组全部合法可删牌，结合 O(log N) 二分边界搜索与单帧二次复核给出实测改选条件。
+- Slot 3 白盒权重级解释增强：同机挂载匹配的 SpireNet v2.2 权重时，单次前向零额外主干开销呈现「流派配合 / 短期风险 / 长期 Boss」三维加减账单、4 档只读教练对比视角、心愿页毫秒级权重协同拼图、地图问号出怪盲区护栏、铁甲稳赢省血微操提示，以及底栏一键导出 1–50 层 SAE 状态指示灯复盘。
 - 全六职业独立 RadarNet v2.2 + ArrivalHPHead + 战中实时校准：仅在活跃战斗回合展示战损 KPI，切地图/牌组/暂停时自动收起不遮挡。
 - 彻底卸载：双击「一键彻底卸载SpireLens.bat」即可零残留清空 Mod、配置、日志及隔离运行环境。
 "@

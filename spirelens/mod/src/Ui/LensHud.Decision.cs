@@ -72,12 +72,14 @@ public sealed partial class LensHud
             rationale["choices"] is not JsonArray choices || choices.Count == 0)
         {
             RenderContext(resp, preview, top);
+            RenderWhiteboxCompactDecisionSummary(resp, preview);
             _decision.Visible = _alertHost.Visible || _combatHost.Visible || _offersHost.Visible || _insightHost.Visible || _flipHost.Visible;
             return;
         }
 
         // 4. CARD_REWARD Visual Offer Cards + Insight + Ablation Flip Banner
         RenderCardRewardCompact(resp, rationale, choices, preview, top);
+        RenderWhiteboxCompactDecisionSummary(resp, preview);
         _decision.Visible = _alertHost.Visible || _combatHost.Visible || _offersHost.Visible || _insightHost.Visible || _flipHost.Visible;
     }
 

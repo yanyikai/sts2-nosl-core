@@ -68,6 +68,11 @@ def measure_dual(sock, samples, pure):
         assert first["ok"] and full["ok"] and not full["attribution_pending"]
         assert first["id"] == full["id"] == req["id"] and first["game"] == full["game"] == req["game"]
         assert full["policy"]["mounted"] and full["policy"]["device"] == "cpu"
+        assert "whitebox" in first and first["whitebox"]["affects_gameplay"] is False, first.get("whitebox")
+        if first["policy"].get("model_file") == "IRONCLAD-s49r4-h18-v97070-ema.pt":
+            assert first["whitebox"]["active"] is True, first["whitebox"]
+        if first["whitebox"]["active"]:
+            assert first["whitebox"]["reason"] == "sha256_matched" and first["whitebox"]["hooks"]["d_model"] == 384
         assert first["policy"] == full["policy"] and first["radar"] == full["radar"]
         if kind == "CARD_REWARD":
             choices = first["rationale"]["choices"]
@@ -192,9 +197,9 @@ def main() -> None:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
             # 1. Handshake in Pure-Coach Mode
-            hello = rpc(sock, {"op": "hello", "client": "SpireLens-E2E/3.4.1"})
+            hello = rpc(sock, {"op": "hello", "client": "SpireLens-E2E/4.4.0"})
             assert hello["ok"] is True
-            assert hello["version"] == "3.4.1", hello
+            assert hello["version"] == "4.4.0", hello
             assert hello["slots"]["mode"] == "pure_coach", hello
             assert hello["slots"]["slot1_policy"] is None
             assert hello["slots"]["radar_ensemble_size"] == 1
@@ -428,6 +433,10 @@ def main() -> None:
                     assert resp["wishlist"] is None
                     assert isinstance(resp["alerts"], list)
                     single_latencies_ms.append(wall_ms)
+                if not is_combat:
+                    # In Pure-Coach Mode (Slot 1 unmounted), Slot-3 whitebox_puzzle & whitebox_ledger MUST be silently absent
+                    assert "whitebox_puzzle" not in (resp["wishlist"] or {}), resp["wishlist"]
+                    assert "whitebox_ledger" not in (resp["rationale"] or {}), resp["rationale"]
 
             # Repeat each first-screen measurement with fresh decision caches.
             # Model loading and application startup are outside all intervals.
@@ -490,10 +499,50 @@ def main() -> None:
                     if rl.get("ok"):
                         assert rl["slots"]["mode"] == "dual_slot"
                         # Re-run sample 0 and verify Slot-2 radar bit-for-bit identical!
-                        r_dual = rpc(sock, {"op": "infer", "id": 9001, "game": "e2e_dual", "wishlist": False, "attribution": True}, sample0_bytes)
+                        r_dual = rpc(sock, {"op": "infer", "id": 9001, "game": "e2e_dual", "wishlist": True, "attribution": True}, sample0_bytes)
                         assert r_dual["ok"] is True and r_dual["policy"]["mounted"] is True
+                        assert_public(r_dual)
                         assert len(r_dual["policy"]["candidates"]) >= 1
                         assert r_dual["rationale"]["model_attribution"]["mode"] in ("isolated_scores", "single_action"), r_dual["rationale"]["model_attribution"]
+                        if r_dual.get("whitebox", {}).get("active"):
+                            wb_puz = (r_dual.get("wishlist") or {}).get("whitebox_puzzle")
+                            assert isinstance(wb_puz, dict) and wb_puz.get("available") is True, wb_puz
+                            assert wb_puz.get("affects_gameplay") is False
+                            assert float(wb_puz.get("latency_ms", 99.0)) < 0.50, wb_puz
+                            wb_dl = r_dual["whitebox"].get("decision_ledger")
+                            assert isinstance(wb_dl, dict) and wb_dl.get("available") is True, wb_dl
+                            assert wb_dl.get("affects_gameplay") is False
+                            assert float(wb_dl.get("latency_ms", 99.0)) < 1.0, wb_dl
+                            assert len(wb_dl.get("personas", [])) == 4, wb_dl
+                            if len(r_dual["policy"]["candidates"]) >= 2 and samples[0]["kind"] != "COMBAT":
+                                assert wb_dl["ledger"]["available"] is True, wb_dl
+                                assert wb_dl["ledger"]["pathway"]["identity_abs_err"] < 1e-4, wb_dl["ledger"]["pathway"]
+                            r_dual_warm = rpc(sock, {"op": "infer", "id": 9002, "game": "e2e_dual", "wishlist": False, "attribution": False}, sample0_bytes)
+                            assert float(r_dual_warm["whitebox"]["decision_ledger"]["latency_ms"]) < 1.0, r_dual_warm["whitebox"]["decision_ledger"]
+                            wb_sae = r_dual_warm["whitebox"].get("sae_indicators")
+                            assert isinstance(wb_sae, dict) and wb_sae.get("available") is True, wb_sae
+                            assert wb_sae.get("affects_gameplay") is False
+                            assert len(wb_sae.get("strip_badges", [])) <= 2, wb_sae
+                            assert float(wb_sae.get("latency_ms", 99.0)) < 0.20, wb_sae
+                            if samples[0]["kind"] == "MAP":
+                                wb_mg = r_dual_warm["whitebox"].get("map_guardrail")
+                                assert isinstance(wb_mg, dict) and wb_mg.get("available") is True, wb_mg
+                                assert wb_mg.get("affects_gameplay") is False
+                            combat_sample = next((s for s in samples if s["kind"] == "COMBAT"), None)
+                            if combat_sample is not None:
+                                r_comb_dual = rpc(
+                                    sock,
+                                    {"op": "infer", "id": 9003, "game": "e2e_dual_combat", "wishlist": False, "attribution": False},
+                                    base64.b64decode(combat_sample.get("raw_b64") or combat_sample["frame_b64"]),
+                                )
+                                assert r_comb_dual["ok"] is True
+                                wb_cm = r_comb_dual["whitebox"].get("combat_micro_tip")
+                                assert isinstance(wb_cm, dict) and wb_cm.get("available") is True, wb_cm
+                                assert wb_cm.get("affects_gameplay") is False
+                            rc_dual = rpc(sock, {"op": "run_recap", "game": "e2e_dual", "lang": "zh"})
+                            assert rc_dual["ok"] is True, rc_dual
+                            assert rc_dual["sae_timeline"]["slot3_monitored"] is True, rc_dual
+                            assert "1–50 层 AI 内部状态指示灯时间轴" in rc_dual["markdown"], rc_dual["markdown"]
                         r0_pure = pure_radar_snapshots[f"0:{samples[0]['kind']}"]
                         max_diff = 0.0
                         for a, b in zip(r0_pure["elites"] + r0_pure["bosses"], r_dual["radar"]["elites"] + r_dual["radar"]["bosses"]):
@@ -763,7 +812,7 @@ def main() -> None:
             print(f"[PASS] Bare-Model RadarNet {radar_version} CPU FP32 verified (split_pd={sp_diff_pd:.2e}, 7-HP max_inv={max_inv_pp:.3f}pp, ZAP+ Act1 dR={zap_mean_dr:+.2f})")
 
             summary = {
-                "version": "3.4.1",
+                "version": "4.4.0",
                 "radar_weights_version": radar_version,
                 "verified_characters": verified_chars,
                 "bare_split_diff_pd": round(sp_diff_pd, 8),
@@ -785,7 +834,7 @@ def main() -> None:
                 "dual_slot_info": dual_slot_info,
             }
             out_json = Path(os.environ.get("SPIRELENS_E2E_REPORT", ROOT / "tests" / "e2e_tcp_report.json"))
-            out_json.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+            out_json.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
             print(f"[ALL PASS] Saved E2E report -> {out_json}")
     finally:
         proc.terminate()

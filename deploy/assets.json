@@ -115,5 +115,151 @@
         "spirelens/models/RadarNet_v21_SILENT.pt"
       ]
     }
+  },
+  "whitebox_models": {
+    "combat_micro_DEFECT.pt": {
+      "sha256": "061538dab05660cb361d18f167b9cc3c33b6adfec0467ea14fc7ca58eaf0773c",
+      "targets": [
+        "spirelens/models/whitebox/combat_micro_DEFECT.pt"
+      ]
+    },
+    "combat_micro_FOOL.pt": {
+      "sha256": "6ffabd352a7f3fa68f46ab1a1412f5e74099026860795765932acdec8e0e6850",
+      "targets": [
+        "spirelens/models/whitebox/combat_micro_FOOL.pt"
+      ]
+    },
+    "combat_micro_IRONCLAD.pt": {
+      "sha256": "eb4650dbca91f9bed75eb0c6a1c0677bb5b70eae059cbe59a86c7cc909366c17",
+      "targets": [
+        "spirelens/models/whitebox/combat_micro_IRONCLAD.pt"
+      ]
+    },
+    "combat_micro_NECROBINDER.pt": {
+      "sha256": "362e9e4989f8075263174abdcfd4f381df1a80f73a9cc4954cdc001215ab229f",
+      "targets": [
+        "spirelens/models/whitebox/combat_micro_NECROBINDER.pt"
+      ]
+    },
+    "combat_micro_REGENT.pt": {
+      "sha256": "2d50e81bb7e7b0191080a5f9948a088e6bf53c7625db6d5568af6629e5e0d04c",
+      "targets": [
+        "spirelens/models/whitebox/combat_micro_REGENT.pt"
+      ]
+    },
+    "combat_micro_SILENT.pt": {
+      "sha256": "f1841b987591a13d75ed100df09d1c9ed95d8eaea79799b09a29b0c0c82ccfe9",
+      "targets": [
+        "spirelens/models/whitebox/combat_micro_SILENT.pt"
+      ]
+    },
+    "map_pmno_lora_DEFECT.pt": {
+      "sha256": "08b1f7bf7189a7628b113398c618da9f075c29253cc6e501e29e8282b0b1ecb8",
+      "targets": [
+        "spirelens/models/whitebox/map_pmno_lora_DEFECT.pt"
+      ]
+    },
+    "map_pmno_lora_FOOL.pt": {
+      "sha256": "cfa77428a10908ea07de0838b64222f9b9df90a8c8793220f390463a3d6094c2",
+      "targets": [
+        "spirelens/models/whitebox/map_pmno_lora_FOOL.pt"
+      ]
+    },
+    "map_pmno_lora_IRONCLAD.pt": {
+      "sha256": "3f1a393a4c8e57c16f48f5fa5853dae6d3aecbbc6f75d47710f73919ed7eade2",
+      "targets": [
+        "spirelens/models/whitebox/map_pmno_lora_IRONCLAD.pt"
+      ]
+    },
+    "map_pmno_lora_NECROBINDER.pt": {
+      "sha256": "b0a26283e8f88b5506450689cd27b31451bd01213b2b67445045b8b9e171318a",
+      "targets": [
+        "spirelens/models/whitebox/map_pmno_lora_NECROBINDER.pt"
+      ]
+    },
+    "map_pmno_lora_REGENT.pt": {
+      "sha256": "4e7431666c4b0bb1c3fb8f8186d79c543fb769566e141f46b9e11e6344c8b3b2",
+      "targets": [
+        "spirelens/models/whitebox/map_pmno_lora_REGENT.pt"
+      ]
+    },
+    "map_pmno_lora_SILENT.pt": {
+      "sha256": "19e475706c0828fd0c7e2fe06df6c2e460e87024bdd7c706067608cade7bf6e5",
+      "targets": [
+        "spirelens/models/whitebox/map_pmno_lora_SILENT.pt"
+      ]
+    },
+    "pc_head_DEFECT.pt": {
+      "sha256": "14d4eb9566571d5a17d06a1a836c6e55fe73811c6820a804e01eb802dee72f76",
+      "targets": [
+        "spirelens/models/whitebox/pc_head_DEFECT.pt"
+      ]
+    },
+    "pc_head_FOOL.pt": {
+      "sha256": "1228485c91996f4e37cc748e73a482a119dafbac9379a39acf1113d4d50ae738",
+      "targets": [
+        "spirelens/models/whitebox/pc_head_FOOL.pt"
+      ]
+    },
+    "pc_head_IRONCLAD.pt": {
+      "sha256": "afe92c1a2718fdd94eb682c839cdb27ebabcf780753b979aaf6682bc5d14e15b",
+      "targets": [
+        "spirelens/models/whitebox/pc_head_IRONCLAD.pt"
+      ]
+    },
+    "pc_head_NECROBINDER.pt": {
+      "sha256": "da280aefedfcc10b5293b0fe268fb10799f4ba269131515da8e9760e0e3a384b",
+      "targets": [
+        "spirelens/models/whitebox/pc_head_NECROBINDER.pt"
+      ]
+    },
+    "pc_head_REGENT.pt": {
+      "sha256": "8632104772ca7bf72de3cccf570387b40e04c267549e43b89dbbb83feda7f35a",
+      "targets": [
+        "spirelens/models/whitebox/pc_head_REGENT.pt"
+      ]
+    },
+    "pc_head_SILENT.pt": {
+      "sha256": "2f3a29babe7c6c197f57d5596928b0de866638cbebd442e00d12cfc1773ac185",
+      "targets": [
+        "spirelens/models/whitebox/pc_head_SILENT.pt"
+      ]
+    },
+    "sae_mod_dict_DEFECT.pt": {
+      "sha256": "c0654826cde9311a59c400ff578f7321c777fa13c738f6b7411ce7ff61b6a90a",
+      "targets": [
+        "spirelens/models/whitebox/sae_mod_dict_DEFECT.pt"
+      ]
+    },
+    "sae_mod_dict_FOOL.pt": {
+      "sha256": "8122c91e0440876b676e377e59baa5b550cc845a2e3f3bc2d2621133bc1263c6",
+      "targets": [
+        "spirelens/models/whitebox/sae_mod_dict_FOOL.pt"
+      ]
+    },
+    "sae_mod_dict_IRONCLAD.pt": {
+      "sha256": "e6a321fba38b127207c233adb428fe787e7b6378aa4ef4d7122808f0c2bd348c",
+      "targets": [
+        "spirelens/models/whitebox/sae_mod_dict_IRONCLAD.pt"
+      ]
+    },
+    "sae_mod_dict_NECROBINDER.pt": {
+      "sha256": "4331955bd98c5c376b77f3e26f78c14dde884752bfdc6e6f02c11391d7cc9633",
+      "targets": [
+        "spirelens/models/whitebox/sae_mod_dict_NECROBINDER.pt"
+      ]
+    },
+    "sae_mod_dict_REGENT.pt": {
+      "sha256": "713d69dfdfd0aae5a6b09ddc83bf4f6f9df96f70c5ac2540e4661d8e57bd3983",
+      "targets": [
+        "spirelens/models/whitebox/sae_mod_dict_REGENT.pt"
+      ]
+    },
+    "sae_mod_dict_SILENT.pt": {
+      "sha256": "4e1a419537f4bd847d3e226cb2980fd008cf4d51fd3df0c7fb88b9434f97f4bf",
+      "targets": [
+        "spirelens/models/whitebox/sae_mod_dict_SILENT.pt"
+      ]
+    }
   }
 }

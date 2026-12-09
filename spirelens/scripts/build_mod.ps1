@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$Install,
     [switch]$Update,
     [switch]$NoConfig,
@@ -81,6 +81,17 @@ foreach ($char in "IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL
 Copy-Item -LiteralPath (Join-Path $RootDir "models\live_combat.json.gz") -Destination (Join-Path $DistDir "models")
 Copy-Item -LiteralPath (Join-Path $RootDir "models\route_history.json.gz") -Destination (Join-Path $DistDir "models")
 Copy-Item -LiteralPath (Join-Path $RootDir "models\causal_event_priors.json") -Destination (Join-Path $DistDir "models")
+
+# Copy Slot-3 original lightweight white-box accessories (strictly listed by manifest_sha256.json; 0 third-party SpireNet weights)
+$wbSrcDir = Join-Path $RootDir "models\whitebox"
+$wbDestDir = Join-Path $DistDir "models\whitebox"
+New-Item -ItemType Directory -Force -Path $wbDestDir | Out-Null
+$wbManifestSrc = Join-Path $wbSrcDir "manifest_sha256.json"
+Copy-Item -LiteralPath $wbManifestSrc -Destination $wbDestDir
+$wbManifest = Get-Content -Raw -Encoding UTF8 -LiteralPath $wbManifestSrc | ConvertFrom-Json
+foreach ($prop in $wbManifest.files.PSObject.Properties) {
+    Copy-Item -LiteralPath (Join-Path $wbSrcDir $prop.Name) -Destination $wbDestDir
+}
 
 # Copy Python server cleanly (excluding __pycache__ / *.pyc / *.pyo / *.log)
 Get-ChildItem (Join-Path $RootDir "server") -File | Where-Object {

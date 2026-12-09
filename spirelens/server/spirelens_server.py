@@ -62,6 +62,7 @@ from spire.proto import Frame, parse_frame
 from spire.schema import G, Kind, OptionCol, OptionKind, PotionCol, Table
 from spire.vocab import Vocab
 from route_history import with_route_history
+from whitebox_slot import WhiteboxSlot3Manager, capture_single_forward
 from v2_analytics import (
     evaluate_delayed_events,
     evaluate_map_routes,
@@ -100,7 +101,8 @@ class OptionalPolicySlot:
         self.char_ckpts: dict[str, Path] = {}
         self.engine: Any = None
         self._explicit_ckpt: Path | None = None
-        self._sha256_cache: dict[str, str] = {}
+        self._sha256_cache: dict[tuple[str, int, int], str] = {}
+        self._wb_capture_cache: dict[tuple[str, int, int, str], dict[str, Any]] = {}
 
         if self.source_path.is_dir():
             self.models_dir = self.source_path.resolve()
@@ -206,7 +208,11 @@ class OptionalPolicySlot:
             target = self._explicit_ckpt
         if target is None or not target.is_file():
             return ""
-        key = str(target.resolve())
+        try:
+            st = target.stat()
+        except OSError:
+            return ""
+        key = (str(target.resolve()), int(st.st_mtime_ns), int(st.st_size))
         cached = self._sha256_cache.get(key)
         if cached is not None:
             return cached
@@ -215,10 +221,14 @@ class OptionalPolicySlot:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
                 h.update(chunk)
         digest = h.hexdigest()
+        if len(self._sha256_cache) >= 64:
+            self._sha256_cache.pop(next(iter(self._sha256_cache)), None)
         self._sha256_cache[key] = digest
         return digest
 
     def reset_game(self, game_id: str) -> None:
+        for k in [k for k in self._wb_capture_cache if k[0] == game_id]:
+            self._wb_capture_cache.pop(k, None)
         if self.engine is not None:
             try:
                 self.engine.reset_game(game_id)
@@ -241,17 +251,33 @@ class OptionalPolicySlot:
             return None
 
         if not frame.elided and frame_bytes:
-            resp = eng.infer(
-                req_id=req_id,
-                game=game_id,
-                frame_bytes=frame_bytes,
-                prev_action=prev_action,
-                peek=peek,
-            )
+            if self.auto_switch:
+                with eng.lock:
+                    try:
+                        eng._maybe_auto_switch(frame)
+                    except Exception:
+                        pass
+            with capture_single_forward(eng.model.net, n_actions=int(frame.n_actions)) as wb_cap:
+                resp = eng.infer(
+                    req_id=req_id,
+                    game=game_id,
+                    frame_bytes=frame_bytes,
+                    prev_action=prev_action,
+                    peek=peek,
+                )
             if not resp.get("ok"):
                 return {"ok": False, "error": str(resp.get("error", "policy_infer_failed"))}
             if self.auto_switch and resp.get("character_mismatch"):
                 return {"ok": False, "error": "character_mismatch", "character": char_name}
+
+            model_sha = self.ckpt_sha256(eng.model.ckpt_path)
+            wb_key = (game_id, int(frame.episode_id), int(frame.step_id), model_sha)
+            if wb_cap.get("captured"):
+                if len(self._wb_capture_cache) >= 32:
+                    self._wb_capture_cache.pop(next(iter(self._wb_capture_cache)), None)
+                self._wb_capture_cache[wb_key] = dict(wb_cap)
+            elif wb_key in self._wb_capture_cache:
+                wb_cap = dict(self._wb_capture_cache[wb_key])
 
             n_act = int(frame.n_actions)
             logits_arr = np.full(n_act, -1e9, dtype=np.float32)
@@ -272,6 +298,7 @@ class OptionalPolicySlot:
                 "post_cycle_top_row": int(resp.get("post_cycle_top_row", top_row)),
                 "final_top_row": int(resp.get("final_top_row", top_row)),
                 "_reward_origin": getattr(eng.games.get(game_id), "reward_origin", None),
+                "_wb_capture": dict(wb_cap),
                 "actions": actions,
                 "logits": logits_arr,
                 "raw_logits": raw_logits_arr,
@@ -287,7 +314,7 @@ class OptionalPolicySlot:
                 "trackers_reset": bool(resp.get("trackers_reset", False)),
                 "prev_action_status": str(resp.get("prev_action_status", "none")),
                 "model_file": str(resp.get("model_file", eng.model.ckpt_path.name)),
-                "model_sha256": self.ckpt_sha256(eng.model.ckpt_path),
+                "model_sha256": model_sha,
                 "model_version": resp.get("version"),
                 "reset_flags": int(resp.get("reset_flags", getattr(eng.model, "reset_flags", 0))),
                 "model_character": resp.get("model_character"),
@@ -297,16 +324,23 @@ class OptionalPolicySlot:
             }
 
         # Fallback path for elided frames resolved in memory
-        m = eng.model
-        enc = m.tok.encode_batch([frame], sort=False)
-        batch = m.tok.collate_encoded(enc, 0, 1)
-        dev = m.device
-        dev_batch = self._infer.batch_to(batch, dev, non_blocking=False)
-        use_bf16 = (dev.type == "cuda" and torch.cuda.is_bf16_supported())
-        m.raw_score_box[0] = None
-        with torch.autocast(dev.type, dtype=torch.bfloat16, enabled=use_bf16):
-            out = m.net(dev_batch)
-        m.raw_score_box[0] = None
+        with eng.lock:
+            if self.auto_switch:
+                try:
+                    eng._maybe_auto_switch(frame)
+                except Exception:
+                    pass
+            m = eng.model
+            enc = m.tok.encode_batch([frame], sort=False)
+            batch = m.tok.collate_encoded(enc, 0, 1)
+            dev = m.device
+            dev_batch = self._infer.batch_to(batch, dev, non_blocking=False)
+            use_bf16 = (dev.type == "cuda" and torch.cuda.is_bf16_supported())
+            m.raw_score_box[0] = None
+            with capture_single_forward(m.net, n_actions=int(frame.n_actions)) as wb_cap:
+                with torch.autocast(dev.type, dtype=torch.bfloat16, enabled=use_bf16):
+                    out = m.net(dev_batch)
+            m.raw_score_box[0] = None
         n_act = int(frame.n_actions)
         l_sub = out["logits"][0, :n_act].float().cpu().numpy()
         l_shift = l_sub - float(np.max(l_sub))
@@ -332,6 +366,7 @@ class OptionalPolicySlot:
             "raw_top_row": int(order[0]),
             "post_cycle_top_row": int(order[0]),
             "final_top_row": int(order[0]),
+            "_wb_capture": dict(wb_cap),
             "actions": actions,
             "logits": l_sub,
             "raw_logits": l_sub,
@@ -369,6 +404,57 @@ class OptionalPolicySlot:
         logits = out["logits"].float().cpu().numpy()
         pwin = torch.sigmoid(out["pwin_logit"].float()).cpu().numpy() if "pwin_logit" in out else np.full(len(frames), 0.5)
         return logits, pwin
+
+    @torch.inference_mode()
+    def score_2frames_isolated(
+        self,
+        game_id: str,
+        raw_a: bytes,
+        raw_b: bytes,
+    ) -> tuple[np.ndarray, np.ndarray] | None:
+        """Isolated 2-frame shadow policy scoring preserving PublicHistory & CycleBan with zero live tracker mutation."""
+        eng = self.engine
+        if eng is None:
+            return None
+        with eng.lock:
+            live = eng.games.get(game_id)
+            if live is not None:
+                origin = getattr(live, "frame_origin", None) or getattr(live, "reward_origin", None)
+                if origin is not None:
+                    h_src, c_src, ep_src = origin
+                else:
+                    h_src, c_src = live.history, live.cycle
+                    ep_src = eng.ux_guard._ep.get(game_id)
+                shadow = self._infer.AdvisorEngine.from_loaded_model(eng.model, ux_guard=eng.ux_guard_enabled)
+                shadow.games[game_id] = self._infer.GameTrackers(
+                    history=h_src.fork() if h_src is not None else None,
+                    cycle=c_src.fork() if c_src is not None else None,
+                )
+                if ep_src is not None:
+                    shadow.ux_guard._ep[game_id] = ep_src.clone()
+                out_a = shadow.infer(req_id=1, game=game_id, frame_bytes=raw_a, peek=True)
+                out_b = shadow.infer(req_id=2, game=game_id, frame_bytes=raw_b, peek=True)
+                if out_a.get("ok") and out_b.get("ok"):
+                    fa = parse_frame(raw_a, verify_hashes=False)
+                    fb = parse_frame(raw_b, verify_hashes=False)
+                    za = np.full(int(fa.n_actions), np.nan, dtype=np.float64)
+                    zb = np.full(int(fb.n_actions), np.nan, dtype=np.float64)
+                    for row in out_a.get("actions") or ():
+                        ri = int(row["row"])
+                        if 0 <= ri < len(za):
+                            za[ri] = -1e9 if row.get("banned") else float(row["logit"])
+                    for row in out_b.get("actions") or ():
+                        ri = int(row["row"])
+                        if 0 <= ri < len(zb):
+                            zb[ri] = -1e9 if row.get("banned") else float(row["logit"])
+                    return za, zb
+            fa = parse_frame(raw_a, verify_hashes=False)
+            fb = parse_frame(raw_b, verify_hashes=False)
+            logits_2, _ = self.score_frames_batch([fa, fb])
+            return (
+                logits_2[0, : int(fa.n_actions)].astype(np.float64),
+                logits_2[1, : int(fb.n_actions)].astype(np.float64),
+            )
 
 
 ALL_CHARACTERS = ("IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL")
@@ -433,9 +519,11 @@ class SpireLensRuntime:
         self._map_cache: tuple[tuple, dict[str, Any] | None, tuple | None] | None = None
         self._pending_attr = WeakKeyDictionary()  # one ticket per live TCP worker
         self._attr_cache = None
+        self._map_guardrail_cache: tuple[tuple[Any, ...], dict[str, Any]] | None = None
         self._outs_cache: tuple[tuple, dict[str, Any]] | None = None
         self._recap = RunRecapTracker()
         self._last_infer_ctx: dict[str, dict[str, Any]] = {}
+        self.whitebox = WhiteboxSlot3Manager(self.models_dir / "whitebox")
         self.ui_lang: str = "zh"
 
     def _discover_character_ckpts(self, fallback_ckpts: list[Path]) -> dict[str, list[Path]]:
@@ -489,6 +577,7 @@ class SpireLensRuntime:
             "arrival_version": self.radar.arrival_version,
             "radar_ensemble_size": len(self.radar.models),
             "calibrated_characters": sorted(self._char_ckpt_map.keys()),
+            "slot3_whitebox": self.whitebox.slot_status(self.policy),
             "vocab_hash": hex(self.vocab.hash & 0xFFFFFFFF),
             "ui_lang": self.ui_lang,
             "native_game_lang": self.radar.native_game_lang,
@@ -516,12 +605,20 @@ class SpireLensRuntime:
                 if self.policy is None or self.policy.engine.model is not model:
                     return {"ok": False, "op": op, "error": "Policy changed during attribution"}
                 start = time.perf_counter()
-                updates = compute(cancelled)
+                updates = dict(compute(cancelled) or {})
+                wb_override = updates.pop("_whitebox_override", None)
                 elapsed = round((time.perf_counter() - start) * 1000, 2)
                 self._recap.update_last_ablation(ticket[0], updates.get("ablation"))
-                return {**first, "attribution_pending": False, "attribution_ms": elapsed,
-                        "latency_ms": round(first["latency_ms"] + elapsed, 2),
-                        "rationale": {**first["rationale"], **updates}}
+                merged_resp = {
+                    **first,
+                    "attribution_pending": False,
+                    "attribution_ms": elapsed,
+                    "latency_ms": round(first["latency_ms"] + elapsed, 2),
+                    "rationale": {**first["rationale"], **updates},
+                }
+                if isinstance(wb_override, dict):
+                    merged_resp["whitebox"] = wb_override
+                return merged_resp
             if op == "cancel_attribution":
                 # Ordered on the same stream after a superseded analysis; no global state.
                 return {"ok": True, "op": op}
@@ -573,7 +670,7 @@ class SpireLensRuntime:
                 res = self._recap.build_recap(gid, lang=lang)
                 return {**res, "op": op}
             if op == "hello":
-                return {"ok": True, "server": "SpireLens", "version": "3.4.1", "slots": self.slot_info(), "cancel_attribution": True}
+                return {"ok": True, "server": "SpireLens", "version": "4.4.0", "slots": self.slot_info(), "cancel_attribution": True}
 
             if op == "sync_loc":
                 game_lang = str(header.get("game_lang", header.get("lang", "")))
@@ -585,6 +682,7 @@ class SpireLensRuntime:
                     counts = eng.update_native_loc(game_lang, header)
                 self._pot_plan_cache = None
                 self._map_cache = None
+                self._map_guardrail_cache = None
                 self._outs_cache = None
                 return {
                     "ok": True,
@@ -609,6 +707,7 @@ class SpireLensRuntime:
                     eng.clear_caches()
                 self._pot_plan_cache = None
                 self._map_cache = None
+                self._map_guardrail_cache = None
                 self._outs_cache = None
                 if self.policy is not None:
                     self.policy.reset_game(gid)
@@ -623,6 +722,7 @@ class SpireLensRuntime:
                     if not (p.is_file() or p.is_dir()):
                         return {"ok": False, "error": f"Policy checkpoint/dir not found: {p}"}
                     self.policy = OptionalPolicySlot(p, self.vocab_dir, device=self.policy_device)
+                self._map_guardrail_cache = None
                 return {"ok": True, "op": "reload_policy", "slots": self.slot_info()}
 
             if op == "reload_radar":
@@ -646,7 +746,9 @@ class SpireLensRuntime:
                 self._radar_engines = {self._default_radar_char: self.radar}
                 self._pot_plan_cache = None
                 self._map_cache = None
+                self._map_guardrail_cache = None
                 self._outs_cache = None
+                self.whitebox = WhiteboxSlot3Manager(self.models_dir / "whitebox")
                 return {"ok": True, "op": "reload_radar", "slots": self.slot_info()}
 
             if op == "infer":
@@ -1368,6 +1470,184 @@ class SpireLensRuntime:
             if policy_out.get("mounted")
             else "unmounted"
         )
+        whitebox_out = self.whitebox.evaluate_frame(
+            char_name=char_name,
+            kind_name=kind_name,
+            frame=frame,
+            state=state,
+            pol_res=pol_res,
+            policy_out=policy_out,
+            radar_out=radar_out,
+            radar_eng=radar_eng,
+            lang=lang,
+        )
+        pol_net = (
+            self.policy.engine.model.net
+            if (self.policy is not None and self.policy.engine is not None and getattr(self.policy.engine, "model", None) is not None)
+            else None
+        )
+
+        # T18-A: Cross-version Map '?' PMNO Blindspot Guardrail (2-frame exact protocol expansion + Slot-3 LoRA)
+        guard_deltas: dict[int, float] = {}
+        wb_mg: dict[str, Any] | None = None
+        if kind_name == "MAP" and policy_out.get("mounted") and not policy_conflict:
+            mg_cache_key = (gid, policy_sig, frame_fp, lang)
+            if self._map_guardrail_cache is not None and self._map_guardrail_cache[0] == mg_cache_key:
+                wb_mg = dict(self._map_guardrail_cache[1])
+            else:
+                defer_2f = bool(deferred is not None and header.get("defer_attribution", False))
+                wb_mg = self.whitebox.evaluate_map_pmno_guardrail(
+                    char_name=char_name,
+                    kind_name=kind_name,
+                    frame=frame,
+                    state=state,
+                    vocab=self.vocab,
+                    pol_res=pol_res,
+                    policy_out=policy_out,
+                    whitebox_out=whitebox_out,
+                    action_labels=action_labels,
+                    score_2frames_fn=(
+                        (lambda ra, rb: self.policy.score_2frames_isolated(gid, ra, rb))
+                        if self.policy is not None
+                        else None
+                    ),
+                    run_2frame_expansion=(not defer_2f),
+                    lang=lang,
+                )
+                if wb_mg is not None and wb_mg.get("mode") == "protocol_2frame_exact":
+                    self._map_guardrail_cache = (mg_cache_key, dict(wb_mg))
+                elif (
+                    wb_mg is not None
+                    and defer_2f
+                    and float(wb_mg.get("max_unknown_p_fight", 0.0)) >= float(wb_mg.get("gate_pmno_min", 0.35))
+                    and self.policy is not None
+                ):
+                    _orig_def_mg = deferred
+                    _wb_snap = dict(whitebox_out)
+
+                    def _deferred_with_map_guardrail(cancelled=None):
+                        upd = dict(_orig_def_mg(cancelled) or {})
+                        if cancelled is not None and cancelled():
+                            return upd
+                        mg_full = self.whitebox.evaluate_map_pmno_guardrail(
+                            char_name=char_name,
+                            kind_name=kind_name,
+                            frame=frame,
+                            state=state,
+                            vocab=self.vocab,
+                            pol_res=pol_res,
+                            policy_out=policy_out,
+                            whitebox_out=_wb_snap,
+                            action_labels=action_labels,
+                            score_2frames_fn=(
+                                (lambda ra, rb: self.policy.score_2frames_isolated(gid, ra, rb))
+                                if self.policy is not None
+                                else None
+                            ),
+                            run_2frame_expansion=True,
+                            lang=lang,
+                        )
+                        if mg_full is not None:
+                            if mg_full.get("mode") == "protocol_2frame_exact":
+                                self._map_guardrail_cache = (mg_cache_key, dict(mg_full))
+                            upd["map_guardrail"] = mg_full
+                            wb_next = {**whitebox_out, "map_guardrail": mg_full}
+                            if wb_next.get("active"):
+                                g_del_2f = (
+                                    {int(k): float(v) for k, v in (mg_full.get("logit_deltas") or {}).items()}
+                                    if mg_full.get("guardrail_triggered")
+                                    else None
+                                )
+                                dl_2f = self.whitebox.compute_decision_ledger_and_personas(
+                                    char_name=char_name,
+                                    kind_name=kind_name,
+                                    in_combat=False,
+                                    whitebox_out=wb_next,
+                                    pol_res=pol_res,
+                                    policy_out=policy_out,
+                                    action_labels=action_labels,
+                                    policy_net=pol_net,
+                                    lang=lang,
+                                    guardrail_logit_deltas=g_del_2f,
+                                )
+                                if dl_2f is not None:
+                                    wb_next["decision_ledger"] = dl_2f
+                                    upd["whitebox_ledger"] = dl_2f
+                            upd["_whitebox_override"] = wb_next
+                        return upd
+
+                    deferred = _deferred_with_map_guardrail
+            if wb_mg is not None:
+                whitebox_out["map_guardrail"] = wb_mg
+                rationale_out["map_guardrail"] = wb_mg
+                if wb_mg.get("guardrail_triggered"):
+                    guard_deltas = {int(k): float(v) for k, v in (wb_mg.get("logit_deltas") or {}).items()}
+
+        if whitebox_out.get("active"):
+            # T18-B: De-confounded High-P(Win) Combat Micro HP-Saving Tip (strictly gated on COMBAT + P(Win)>=0.85 + IRONCLAD)
+            if is_combat_turn and kind_name == "COMBAT":
+                def _dom_clean(cand_ai: int) -> bool:
+                    try:
+                        c_snap = extract_combat_dominance_snapshot(frame, self.vocab, radar_eng.builder, int(cand_ai))
+                        if not c_snap.get("top_action"):
+                            return False
+                        c_alerts = check_combat_dominance(c_snap, lang="en")
+                        return len(c_alerts) == 0
+                    except Exception:
+                        return True
+
+                wb_cm = self.whitebox.evaluate_combat_micro_tip(
+                    char_name=char_name,
+                    kind_name=kind_name,
+                    whitebox_out=whitebox_out,
+                    pol_res=pol_res,
+                    policy_out=policy_out,
+                    action_labels=action_labels,
+                    dominance_ok_fn=_dom_clean,
+                    lang=lang,
+                )
+                if wb_cm is not None:
+                    whitebox_out["combat_micro_tip"] = wb_cm
+                    rationale_out["combat_micro_tip"] = wb_cm
+                    if wb_cm.get("tip_triggered"):
+                        guard_deltas = {int(k): float(v) for k, v in (wb_cm.get("logit_deltas") or {}).items()}
+
+            wb_ledger = self.whitebox.compute_decision_ledger_and_personas(
+                char_name=char_name,
+                kind_name=kind_name,
+                in_combat=bool(is_combat or int(frame.gvals[G.IN_COMBAT]) != 0),
+                whitebox_out=whitebox_out,
+                pol_res=pol_res,
+                policy_out=policy_out,
+                action_labels=action_labels,
+                policy_net=pol_net,
+                lang=lang,
+                guardrail_logit_deltas=guard_deltas or None,
+            )
+            if wb_ledger is not None:
+                whitebox_out["decision_ledger"] = wb_ledger
+                rationale_out["whitebox_ledger"] = wb_ledger
+            wb_sae = self.whitebox.evaluate_sae_indicators(
+                char_name=char_name,
+                whitebox_out=whitebox_out,
+                pol_res=pol_res,
+                lang=lang,
+                max_strip_badges=2,
+            )
+            if wb_sae is not None:
+                whitebox_out["sae_indicators"] = wb_sae
+            if wishlist_wire is not None:
+                wb_puzzle = self.whitebox.compute_wishlist_synergy_puzzle(
+                    char_name=char_name,
+                    state=state,
+                    whitebox_out=whitebox_out,
+                    radar_eng=radar_eng,
+                    lang=lang,
+                    top_k=3,
+                )
+                if wb_puzzle is not None:
+                    wishlist_wire["whitebox_puzzle"] = wb_puzzle
+                    whitebox_out["wishlist_puzzle"] = wb_puzzle
         lat_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         response = {
             "ok": True,
@@ -1392,6 +1672,7 @@ class SpireLensRuntime:
             "rationale": rationale_out,
             "wishlist": wishlist_wire,
             "v2": v2_out,
+            "whitebox": whitebox_out,
             "alerts": alerts_out,
             "latency_ms": lat_ms,
             "attribution_pending": deferred is not None,
@@ -1409,7 +1690,7 @@ class SpireLensRuntime:
             self._recap.observe_frame(
                 game_id=gid,
                 screen_kind=kind_name,
-                state=state,
+                state=raw_state,
                 raw_bytes=bytes(frame_bytes) if frame_bytes else b"",
                 action_labels=action_labels,
                 prev_action=int(header.get("prev_action", -1)),
@@ -1417,6 +1698,7 @@ class SpireLensRuntime:
                 combat_out=response.get("combat"),
                 ablation_out=rationale_out.get("ablation"),
                 radar_summary=radar_out.get("player_summary"),
+                whitebox_out=whitebox_out,
             )
         except Exception:
             pass
