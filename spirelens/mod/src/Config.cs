@@ -25,8 +25,11 @@ public sealed class Config
     public int ChoiceView { get; set; } = 0;
     public int ThreatView { get; set; } = 0;
     public int WishView { get; set; } = 0;
+    public bool MinimalMode { get; set; } = false;
     public bool StartExpanded { get; set; } = false;
-    public bool ShowHighlights { get; set; } = true;
+    // In-world floating overlays outside the HUD panel are temporarily hidden by default.
+    public bool EnableInWorldOverlays { get; set; } = false;
+    public bool ShowHighlights { get; set; } = false;
     // Defaults stay outside SpireAdvisor (F6-F11), STS2 Feedback (F2), Rewind (F4), and Steam (F12).
     public int HotkeySchemaVersion { get; set; } = 0;
     public string ToggleExpandKey { get; set; } = "F3";
@@ -34,6 +37,7 @@ public sealed class Config
     public string CycleTabKey { get; set; } = "BracketLeft";
     public string ToggleHighlightKey { get; set; } = "F5";
     public string ScreenshotKey { get; set; } = "BracketRight";
+    public string ToggleMinimalKey { get; set; } = "Backslash";
     public float HudScale { get; set; } = 1.0f;
     public float HudX { get; set; } = 24f;
     public float HudY { get; set; } = 68f;
@@ -98,6 +102,14 @@ public sealed class Config
         {
             ScreenshotKey = !seen.Contains("BracketRight") ? "BracketRight" : "None";
             if (!IsNone(ScreenshotKey)) seen.Add(ScreenshotKey);
+            changed = true;
+        }
+
+        string kMin = Norm(ToggleMinimalKey);
+        if (!IsNone(kMin) && !seen.Add(kMin))
+        {
+            ToggleMinimalKey = !seen.Contains("Backslash") ? "Backslash" : "None";
+            if (!IsNone(ToggleMinimalKey)) seen.Add(ToggleMinimalKey);
             changed = true;
         }
 

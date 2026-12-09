@@ -124,6 +124,37 @@ internal static class Program
         var bottomVisible = PredictionDisplay.EvaluateMarkClip(300f, 880f, 240f, 340f, 0f, 80f, 1920f, 1080f, 38f);
         Check(bottomVisible.Visible && !bottomVisible.PinBadgeInsideTop && bottomVisible.FrameBottom == 1080f, "bottom row >45% visible clips frame at bottom");
 
+        // v4.5.0 contracts: in-world floating overlays hidden by default, free Y>=0 panel clamping, and 3-mode HUD sizing
+        var defaultCfg = new SpireLens.Config();
+        Check(!defaultCfg.EnableInWorldOverlays && !defaultCfg.ShowHighlights, "in-world floating overlays disabled by default");
+        Check(!defaultCfg.MinimalMode && defaultCfg.ToggleMinimalKey == "Backslash", "super-minimal mode default & hotkey");
+        Check(!PredictionDisplay.ShouldRenderInWorldHighlights(false, true), "legacy ShowHighlights=true stays hidden when EnableInWorldOverlays=false");
+        Check(!PredictionDisplay.ShouldRenderInWorldHighlights(true, false), "EnableInWorldOverlays=true respects ShowHighlights=false");
+        Check(PredictionDisplay.ShouldRenderInWorldHighlights(true, true), "in-world highlights require both gates enabled");
+
+        Check(PredictionDisplay.ResolveHudViewMode(false, false) == PredictionDisplay.HudViewMode.Compact, "compact view mode");
+        Check(PredictionDisplay.ResolveHudViewMode(true, false) == PredictionDisplay.HudViewMode.Minimal, "minimal view mode");
+        Check(PredictionDisplay.ResolveHudViewMode(true, true) == PredictionDisplay.HudViewMode.Expanded, "expanded overrides minimal");
+        Check(PredictionDisplay.ResolveHudViewMode(true, true, isIdle: true) == PredictionDisplay.HudViewMode.Minimal, "idle suppresses expanded and restores minimal");
+        Check(PredictionDisplay.ResolveHudViewMode(false, true, isIdle: true) == PredictionDisplay.HudViewMode.Compact, "idle suppresses expanded and restores compact");
+        Check(PredictionDisplay.ComputeDesiredPanelWidth(true, false, false, 1.0f) == 268f, "super-minimal width 268px");
+        Check(PredictionDisplay.ComputeDesiredPanelWidth(false, false, false, 1.0f) == 444f, "compact width 444px");
+        Check(PredictionDisplay.ComputeDesiredPanelWidth(true, true, false, 1.0f) == 516f, "expanded width 516px");
+        Check(PredictionDisplay.ComputeDesiredPanelWidth(true, true, true, 1.0f) == 444f, "expanded left card-reward width 444px");
+        Check(PredictionDisplay.ComputeDesiredPanelWidth(true, true, false, 1.0f, isIdle: true) == 268f, "idle minimal stays 268px even if expanded persisted");
+        Check(PredictionDisplay.ComputeDesiredPanelWidth(false, true, false, 1.0f, isIdle: true) == 444f, "idle compact stays 444px even if expanded persisted");
+
+        var topZero = PredictionDisplay.ClampPanelPosition(24f, 0f, 444f, 220f, 1920f, 1080f);
+        Check(topZero.X == 24f && topZero.Y == 0f, "panel drags freely to Y=0 without 148px upper ceiling");
+        var top68 = PredictionDisplay.ClampPanelPosition(24f, 68f, 444f, 220f, 1920f, 1080f);
+        Check(top68.X == 24f && top68.Y == 68f, "panel preserves Y=68 (<148)");
+        var rightCorner = PredictionDisplay.ClampPanelPosition(1652f, 12f, 268f, 84f, 1920f, 1080f);
+        Check(rightCorner.X == 1652f && rightCorner.Y == 12f, "minimal panel parks cleanly near top-right");
+        var negClamp = PredictionDisplay.ClampPanelPosition(-40f, -25f, 268f, 84f, 1920f, 1080f);
+        Check(negClamp.X == 0f && negClamp.Y == 0f, "negative coordinates clamp to (0,0)");
+        var overflowClamp = PredictionDisplay.ClampPanelPosition(2400f, 1400f, 444f, 300f, 1920f, 1080f);
+        Check(overflowClamp.X == 1476f && overflowClamp.Y == 780f, "bottom-right overflow clamps to viewport");
+
         // Modifier-aware hotkey parsing & legacy Advisor-colliding config migration
         var bareF2 = PredictionDisplay.HotkeySpec.Parse("F2");
         Check(!bareF2.IsNone && bareF2.KeyName == "F2" && bareF2.ModifiersMatch(false, false, false), "parse bare F2");

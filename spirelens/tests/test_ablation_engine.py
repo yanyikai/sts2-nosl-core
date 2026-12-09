@@ -422,8 +422,9 @@ class AblationEvidenceTests(unittest.TestCase):
                     b"ctrl2": (2.0, 0.0),
                     b"flip1": (0.2, 1.5),      # flips at 1 card -> must NOT escalate to flip2!
                     b"flip2": (0.0, 2.5),
-                    b"close1": (1.6, 0.2),     # margin +1.4 (delta = -0.6 <= -0.08) -> MUST escalate to close2!
+                    b"close1": (1.6, 0.2),     # margin +1.4 (delta = -0.6 <= -0.08) -> escalates ONLY when Stage 1 has 0 flips!
                     b"close2": (1.1, 0.4),     # margin +0.7 (delta = -1.3, still no flip alone)
+                    b"close2_flip": (0.1, 1.7),  # flips at dose=2 when dose=1 only narrowed gap
                     b"flat1": (2.05, -0.02),   # margin +2.07 (delta = +0.07) -> must NOT escalate to flat2!
                     b"flat2": (0.0, 3.0),
                     b"energy": (1.5, 0.3),     # margin +1.2 (delta = -0.8)
@@ -448,7 +449,7 @@ class AblationEvidenceTests(unittest.TestCase):
                 self.seen_payloads.append(raw)
                 return self._mk(raw)
 
-        # Case 1: 1-card flip stops at 1 card; flat probe does NOT escalate; closer DOES escalate
+        # Case 1A: When Stage 1 already finds ANY 1-card flip (f1), Stage 2 MUST NOT escalate any 2-card probe (cl2 skipped!)
         sc1 = DoseScorer()
         ctrl2_spec = {"id": "c2", "group": "control", "dose": 2, "label": "ctrl2", "is_control": True, "apply": lambda b: b"ctrl2"}
         specs1 = [
@@ -466,9 +467,9 @@ class AblationEvidenceTests(unittest.TestCase):
                 "escalate_control_spec": ctrl2_spec,
             },
             {
-                "id": "cl1", "group": "deck_synergy", "dose": 1, "anchor_root": "card_close", "label": "1x Close", "control_id": "c1",
+                "id": "cl1", "group": "deck_synergy", "dose": 1, "is_pool_scan": True, "anchor_root": "card_close", "label": "1x Close", "control_id": "c1",
                 "apply": lambda b: b"close1",
-                "escalate_spec": {"id": "cl2", "group": "deck_synergy", "dose": 2, "anchor_root": "card_close", "label": "2x Close", "control_id": "c2", "apply": lambda b: b"close2"},
+                "escalate_spec": {"id": "cl2", "group": "deck_synergy", "dose": 2, "is_pool_scan": True, "anchor_root": "card_close", "label": "2x Close", "control_id": "c2", "apply": lambda b: b"close2_flip"},
                 "escalate_control_spec": ctrl2_spec,
             },
         ]
@@ -477,29 +478,80 @@ class AblationEvidenceTests(unittest.TestCase):
         self.assertIn("f1", ids1)
         self.assertNotIn("f2", ids1, "Already-flipped 1-card probe must NOT escalate to 2 cards")
         self.assertNotIn("fl2", ids1, "Unresponsive 1-card probe must NOT escalate to 2 cards")
-        self.assertIn("cl2", ids1, "Gap-narrowing non-flipping 1-card probe MUST escalate to 2 cards")
+        self.assertNotIn("cl2", ids1, "When a 1-card probe already flipped, 2-card probes must NOT run or pollute results")
 
-        # Case 2: Beam-2 never pairs 1x Close with 2x Close (same anchor_root), and pairs 2x Close + Energy
+        # Case 1B: Only when ZERO 1-card probes flip in Stage 1 does Stage 2 fall back to 2-card escalation,
+        # and build_unified_ablation_report explicitly classifies & labels it as a 2-card fallback (flipped_combo)!
+        sc1b = DoseScorer()
+        specs1b = [s for s in specs1 if s["id"] != "f1"]
+        probes1b, combos1b = ae.evaluate_probes_with_beam2(sc1b, specs1b, a_key="A", b_key="B", action_labels=["A", "B"])
+        ids1b = {p["id"] for p in probes1b}
+        self.assertNotIn("fl2", ids1b, "Unresponsive 1-card probe must NOT escalate even on 0-flip fallback")
+        self.assertIn("cl2", ids1b, "Gap-narrowing 1-card probe MUST escalate to 2 cards when 0 Stage-1 probes flipped")
+        self.assertEqual(len(combos1b), 0)
+        rep1b = ae.build_unified_ablation_report(
+            screen_kind="CARD_REWARD",
+            scorer=sc1b,
+            action_labels=["A", "B"],
+            focus_idx=1,
+            boundaries=[],
+            probes=probes1b,
+            combo_flips=combos1b,
+            lang="zh",
+        )
+        self.assertEqual(rep1b["verdict_kind"], "flipped_combo", "Pure 2-card fallback flip must NOT claim flipped_single")
+        self.assertTrue(any("单张卡均未改选" in b for b in rep1b["bullets_zh"]), rep1b["bullets_zh"])
+        self.assertTrue(any("No 1-card flip" in b for b in rep1b["bullets_en"]), rep1b["bullets_en"])
+        self.assertEqual(rep1b["extra"]["exhaustive_scan"]["verified_add_flips"], 0, "2-card fallback flip must NOT be counted as 1-card verified_add_flips")
+        self.assertEqual(rep1b["extra"]["exhaustive_scan"]["verified_dose2_fallback_flips"], 1)
+
+        # Case 1C: When a numeric single-condition boundary ALREADY flipped (has_prior_single_flip=True),
+        # Stage 2 MUST NOT escalate to 2 cards and flipped_single MUST NEVER mix in 2-card fallback bullets!
+        sc1c = DoseScorer()
+        sc1c.coverage.numeric_points = 6
+        probes1c, combos1c = ae.evaluate_probes_with_beam2(
+            sc1c, specs1b, a_key="A", b_key="B", action_labels=["A", "B"], has_prior_single_flip=True
+        )
+        ids1c = {p["id"] for p in probes1c}
+        self.assertNotIn("cl2", ids1c, "Numeric boundary single-flip must suppress Stage-2 2-card escalation")
+        self.assertEqual(len(combos1c), 0)
+        rep1c = ae.build_unified_ablation_report(
+            screen_kind="CARD_REWARD",
+            scorer=sc1c,
+            action_labels=["A", "B"],
+            focus_idx=1,
+            boundaries=[{"dim": "hp", "threshold": 22, "adjacent_keep": 23, "new_top_label": "B", "new_top_base_idx": 1}],
+            probes=probes1b,  # even if a dose=2 probe were passed in, flipped_single must suppress dose=2 fallback bullets!
+            combo_flips=[{"id": "x+y", "factors": ["x", "y"], "labels": ["X", "Y"], "new_top_label": "B"}],
+            lang="zh",
+        )
+        self.assertEqual(rep1c["verdict_kind"], "flipped_single")
+        self.assertFalse(any("单张卡均未改选" in b for b in rep1c["bullets_zh"]), rep1c["bullets_zh"])
+        self.assertFalse(any("两项分别测试" in b for b in rep1c["bullets_zh"]), rep1c["bullets_zh"])
+
+        # Case 2: Beam-2 strictly composes single-dose (dose <= 1) factors (1x Close + Energy),
+        # NEVER substituting 2x Close into Beam-2 (which would disguise 4-card 2x+2x edits as a 2-factor combo!)
         sc2 = DoseScorer()
+        sc2.table[b"close1+energy"] = (0.1, 1.8)
         specs2 = [
             {"id": "c1", "group": "control", "dose": 1, "label": "ctrl1", "is_control": True, "apply": lambda b: b"ctrl1"},
             {
                 "id": "cl1", "group": "deck_synergy", "dose": 1, "anchor_root": "card_close", "label": "1x Close", "control_id": "c1",
-                "apply": lambda b: b"close1",
+                "apply": lambda b: b"close1" if b == b"base" else b"close1+energy",
                 "escalate_spec": {
                     "id": "cl2", "group": "deck_synergy", "dose": 2, "anchor_root": "card_close", "label": "2x Close", "control_id": "c2",
-                    "apply": lambda b: b"close2" if b == b"base" else b"close2+energy",
+                    "apply": lambda b: b"close2",
                 },
                 "escalate_control_spec": ctrl2_spec,
             },
             {
                 "id": "en1", "group": "energy", "label": "Energy +1",
-                "apply": lambda b: b"energy" if b == b"base" else b"close2+energy",
+                "apply": lambda b: b"energy" if b == b"base" else b"close1+energy",
             },
         ]
         _, combos2 = ae.evaluate_probes_with_beam2(sc2, specs2, a_key="A", b_key="B", action_labels=["A", "B"])
         self.assertEqual(len(combos2), 1)
-        self.assertEqual(set(combos2[0]["factors"]), {"cl2", "en1"})
+        self.assertEqual(set(combos2[0]["factors"]), {"cl1", "en1"})
 
     def test_smart_relic_and_deck_card_prioritization(self):
         vocab = Vocab.load(ROOT / "vocab/vocab.json")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit and runtime gate tests for SpireLens v4.4.0 Slot 3 White-Box Manager (T14 + T15 + T16 + T17 + T18)."""
+"""Unit and runtime gate tests for SpireLens v4.5.0 Slot 3 White-Box Manager (T14 + T15 + T16 + T17 + T18)."""
 from __future__ import annotations
 
 import base64
@@ -98,7 +98,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
 
     def test_sha256_gate_matched_mismatched_unmounted_and_tampered_fallback(self) -> None:
         wb_dir = ROOT / "models" / "whitebox"
-        if not (wb_dir / "pcbm_head_IRONCLAD.pt").is_file():
+        if not (wb_dir / "pc_head_IRONCLAD.pt").is_file():
             self.skipTest("Slot-3 .pt weights not installed locally (see deploy/README.md)")
         mgr = WhiteboxSlot3Manager(wb_dir)
         self.assertTrue(mgr.available)
@@ -249,7 +249,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
 
     def test_t15_wishlist_synergy_puzzle_vocab_integrity_latency_and_zh_en_parity(self) -> None:
         wb_dir = ROOT / "models" / "whitebox"
-        if not (wb_dir / "pcbm_head_IRONCLAD.pt").is_file():
+        if not (wb_dir / "pc_head_IRONCLAD.pt").is_file():
             self.skipTest("Slot-3 .pt weights not installed locally (see deploy/README.md)")
         mgr = WhiteboxSlot3Manager(wb_dir)
         vocab_maps = _load_vocab_maps(ROOT / "vocab" / "vocab.json")
@@ -493,7 +493,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
     def test_t16_decision_ledger_antisymmetry_gl8_pathway_personas_combat_gate_and_latency(self) -> None:
         torch.set_num_threads(4)
         wb_dir = ROOT / "models" / "whitebox"
-        if not (wb_dir / "pcbm_head_IRONCLAD.pt").is_file():
+        if not (wb_dir / "pc_head_IRONCLAD.pt").is_file():
             self.skipTest("Slot-3 .pt weights not installed locally (see deploy/README.md)")
         mgr = WhiteboxSlot3Manager(wb_dir)
         torch.manual_seed(20261209)
@@ -709,7 +709,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
 
     def test_t17_sae_indicators_dual_f1_gate_strip_cap_and_latency(self) -> None:
         wb_dir = ROOT / "models" / "whitebox"
-        if not (wb_dir / "pcbm_head_IRONCLAD.pt").is_file():
+        if not (wb_dir / "pc_head_IRONCLAD.pt").is_file():
             self.skipTest("Slot-3 .pt weights not installed locally (see deploy/README.md)")
         mgr = WhiteboxSlot3Manager(wb_dir)
 
@@ -1161,7 +1161,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
         )
 
         wb_dir = ROOT / "models" / "whitebox"
-        if not (wb_dir / "pcbm_head_IRONCLAD.pt").is_file():
+        if not (wb_dir / "pc_head_IRONCLAD.pt").is_file():
             self.skipTest("Slot-3 .pt weights not installed locally (see deploy/README.md)")
         mgr = WhiteboxSlot3Manager(wb_dir)
         vocab = Vocab.load(ROOT / "vocab" / "vocab.json")
@@ -1452,7 +1452,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
 
     def test_t18_combat_micro_tip_ironclad_gate_pwin_gate_dominance_veto_and_latency(self) -> None:
         wb_dir = ROOT / "models" / "whitebox"
-        if not (wb_dir / "pcbm_head_IRONCLAD.pt").is_file():
+        if not (wb_dir / "pc_head_IRONCLAD.pt").is_file():
             self.skipTest("Slot-3 .pt weights not installed locally (see deploy/README.md)")
         mgr = WhiteboxSlot3Manager(wb_dir)
 

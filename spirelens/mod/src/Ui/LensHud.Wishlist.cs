@@ -49,9 +49,10 @@ public sealed partial class LensHud
 
     private static WishKey WishIdentity(JsonObject r, string kind)
     {
-        string id = (r["card_id"] ?? r["item_id"])?.GetValue<string>() ?? "";
+        string id = Field(r, "card_id");
+        if (string.IsNullOrEmpty(id)) id = Field(r, "item_id");
         return kind == "add_card" ? new(kind, id) : new(kind, id,
-            (r["from_upgrade"] ?? r["upgrade"])?.GetValue<int>() ?? 0, r["enchantment"]?.GetValue<string>() ?? "");
+            OptInt(r["from_upgrade"] ?? r["upgrade"]) ?? 0, Field(r, "enchantment"));
     }
 
     private static string WishLabel(string kind) => kind switch
@@ -70,17 +71,17 @@ public sealed partial class LensHud
 
     private static IEnumerable<(WishKey Key, string Note)> WishOffers(JsonObject resp)
     {
-        string screen = resp["screen_kind"]?.GetValue<string>() ?? "";
+        string screen = Field(resp, "screen_kind");
         if (screen == "CARD_REWARD")
         {
             foreach (var r in WishRows(resp["rationale"]?["choices"]))
-                if (r["kind"]?.GetValue<string>() == "take") yield return (WishIdentity(r, "add_card"), "");
+                if (Field(r, "kind") == "take") yield return (WishIdentity(r, "add_card"), "");
         }
         else if (screen == "SHOP")
         {
             foreach (var r in WishRows(resp["v2"]?["shop"]?["items"]))
             {
-                if (r["item_kind"]?.GetValue<string>() != "card") continue;
+                if (Field(r, "item_kind") != "card") continue;
                 int gap = OptInt(r["gold_gap"]) ?? 0;
                 string note = gap > 0 ? T($"差 {gap}G", $"Need {gap}G") :
                     OptBool(r["affordable"]) ? $"{r["price"]}G" : T("暂不可买", "N/A");
@@ -94,14 +95,14 @@ public sealed partial class LensHud
         else if (screen is "CARD_SELECT" or "REWARD")
         {
             foreach (var r in WishRows(resp["rationale"]?["counterfactuals"]))
-                if (r["edit_kind"]?.GetValue<string>() is string kind && kind is "add_card" or "remove_card" or "upgrade_card")
+                if (Field(r, "edit_kind") is string kind && kind is "add_card" or "remove_card" or "upgrade_card")
                     yield return (WishIdentity(r, kind), "");
         }
     }
 
     private void RenderWishHitBanner(JsonObject resp)
     {
-        string? game = resp["game"]?.GetValue<string>();
+        string? game = Field(resp, "game") is { Length: > 0 } gm ? gm : null;
         if (_wishGame != null && game != _wishGame) ResetWishlistRun();
         _wishGame = game;
         if (_cfg.WishView == 2 || resp["ok"]?.GetValue<bool>() != true || _wishPins.Count == 0)

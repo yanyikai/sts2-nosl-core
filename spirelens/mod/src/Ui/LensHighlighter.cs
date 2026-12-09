@@ -116,6 +116,8 @@ public sealed class LensHighlighter : IDisposable
         set
         {
             _enabled = value;
+            if (GodotObject.IsInstanceValid(_layer))
+                _layer.Visible = _enabled;
             if (!_enabled) Clear();
         }
     }
@@ -126,7 +128,7 @@ public sealed class LensHighlighter : IDisposable
     {
         _scale = Math.Clamp(scale, 0.80f, 1.60f);
         _enabled = enabled;
-        _layer = new CanvasLayer { Layer = 88, Name = "SpireLensHighlights" };
+        _layer = new CanvasLayer { Layer = 88, Name = "SpireLensHighlights", Visible = enabled };
         parent.AddChild(_layer);
     }
 

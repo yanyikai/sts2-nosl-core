@@ -33,7 +33,7 @@ if (-not [string]::IsNullOrWhiteSpace($PayloadDir)) {
 }
 
 $srcStartPs1 = Join-Path $srcModDir "server\start_server.ps1"
-$newVersion = "4.4.0"
+$newVersion = "4.5.0"
 $srcManifestPath = Join-Path $srcModDir "SpireLens.json"
 if (Test-Path -LiteralPath $srcManifestPath) {
     try {
@@ -219,10 +219,13 @@ function New-DefaultConfigMap {
         CpuThreads                = 4
         StartVisible              = $true
         StartExpanded             = $false
-        ShowHighlights            = $true
+        MinimalMode               = $false
+        EnableInWorldOverlays     = $false
+        ShowHighlights            = $false
         HotkeySchemaVersion       = 3
         ToggleExpandKey           = "F3"
         ToggleKey                 = "F1"
+        ToggleMinimalKey          = "Backslash"
         CycleTabKey               = "BracketLeft"
         ToggleHighlightKey        = "F5"
         ScreenshotKey             = "BracketRight"
@@ -300,6 +303,7 @@ function Merge-And-MigrateConfig {
     $slotDefaults = [ordered]@{
         ToggleKey          = "F1"
         ToggleExpandKey    = "F3"
+        ToggleMinimalKey   = "Backslash"
         ToggleHighlightKey = "F5"
         CycleTabKey        = "BracketLeft"
         ScreenshotKey      = "BracketRight"
@@ -521,7 +525,7 @@ if ($isUpdate) {
         Write-Host "  • 未找到旧配置文件，已按 v$newVersion 默认无冲突配置初始化。" -ForegroundColor Gray
     }
     if ($wasHotkeysMigrated -or $mergeRes.MigratedHotkeys) {
-        Write-Host "  • 已将旧版冲突快捷键自动升级为 v3 无冲突键位（F1 / F3 / F5 / [ / ]）。" -ForegroundColor Green
+        Write-Host "  • 已将旧版冲突快捷键自动升级为 v3 无冲突键位（F1 / \ / F3 / [ / ]）。" -ForegroundColor Green
     }
     if ($existingInfo.LegacyWeights.Count -gt 0) {
         Write-Host "  • 准备清理旧版废弃模型权重：$($existingInfo.LegacyWeights -join ', ')" -ForegroundColor Yellow
@@ -711,5 +715,5 @@ if ($isUpdate -and $existingInfo.ModExists) {
 }
 Write-Host "==============================================================" -ForegroundColor Green
 Write-Host "  1. 从 Steam 启动《杀戮尖塔 2》（首次装 Mod 请在 设置->Mod 中勾选 SpireLens 并重启一次；旧版更新直接进游戏即可）。"
-Write-Host "  2. 无冲突默认快捷键：F1 显示/隐藏面板 ｜ F3 展开/收起四页签详情 ｜ F5 开关画面悬浮高亮 ｜ [ 直达心愿·牌组 ｜ ] 原生截图。"
-Write-Host "  3. 拖动标题栏可自由移动面板，点击 [1.0x] 四档缩放字号，纯只读不改存档。"
+Write-Host "  2. 无冲突默认快捷键：F1 显示/隐藏面板 ｜ \ 切换超级极简/标准面板 ｜ F3 展开/收起四页签详情 ｜ [ 直达心愿·牌组 ｜ ] 原生截图。"
+Write-Host "  3. 拖动标题栏（极简模式整卡）可全屏无上界自由移动，默认隐藏面板外页面悬浮提示，点击 [1.0x] 四档缩放字号，纯只读不改存档。"

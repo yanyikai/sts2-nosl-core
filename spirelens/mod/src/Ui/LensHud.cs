@@ -12,7 +12,9 @@ public sealed partial class LensHud : IDisposable
     public static Font? BodyFont;
     public static Font? BoldFont;
 
-    // 444px at 1.0x sits cleanly inside the ~490px left margin of 1920x1080 Card Reward screens.
+    // 444px at 1.0x sits cleanly inside the ~490px left margin of 1920x1080 Card Reward screens;
+    // 268px in Super-Minimal mode gives an ultra-compact 2-line pill anywhere on screen.
+    private const float MinimalPanelWidth = 268f;
     private const float BasePanelWidth = 444f;
     private const float ExpandedWideWidth = 516f;
     private static readonly float[] ScalePresets = { 0.90f, 1.00f, 1.15f, 1.30f };
@@ -94,11 +96,15 @@ public sealed partial class LensHud : IDisposable
     private readonly Label _titleLbl;
     private readonly Label _statusLbl;
     private readonly Button _highlightBtn;
+    private readonly Button _minimalBtn;
     private readonly Button _scaleBtn;
     private readonly Button _langBtn;
     private readonly Button _expandBtn;
     private readonly StyleBoxFlat _expandBtnNorm;
     private readonly StyleBoxFlat _expandBtnHover;
+
+    // Super-minimal 1-2 line host (visible only in Minimal mode)
+    private readonly VBoxContainer _minimalWrap;
 
     // Row 2: Full-width primary focus header (wrapping, zero clipping)
     private readonly Button _corePrimaryBtn;
@@ -127,14 +133,18 @@ public sealed partial class LensHud : IDisposable
     private readonly Button _exportBtn;
     private readonly Label _footerMetaLbl;
 
+    private bool _minimal;
     private bool _expanded;
     private int _activeTab = TabDecision;
     private bool _userPickedTab;
     private bool _externalAdvisorActive;
     private bool _dragging;
     private Vector2 _dragOffset;
+    private Vector2 _desiredPos;
     private int _pendingRefitFrames;
     private bool _isIdle = true;
+    private string _idleMessage = "";
+    private bool _idlePending;
     private JsonObject? _lastReply;
     private IReadOnlyList<string>? _lastLocalLabels;
     private string? _previewKey;
@@ -153,7 +163,9 @@ public sealed partial class LensHud : IDisposable
 
     public bool HasCounterfactuals => _hasCounterfactuals;
     public bool IsExpanded => _expanded;
-    public string? LastScreenKind => _lastReply?["screen_kind"]?.GetValue<string>();
+    public bool IsMinimal => _minimal;
+    private bool IsMinimalActive => PredictionDisplay.ResolveHudViewMode(_minimal, _expanded, _isIdle) == PredictionDisplay.HudViewMode.Minimal;
+    public string? LastScreenKind => _lastReply != null ? (Field(_lastReply, "screen_kind") is { Length: > 0 } sk ? sk : null) : null;
     public JsonNode? LastReplyClone() => _lastReply?.DeepClone();
 
     public void SetServerVersion(string? version) => _serverVersion = version;
@@ -191,8 +203,10 @@ public sealed partial class LensHud : IDisposable
         _cfg = cfg;
         _configPath = configPath;
         _scale = Math.Clamp(cfg.HudScale, 0.80f, 1.60f);
-        _highlightsOn = cfg.ShowHighlights;
+        _highlightsOn = PredictionDisplay.ShouldRenderInWorldHighlights(cfg.EnableInWorldOverlays, cfg.ShowHighlights);
+        _minimal = cfg.MinimalMode;
         _expanded = cfg.StartExpanded;
+        _desiredPos = new Vector2(MathF.Max(0f, cfg.HudX), MathF.Max(0f, cfg.HudY));
 
         _layer = new CanvasLayer
         {
@@ -202,11 +216,12 @@ public sealed partial class LensHud : IDisposable
         };
         parent.AddChild(_layer);
 
-        float panelW = BasePanelWidth * _scale;
+        float panelW = PredictionDisplay.ComputeDesiredPanelWidth(
+            _minimal, _expanded, onLeftCardReward: false, _scale, MinimalPanelWidth, BasePanelWidth, ExpandedWideWidth);
         _panel = new PanelContainer
         {
             Name = "SpireLensPanel",
-            Position = new Vector2(Math.Clamp(cfg.HudX, 0f, 1600f), Math.Clamp(cfg.HudY, 0f, 900f)),
+            Position = _desiredPos,
             CustomMinimumSize = new Vector2(panelW, 0f),
             MouseFilter = Control.MouseFilterEnum.Stop,
         };
@@ -286,8 +301,17 @@ public sealed partial class LensHud : IDisposable
             T($"开关画面悬浮高亮 ({cfg.ToggleHighlightKey})", $"Toggle in-world overlays ({cfg.ToggleHighlightKey})"),
             _highlightsOn ? Gold : Muted
         );
+        _highlightBtn.Visible = cfg.EnableInWorldOverlays;
         _highlightBtn.Pressed += () => HighlightToggled?.Invoke();
         hdrRow.AddChild(_highlightBtn);
+
+        _minimalBtn = MakeHeaderButton(
+            T("极简", "Mini"),
+            T("切换超级极简 / 标准紧凑面板", "Switch Super-Minimal / Standard HUD"),
+            Gold
+        );
+        _minimalBtn.Pressed += ToggleMinimalMode;
+        hdrRow.AddChild(_minimalBtn);
 
         _scaleBtn = MakeHeaderButton(
             BuildScaleLabel(),
@@ -304,6 +328,15 @@ public sealed partial class LensHud : IDisposable
         _expandBtn = MakeExpandToggleButton(out _expandBtnNorm, out _expandBtnHover);
         _expandBtn.Pressed += ToggleExpand;
         hdrRow.AddChild(_expandBtn);
+
+        // ---- 1a-min. Super-Minimal Strip Host ----
+        _minimalWrap = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            Visible = false,
+        };
+        _minimalWrap.AddThemeConstantOverride("separation", (int)(3 * _scale));
+        _stripWrap.AddChild(_minimalWrap);
 
         // ---- 1b. Full-Width Primary Focus Pill ----
         _corePrimaryBtn = MakeCorePillButton(
@@ -431,8 +464,12 @@ public sealed partial class LensHud : IDisposable
 
     public void SetIdle(string message, bool pending = false)
     {
-        if (_isIdle && _corePrimaryBtn.Text == message && _corePrimaryBtn.Visible) return;
+        if (_isIdle && _idleMessage == message && _idlePending == pending
+            && ((IsMinimalActive && _minimalWrap.Visible) || (!IsMinimalActive && _corePrimaryBtn.Visible)))
+            return;
         _isIdle = true;
+        _idleMessage = message;
+        _idlePending = pending;
         _combatOverlaySuppressed = false;
         _lastReply = null;
         _lastLocalLabels = null;
@@ -442,10 +479,13 @@ public sealed partial class LensHud : IDisposable
         _hoveredRewardAction = null;
         _hudHoverAction = null;
         _userPickedTab = false;
-        _corePrimaryBtn.Visible = true;
-        _corePrimaryBtn.Text = _corePrimaryBtn.TooltipText = message;
-        _corePrimaryBtn.AddThemeColorOverride("font_color", pending ? Cyan : Muted);
-        _corePrimaryStyle.BorderColor = GoldDim;
+        RenderIdleState();
+    }
+
+    private void RenderIdleState()
+    {
+        UpdateHeaderChromeVisuals();
+        ClearChildren(_minimalWrap);
         ClearChildren(_alertHost);
         ClearChildren(_combatHost);
         ClearChildren(_offersHost);
@@ -462,6 +502,19 @@ public sealed partial class LensHud : IDisposable
         _detailWrap.Visible = false;
         ClearWishesView();
         ClearWhiteboxStripBadges();
+        if (IsMinimalActive)
+        {
+            _corePrimaryBtn.Visible = false;
+            RenderMinimalIdleCard(_idleMessage, _idlePending);
+        }
+        else
+        {
+            _minimalWrap.Visible = false;
+            _corePrimaryBtn.Visible = true;
+            _corePrimaryBtn.Text = _corePrimaryBtn.TooltipText = _idleMessage;
+            _corePrimaryBtn.AddThemeColorOverride("font_color", _idlePending ? Cyan : Muted);
+            _corePrimaryStyle.BorderColor = GoldDim;
+        }
         FitPanelSize();
     }
 
@@ -482,18 +535,19 @@ public sealed partial class LensHud : IDisposable
     public void RenderReply(JsonObject resp, IReadOnlyList<string>? localActionLabels)
     {
         if (resp["op"] != null) return;
-        if (resp["ok"]?.GetValue<bool>() != true)
+        if (!OptBool(resp["ok"]))
         {
-            SetIdle(resp["error"]?.GetValue<string>() ?? T("分析不可用", "Analysis unavailable"), pending: true);
+            string errTxt = Field(resp, "error");
+            SetIdle(errTxt.Length > 0 ? errTxt : T("分析不可用", "Analysis unavailable"), pending: true);
             _statusLbl.Text = T("未分析", "Unavailable");
             return;
         }
         bool isNewFrame = resp["id"]?.ToJsonString() != _lastReply?["id"]?.ToJsonString()
             || resp["game"]?.ToJsonString() != _lastReply?["game"]?.ToJsonString()
-            || resp["binding"]?["frame_fingerprint"]?.GetValue<string>() != _lastReply?["binding"]?["frame_fingerprint"]?.GetValue<string>();
+            || Field(resp["binding"], "frame_fingerprint") != Field(_lastReply?["binding"], "frame_fingerprint");
         bool screenChanged = !string.Equals(
-            resp["screen_kind"]?.GetValue<string>(),
-            _lastReply?["screen_kind"]?.GetValue<string>(),
+            Field(resp, "screen_kind"),
+            Field(_lastReply, "screen_kind"),
             StringComparison.Ordinal);
         if (isNewFrame)
         {
@@ -515,7 +569,7 @@ public sealed partial class LensHud : IDisposable
         if (!_hasCounterfactuals) _previewKey = null;
         if (!_userPickedTab)
         {
-            _activeTab = DefaultTabForScreen(resp["screen_kind"]?.GetValue<string>() ?? "");
+            _activeTab = DefaultTabForScreen(Field(resp, "screen_kind"));
         }
         RenderCurrentReply();
     }
@@ -584,18 +638,49 @@ public sealed partial class LensHud : IDisposable
                 _statusLbl.AddThemeColorOverride("font_color", Muted);
             }
             _statusLbl.TooltipText = $"SpireLens {Entry.Version} · Server {_serverVersion ?? "?"}";
+            UpdateHeaderChromeVisuals();
             JsonObject? preview = FindActivePreview(resp, _previewKey);
-            RenderDecision(resp, preview);
-            RenderWhiteboxCompactGuardrails(resp);
-            RenderWhiteboxStripSaeBadges(resp);
-            RenderWishHitBanner(resp);
-            _detailWrap.Visible = _expanded;
-            if (_expanded)
+            if (IsMinimalActive)
             {
-                UpdateTabBarVisuals();
-                RenderExpandedDashboard(resp, preview);
+                ClearChildren(_alertHost);
+                ClearChildren(_combatHost);
+                ClearChildren(_offersHost);
+                ClearChildren(_insightHost);
+                ClearChildren(_flipHost);
+                ClearChildren(_threatMiniRow);
+                _alertHost.Visible = false;
+                _combatHost.Visible = false;
+                _offersHost.Visible = false;
+                _insightHost.Visible = false;
+                _flipHost.Visible = false;
+                _decision.Visible = false;
+                _threatMiniRow.Visible = false;
+                _corePrimaryBtn.Visible = false;
+                _detailWrap.Visible = false;
+                ClearWishesView();
+                ClearWhiteboxStripBadges();
+                RenderMinimalStrip(resp, preview);
+            }
+            else
+            {
+                ClearChildren(_minimalWrap);
+                _minimalWrap.Visible = false;
+                RenderDecision(resp, preview);
+                RenderWhiteboxCompactGuardrails(resp);
+                RenderWhiteboxStripSaeBadges(resp);
+                RenderWishHitBanner(resp);
+                _detailWrap.Visible = _expanded;
+                if (_expanded)
+                {
+                    UpdateTabBarVisuals();
+                    RenderExpandedDashboard(resp, preview);
+                }
             }
             FitPanelSize();
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"HUD render failed: {ex.Message}");
         }
         finally
         {
@@ -609,7 +694,7 @@ public sealed partial class LensHud : IDisposable
         if (resp["rationale"]?["counterfactuals"] is not JsonArray cfs) return null;
         foreach (JsonNode? node in cfs)
         {
-            if (node is JsonObject cf && string.Equals(cf["key"]?.GetValue<string>(), key, StringComparison.Ordinal))
+            if (node is JsonObject cf && string.Equals(Field(cf, "key"), key, StringComparison.Ordinal))
                 return cf;
         }
         return null;

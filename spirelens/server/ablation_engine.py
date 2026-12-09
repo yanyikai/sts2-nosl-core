@@ -810,6 +810,7 @@ def evaluate_probes_with_beam2(
     action_labels: list[str],
     max_combo_k: int = 4,
     mut_label_fn: Callable[[ScoredFrame, int], str] | None = None,
+    has_prior_single_flip: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Evaluate orthogonal single-factor probes (with 1->2 adaptive dose ladder & neutral controls) + Beam-2 search."""
     assert scorer.base_scored is not None
@@ -971,7 +972,8 @@ def evaluate_probes_with_beam2(
                     if sp.get("is_deck_remove_scan") or sp.get("group") == "deck_remove":
                         scorer.scan_stats["deck_removes_tested"] += 1
                 if sc.top_key != a_key:
-                    scorer.scan_stats["batch_flip_candidates"] += 1
+                    if count_scan_stats:
+                        scorer.scan_stats["batch_flip_candidates"] += 1
                     try:
                         v_rm = scorer.score_single(payload)
                     except TimeoutError:
@@ -985,7 +987,7 @@ def evaluate_probes_with_beam2(
                         _dec_scan_stat(sp, count_scan_stats)
                         continue
                     if v_rm.top_key != a_key:
-                        if sp.get("is_deck_remove_scan") or sp.get("group") == "deck_remove":
+                        if count_scan_stats and (sp.get("is_deck_remove_scan") or sp.get("group") == "deck_remove"):
                             scorer.scan_stats["verified_remove_flips"] += 1
                     stage_pairs.append(_emit_entry(sp, v_rm))
                 else:
@@ -1019,13 +1021,15 @@ def evaluate_probes_with_beam2(
                 stage_pairs.append(_emit_entry(sp, sc))
 
         if flip_cands:
-            scorer.scan_stats["batch_flip_candidates"] += len(flip_cands)
+            if count_scan_stats:
+                scorer.scan_stats["batch_flip_candidates"] += len(flip_cands)
             ordered_flips = _order_flip_candidates(flip_cands)
             verified_flips_here = 0
             for idx_f, (sp, payload, sc) in enumerate(ordered_flips):
                 if verified_flips_here >= _MAX_VERIFY_FLIPS:
                     # Emit into probes with flipped=False & batch_flip_unverified=True so coverage.tested reconciles 100%.
-                    scorer.scan_stats["unverified_extra_flips"] += 1
+                    if count_scan_stats:
+                        scorer.scan_stats["unverified_extra_flips"] += 1
                     stage_pairs.append(_emit_entry(sp, sc, batch_flip_unverified=True))
                     continue
                 scorer.coverage.unresolved += 1
@@ -1085,10 +1089,11 @@ def evaluate_probes_with_beam2(
                         continue
                 scorer.coverage.unresolved -= 1
                 verified_flips_here += 1
-                if sp.get("is_pool_scan"):
-                    scorer.scan_stats["verified_add_flips"] += 1
-                elif sp.get("is_deck_remove_scan") or sp.get("group") == "deck_remove":
-                    scorer.scan_stats["verified_remove_flips"] += 1
+                if count_scan_stats:
+                    if sp.get("is_pool_scan"):
+                        scorer.scan_stats["verified_add_flips"] += 1
+                    elif sp.get("is_deck_remove_scan") or sp.get("group") == "deck_remove":
+                        scorer.scan_stats["verified_remove_flips"] += 1
                 stage_pairs.append(_emit_entry(sp, verified))
             # If earlier candidates failed verification after >=1 flip already verified, clear lingering unresolved count
             if verified_flips_here > 0 and scorer.coverage.unresolved > 0:
@@ -1121,20 +1126,23 @@ def evaluate_probes_with_beam2(
         return [], []
     _update_control_net_deltas(raw_results)
 
-    # Stage 2: Bounded Adaptive 1 -> 2 Card Dose Escalation (Top-3 strongest gap-narrowing non-flipping 1-card probes)
+    # Stage 2: Bounded Adaptive 1 -> 2 Card Dose Escalation (strictly last-resort fallback!)
+    # Only escalate to 2-card probes when ZERO single-condition boundaries AND ZERO Stage-1 probes flipped.
+    any_stage1_flip = has_prior_single_flip or any(r["flipped"] and not r["is_control"] for r in raw_results)
     promising_stage2: list[tuple[float, dict[str, Any]]] = []
-    for sp, entry in stage1_pairs:
-        esc = sp.get("escalate_spec")
-        if not isinstance(esc, dict) or entry["flipped"] or entry["is_control"]:
-            continue
-        d_raw = entry.get("delta_d_a_b")
-        d_net = entry.get("delta_net")
-        best_d = min(
-            [float(x) for x in (d_raw, d_net) if x is not None],
-            default=0.0,
-        )
-        if best_d <= _DOSE_ESCALATE_LOGIT:
-            promising_stage2.append((best_d, sp))
+    if not any_stage1_flip:
+        for sp, entry in stage1_pairs:
+            esc = sp.get("escalate_spec")
+            if not isinstance(esc, dict) or entry["flipped"] or entry["is_control"]:
+                continue
+            d_raw = entry.get("delta_d_a_b")
+            d_net = entry.get("delta_net")
+            best_d = min(
+                [float(x) for x in (d_raw, d_net) if x is not None],
+                default=0.0,
+            )
+            if best_d <= _DOSE_ESCALATE_LOGIT:
+                promising_stage2.append((best_d, sp))
 
     promising_stage2.sort(key=lambda item: item[0])
     stage2_specs: list[dict[str, Any]] = []
@@ -1156,7 +1164,8 @@ def evaluate_probes_with_beam2(
         except TimeoutError:
             scorer.coverage.failed += 1
 
-    # Collect composable non-flipping candidates for Beam-2 (deduplicated by anchor_root so 1x X never pairs with 2x X!)
+    # Collect composable single-dose (dose <= 1) non-flipping candidates for Beam-2
+    # (strictly exclude dose >= 2 so Beam-2 tests genuine 1x A + 1x B 2-factor combos, never 4-card 2x A + 2x B!)
     best_by_root: dict[str, tuple[float, dict[str, Any]]] = {}
     for entry in raw_results:
         sp = spec_by_id.get(entry["id"])
@@ -1164,6 +1173,7 @@ def evaluate_probes_with_beam2(
             sp is None
             or entry["flipped"]
             or entry["is_control"]
+            or int(entry.get("dose") or sp.get("dose") or 1) >= 2
             or not callable(sp.get("apply"))
             or entry["delta_d_a_b"] is None
             or float(entry["delta_d_a_b"]) >= -0.15
@@ -1176,8 +1186,8 @@ def evaluate_probes_with_beam2(
             best_by_root[root_key] = (val, sp)
     composable_candidates: list[tuple[float, dict[str, Any]]] = list(best_by_root.values())
 
-    # Beam-2 Minimal 2-Factor Combination Search (only when no single non-control probe flipped #1)
-    any_single_flip = any(r["flipped"] and not r["is_control"] for r in raw_results)
+    # Beam-2 Minimal 2-Factor Combination Search (only when no boundary and no discrete probe flipped #1)
+    any_single_flip = has_prior_single_flip or any(r["flipped"] and not r["is_control"] for r in raw_results)
     combo_flips: list[dict[str, Any]] = []
     if not any_single_flip and len(composable_candidates) >= 2:
         composable_candidates.sort(key=lambda x: x[0])
@@ -1243,10 +1253,12 @@ def evaluate_probes_with_beam2(
             except TimeoutError:
                 scorer.coverage.failed += 1
 
-    # Order probes cleanly: verified flips first (most impactful & diverse), then strongest gap-closers, then controls.
-    def _probe_rank_key(r: dict[str, Any]) -> tuple[int, int, int, float, float, str]:
+    # Order probes cleanly: verified 1-card/1-factor flips strictly ahead of 2-card fallback flips,
+    # then strongest gap-closers (1-card before 2-card), then controls.
+    def _probe_rank_key(r: dict[str, Any]) -> tuple[int, int, int, int, float, float, str]:
         if r.get("is_control"):
-            return (3, 1, 1, 0.0, 0.0, str(r.get("id", "")))
+            return (3, 1, 1, 1, 0.0, 0.0, str(r.get("id", "")))
+        dose_tier = 1 if int(r.get("dose") or 1) >= 2 else 0
         d_eff = r.get("delta_net") if r.get("delta_net") is not None else r.get("delta_d_a_b")
         d_val = float(d_eff) if isinstance(d_eff, (int, float)) and math.isfinite(float(d_eff)) else 0.0
         grp = str(r.get("group", ""))
@@ -1254,13 +1266,22 @@ def evaluate_probes_with_beam2(
         if r.get("flipped"):
             return (
                 0,
+                dose_tier,
                 0 if r.get("flipped_to_b") else 1,
                 grp_prio,
                 d_val,
                 -float(r.get("new_top_prob") or 0.0),
                 str(r.get("id", "")),
             )
-        return (1, 1, grp_prio, float(r.get("delta_d_a_b") if r.get("delta_d_a_b") is not None else 999.0), d_val, str(r.get("id", "")))
+        return (
+            1,
+            dose_tier,
+            1,
+            grp_prio,
+            float(r.get("delta_d_a_b") if r.get("delta_d_a_b") is not None else 999.0),
+            d_val,
+            str(r.get("id", "")),
+        )
 
     raw_results.sort(key=_probe_rank_key)
     return raw_results, combo_flips
@@ -2052,10 +2073,12 @@ def build_unified_ablation_report(
         if math.isfinite(za) and math.isfinite(zb):
             margin = round(za - zb, 4)
 
-    single_flips = [p for p in probes if p.get("flipped") and not p.get("is_control")]
+    all_probe_flips = [p for p in probes if p.get("flipped") and not p.get("is_control")]
+    dose1_flips = [p for p in all_probe_flips if int(p.get("dose") or 1) <= 1]
+    dose2_flips = [p for p in all_probe_flips if int(p.get("dose") or 1) >= 2]
     ctrl_flips = [p for p in probes if p.get("flipped") and p.get("is_control")]
-    has_single = bool(boundaries or single_flips)
-    has_combo = bool(combo_flips)
+    has_single = bool(boundaries or dose1_flips)
+    has_combo = bool(combo_flips or dose2_flips)
     counts = scorer.coverage
     stage1_incomplete = bool(getattr(scorer, "stage1_incomplete", False))
     tested = counts.numeric_points + sum(not p.get("is_control") for p in probes) + counts.combinations
@@ -2086,14 +2109,19 @@ def build_unified_ablation_report(
         bullets_zh.append(f"{zh}为 {th}{unit} 时改选 [{nl}]，为 {keep}{unit} 时仍选 [{top_lbl}]")
         bullets_en.append(f"{english} at {th}{unit} switches to [{nl}]. At {keep}{unit} it keeps [{top_lbl}].")
 
-    for sf in single_flips[:4]:
+    for sf in dose1_flips[:4]:
         bullets_zh.append(f"若「{sf['label']}」→ 策略改选 [{sf['new_top_label']}]")
         bullets_en.append(f"If [{sf['label']}] -> switches to [{sf['new_top_label']}]")
 
-    for cf in combo_flips[:2]:
-        joined = " + ".join(cf["labels"])
-        bullets_zh.append(f"两项分别测试时首选不变，组合「{joined}」→ 改选 [{cf['new_top_label']}]")
-        bullets_en.append(f"Two-factor combination [{joined}] -> switches to [{cf['new_top_label']}]")
+    if not has_single:
+        for sf in dose2_flips[:4]:
+            bullets_zh.append(f"单张卡均未改选，双卡回退：若「{sf['label']}」→ 策略改选 [{sf['new_top_label']}]")
+            bullets_en.append(f"No 1-card flip; 2-card fallback: if [{sf['label']}] -> switches to [{sf['new_top_label']}]")
+
+        for cf in combo_flips[:2]:
+            joined = " + ".join(cf["labels"])
+            bullets_zh.append(f"两项分别测试时首选不变，组合「{joined}」→ 改选 [{cf['new_top_label']}]")
+            bullets_en.append(f"Two-factor combination [{joined}] -> switches to [{cf['new_top_label']}]")
 
     non_flips = [
         p for p in probes
@@ -2133,6 +2161,7 @@ def build_unified_ablation_report(
             "deck_removes_tested": int(st["deck_removes_tested"]),
             "verified_add_flips": int(st["verified_add_flips"]),
             "verified_remove_flips": int(st["verified_remove_flips"]),
+            "verified_dose2_fallback_flips": len(dose2_flips),
             "batch_flip_candidates": int(st["batch_flip_candidates"]),
             "unverified_extra_flips": int(st["unverified_extra_flips"]),
             "colorless_included": False,
@@ -2565,6 +2594,7 @@ def run_card_reward_ablation(
                     b_key=b_key,
                     action_labels=action_labels,
                     mut_label_fn=lambda sc, r: _label_mutated_action(sc, r, scorer.vocab, card_label_fn, lang=lang),
+                    has_prior_single_flip=bool(boundaries),
                 )
             except TimeoutError:
                 scorer.coverage.failed += 1
@@ -2949,6 +2979,7 @@ def run_shop_ablation(
                     b_key=b_key,
                     action_labels=action_labels,
                     mut_label_fn=mut_lbl,
+                    has_prior_single_flip=bool(boundaries),
                 )
             except TimeoutError:
                 scorer.coverage.failed += 1
@@ -3292,6 +3323,7 @@ def run_event_ablation(
                     a_key=a_key,
                     b_key=b_key,
                     action_labels=action_labels,
+                    has_prior_single_flip=bool(boundaries),
                 )
             except TimeoutError:
                 scorer.coverage.failed += 1
@@ -3579,6 +3611,7 @@ def run_map_ablation(
                     a_key=a_key,
                     b_key=b_key,
                     action_labels=action_labels,
+                    has_prior_single_flip=bool(boundaries),
                 )
             except TimeoutError:
                 scorer.coverage.failed += 1
@@ -3741,6 +3774,7 @@ def run_rest_ablation(
                     a_key=a_key,
                     b_key=b_key,
                     action_labels=action_labels,
+                    has_prior_single_flip=bool(boundaries),
                 )
             except TimeoutError:
                 scorer.coverage.failed += 1
@@ -3908,6 +3942,7 @@ def run_card_select_ablation(
                     a_key=a_key,
                     b_key=b_key,
                     action_labels=action_labels,
+                    has_prior_single_flip=bool(boundaries),
                 )
             except TimeoutError:
                 scorer.coverage.failed += 1
@@ -4194,6 +4229,7 @@ def run_combat_ablation(
                     a_key=a_key,
                     b_key=b_key,
                     action_labels=action_labels,
+                    has_prior_single_flip=bool(boundaries),
                 )
             except TimeoutError:
                 scorer.coverage.failed += 1
@@ -4316,6 +4352,7 @@ def run_generic_macro_ablation(
                 b_key=b_key,
                 action_labels=action_labels,
                 mut_label_fn=lambda sc, r: _label_mutated_action(sc, r, vocab, card_label_fn, lang=lang),
+                has_prior_single_flip=bool(boundaries),
             )
             return build_unified_ablation_report(
                 screen_kind=screen_name,

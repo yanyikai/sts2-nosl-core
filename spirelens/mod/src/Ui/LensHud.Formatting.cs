@@ -9,7 +9,7 @@ namespace SpireLens.Ui;
 
 public sealed partial class LensHud
 {
-    private static string PassText(JsonNode? n) => n?.GetValue<double>() is double v
+    private static string PassText(JsonNode? n) => OptDouble(n) is double v
         ? v < .01 ? "<1%" : v > .99 ? ">99%" : $"{v * 100:F0}%" : "—";
 
     private static string PctText(double v) =>
@@ -25,10 +25,10 @@ public sealed partial class LensHud
 
     private static string ExpectedHpNote(JsonObject item, string field = "delta_exp_rem_hp")
     {
-        string note = item[field]?.GetValue<double>() is double hp
+        string note = OptDouble(item[field]) is double hp
             ? T($"期望余血 Δ{hp:+0.0;-0.0;0.0}（阵亡计 0）", $"Expected HP Δ{hp:+0.0;-0.0;0.0} (death = 0)")
             : "";
-        if (item["model_level_capped"]?.GetValue<bool>() == true)
+        if (OptBool(item["model_level_capped"]))
             note += (note.Length > 0 ? "\n" : "") + T("模型按 +3 估算更高等级", "Model treats levels above +3 as +3");
         return note;
     }

@@ -66,6 +66,7 @@ public sealed class LensLoop : IDisposable
     private readonly BoundHotkey _wishHotkey;
     private readonly BoundHotkey _toggleHighlightHotkey;
     private readonly BoundHotkey _screenshotHotkey;
+    private readonly BoundHotkey _toggleMinimalHotkey;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     private long _lastFrameMs;
@@ -128,7 +129,10 @@ public sealed class LensLoop : IDisposable
         _scanner = new Scanner(frames);
         _client = new LensClient(cfg.ServerHost, cfg.ServerPort);
         _hud = new LensHud(uiRoot, cfg, configPath);
-        _highlighter = new LensHighlighter(uiRoot, cfg.HudScale, cfg.ShowHighlights);
+        _highlighter = new LensHighlighter(
+            uiRoot,
+            cfg.HudScale,
+            PredictionDisplay.ShouldRenderInWorldHighlights(cfg.EnableInWorldOverlays, cfg.ShowHighlights));
         _uiRoot = uiRoot;
         _hud.LanguageToggled += OnLanguageToggled;
         _hud.ExportCaseRequested += OnExportCaseRequested;
@@ -140,7 +144,8 @@ public sealed class LensLoop : IDisposable
         _wishHotkey = ParseHotkey(cfg.CycleTabKey, "BracketLeft");
         _toggleHighlightHotkey = ParseHotkey(cfg.ToggleHighlightKey, "F5");
         _screenshotHotkey = ParseHotkey(cfg.ScreenshotKey, "BracketRight");
-        Log.Info($"SpireLens hotkeys: toggle={_toggleHotkey.Display} expand={_toggleExpandHotkey.Display} highlight={_toggleHighlightHotkey.Display} wish={_wishHotkey.Display} screenshot={_screenshotHotkey.Display}");
+        _toggleMinimalHotkey = ParseHotkey(cfg.ToggleMinimalKey, "Backslash");
+        Log.Info($"SpireLens hotkeys: toggle={_toggleHotkey.Display} expand={_toggleExpandHotkey.Display} minimal={_toggleMinimalHotkey.Display} wish={_wishHotkey.Display} screenshot={_screenshotHotkey.Display} inWorldOverlays={cfg.EnableInWorldOverlays}");
         _lastFrameMs = _clock.ElapsedMilliseconds;
 
         _lastGameLang = LocalizationSync.CurrentGameLanguage();
@@ -217,15 +222,17 @@ public sealed class LensLoop : IDisposable
 
     private void OnHighlightToggled()
     {
+        if (!_cfg.EnableInWorldOverlays) return;
         _cfg.ShowHighlights = !_cfg.ShowHighlights;
         _cfg.Save(_configPath);
-        _highlighter.Enabled = _cfg.ShowHighlights;
-        _hud.SetHighlightState(_cfg.ShowHighlights);
-        if (_cfg.ShowHighlights && _lastReply != null && !_showingIdle)
+        bool eff = PredictionDisplay.ShouldRenderInWorldHighlights(_cfg.EnableInWorldOverlays, _cfg.ShowHighlights);
+        _highlighter.Enabled = eff;
+        _hud.SetHighlightState(eff);
+        if (eff && _lastReply != null && !_showingIdle)
         {
             _highlighter.ApplyReply(_lastReply, _lastDecisionKind, _lastActions);
         }
-        Log.Info($"SpireLens in-world highlights toggled -> {_cfg.ShowHighlights}");
+        Log.Info($"SpireLens in-world highlights toggled -> {eff}");
     }
 
     private void OnScaleChanged(float scale)
@@ -543,6 +550,7 @@ public sealed class LensLoop : IDisposable
                 if (_lastHoverKey != null)
                 {
                     _lastHoverKey = null;
+                    _hud.SetPreviewKey(null);
                     _highlighter.SetHoveredKey(null);
                 }
                 if (_lastHoveredRewardAction != null)
@@ -995,7 +1003,7 @@ public sealed class LensLoop : IDisposable
 
     private void SuppressSiblingBindings(BoundHotkey triggered, long now)
     {
-        BoundHotkey[] all = { _toggleHotkey, _toggleExpandHotkey, _wishHotkey, _toggleHighlightHotkey, _screenshotHotkey };
+        BoundHotkey[] all = { _toggleHotkey, _toggleExpandHotkey, _wishHotkey, _toggleHighlightHotkey, _screenshotHotkey, _toggleMinimalHotkey };
         for (int i = 0; i < all.Length; i++)
         {
             if (!ReferenceEquals(all[i], triggered) && all[i].Key == triggered.Key)
@@ -1042,9 +1050,10 @@ public sealed class LensLoop : IDisposable
         long now = _clock.ElapsedMilliseconds;
         TryArmHotkeyFromInput(_toggleHotkey, key, now);
         if (_hud.Visible) TryArmHotkeyFromInput(_toggleExpandHotkey, key, now);
+        if (_hud.Visible) TryArmHotkeyFromInput(_toggleMinimalHotkey, key, now);
         if (_hud.Visible && !(_externalAdvisorActive && _wishHotkey.Key == Key.F7 && _wishHotkey.ModifiersMatch(false, false, false)))
             TryArmHotkeyFromInput(_wishHotkey, key, now);
-        TryArmHotkeyFromInput(_toggleHighlightHotkey, key, now);
+        if (_cfg.EnableInWorldOverlays) TryArmHotkeyFromInput(_toggleHighlightHotkey, key, now);
         TryArmHotkeyFromInput(_screenshotHotkey, key, now);
     }
 
@@ -1065,6 +1074,11 @@ public sealed class LensLoop : IDisposable
             _hud.ToggleExpand();
         }
 
+        if (ConsumePolledHotkey(_toggleMinimalHotkey, alt, ctrl, shift, allowed: _hud.Visible, now))
+        {
+            _hud.ToggleMinimalMode();
+        }
+
         bool wishAllowed = _hud.Visible
             && !(_externalAdvisorActive && _wishHotkey.Key == Key.F7 && _wishHotkey.ModifiersMatch(false, false, false));
         if (ConsumePolledHotkey(_wishHotkey, alt, ctrl, shift, allowed: wishAllowed, now))
@@ -1072,7 +1086,7 @@ public sealed class LensLoop : IDisposable
             _hud.ToggleWishes();
         }
 
-        if (ConsumePolledHotkey(_toggleHighlightHotkey, alt, ctrl, shift, allowed: true, now))
+        if (ConsumePolledHotkey(_toggleHighlightHotkey, alt, ctrl, shift, allowed: _cfg.EnableInWorldOverlays, now))
         {
             OnHighlightToggled();
         }

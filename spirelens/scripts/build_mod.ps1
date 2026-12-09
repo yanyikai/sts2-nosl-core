@@ -120,10 +120,13 @@ if (-not $NoConfig) {
         CpuThreads         = 4
         StartVisible       = $true
         StartExpanded      = $false
-        ShowHighlights     = $true
+        MinimalMode        = $false
+        EnableInWorldOverlays = $false
+        ShowHighlights     = $false
         HotkeySchemaVersion = 3
         ToggleExpandKey    = "F3"
         ToggleKey          = "F1"
+        ToggleMinimalKey   = "Backslash"
         CycleTabKey        = "BracketLeft"
         ToggleHighlightKey = "F5"
         ScreenshotKey      = "BracketRight"

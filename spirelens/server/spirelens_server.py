@@ -670,7 +670,7 @@ class SpireLensRuntime:
                 res = self._recap.build_recap(gid, lang=lang)
                 return {**res, "op": op}
             if op == "hello":
-                return {"ok": True, "server": "SpireLens", "version": "4.4.0", "slots": self.slot_info(), "cancel_attribution": True}
+                return {"ok": True, "server": "SpireLens", "version": "4.5.0", "slots": self.slot_info(), "cancel_attribution": True}
 
             if op == "sync_loc":
                 game_lang = str(header.get("game_lang", header.get("lang", "")))

@@ -213,6 +213,7 @@ public sealed partial class LensHud
         }
 
         // B. Single-Factor Flips (and Top Margin Reducers when no flip is observed)
+        bool isSingleVerdict = Field(abl, "verdict_kind") == "flipped_single";
         if (abl["probes"] is JsonArray probes && probes.Count > 0)
         {
             var flips = new List<JsonObject>();
@@ -220,7 +221,12 @@ public sealed partial class LensHud
             foreach (JsonNode? pn in probes)
             {
                 if (pn is not JsonObject po || OptBool(po["is_control"])) continue;
-                if (OptBool(po["flipped"])) flips.Add(po);
+                bool isDose2 = (OptInt(po["dose"]) ?? 1) >= 2;
+                if (OptBool(po["flipped"]))
+                {
+                    if (isSingleVerdict && isDose2) continue;
+                    flips.Add(po);
+                }
                 else if (OptDouble(po["delta_d_a_b"]) is double dd && dd < -0.10) reducers.Add(po);
             }
             reducers.Sort((a, b) => (OptDouble(a["delta_d_a_b"]) ?? 0).CompareTo(OptDouble(b["delta_d_a_b"]) ?? 0));
@@ -232,14 +238,16 @@ public sealed partial class LensHud
                 string pLbl = Field(sf, "label");
                 string newTop = Field(sf, "new_top_label");
                 double? dNet = OptDouble(sf["delta_net"]);
+                bool isDose2 = (OptInt(sf["dose"]) ?? 1) >= 2;
+                Color accentCol = isDose2 ? Gold : Good;
 
-                PanelContainer pRow = MakeDynCard(CardAltBg, new Color(Good, 0.48f), leftAccentW: 2, padH: 6f, padV: 4f, radius: 4);
+                PanelContainer pRow = MakeDynCard(CardAltBg, new Color(accentCol, 0.48f), leftAccentW: 2, padH: 6f, padV: 4f, radius: 4);
                 VBoxContainer pvb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
                 pvb.AddThemeConstantOverride("separation", 3);
                 pRow.AddChild(pvb);
                 HBoxContainer ph = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
                 ph.AddThemeConstantOverride("separation", 5);
-                ph.AddChild(MakeBadge(grp, Good));
+                ph.AddChild(MakeBadge(isDose2 ? T("双卡回退（单卡未翻）", "2-Card Fallback") : grp, accentCol));
                 ph.AddChild(MakeDynLabel(pLbl, Cream, SubFs, bold: false, wrap: true));
                 pvb.AddChild(ph);
                 HFlowContainer pOut = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -286,7 +294,7 @@ public sealed partial class LensHud
         }
 
         // C. Minimal 2-Factor Combo Flips
-        if (abl["combo_flips"] is JsonArray combos && combos.Count > 0)
+        if (!isSingleVerdict && abl["combo_flips"] is JsonArray combos && combos.Count > 0)
         {
             int shownC = 0;
             foreach (JsonNode? cn in combos)

@@ -197,9 +197,9 @@ def main() -> None:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
             # 1. Handshake in Pure-Coach Mode
-            hello = rpc(sock, {"op": "hello", "client": "SpireLens-E2E/4.4.0"})
+            hello = rpc(sock, {"op": "hello", "client": "SpireLens-E2E/4.5.0"})
             assert hello["ok"] is True
-            assert hello["version"] == "4.4.0", hello
+            assert hello["version"] == "4.5.0", hello
             assert hello["slots"]["mode"] == "pure_coach", hello
             assert hello["slots"]["slot1_policy"] is None
             assert hello["slots"]["radar_ensemble_size"] == 1
@@ -812,7 +812,7 @@ def main() -> None:
             print(f"[PASS] Bare-Model RadarNet {radar_version} CPU FP32 verified (split_pd={sp_diff_pd:.2e}, 7-HP max_inv={max_inv_pp:.3f}pp, ZAP+ Act1 dR={zap_mean_dr:+.2f})")
 
             summary = {
-                "version": "4.4.0",
+                "version": "4.5.0",
                 "radar_weights_version": radar_version,
                 "verified_characters": verified_chars,
                 "bare_split_diff_pd": round(sp_diff_pd, 8),

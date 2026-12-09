@@ -472,9 +472,9 @@ def _build_controlled_probes(
 
     has_basics_added = False
 
-    # 1. Silent Shiv / Accuracy priority suite:
-    #    +1/+2 producer with +1/+2 Strike & Defend controls, equal-size replacement,
-    #    alternative Shiv sources (Blade Dance / Infinite Blades), and producer upgrade.
+    # 1. Silent Shiv / Accuracy priority suite (strictly 1-card interventions & 1-card controls):
+    #    +1 producer with +1 Strike & Defend controls, 1-card equal-size replacement,
+    #    1-card alternative Shiv sources (Blade Dance / Infinite Blades), and producer upgrade.
     if role == "SILENT" and "ACCURACY" in offer_cids:
         shiv_in_deck = [
             (cid not in _FIXED, -cnt, cid, lvl, r_idx, cnt)
@@ -493,24 +493,13 @@ def _build_controlled_probes(
                     lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(strike_id, 0, 1)]))
             try_add("ctrl_defend_1", "deck_control", f"对照：牌组加 1 张{dname}", f"Control: +1 {dname}",
                     lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(defend_id, 0, 1)]))
-            try_add("shiv_add_2", "deck_add", f"牌组再加 2 张{pname}", f"+2 {pname} in deck",
-                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(prod_cid, prod_lvl, 2)]))
-            try_add("ctrl_strike_2", "deck_control", f"对照：牌组加 2 张{sname}", f"Control: +2 {sname}",
-                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(strike_id, 0, 2)]))
-            try_add("ctrl_defend_2", "deck_control", f"对照：牌组加 2 张{dname}", f"Control: +2 {dname}",
-                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(defend_id, 0, 2)]))
             has_basics_added = True
-            if strike_row is not None and strike_cnt >= 2:
-                try_add("shiv_replace_2_strike", "deck_replace",
-                        f"同牌数替换：2 张{sname}换成 2 张{pname}",
-                        f"Same deck size: replace 2 {sname} with 2 {pname}",
-                        lambda: replace_deck_cards(raw_bytes, vocab, catalog_cards, strike_row, prod_cid, count=2, add_upgrade=prod_lvl))
-            elif strike_row is not None:
+            if strike_row is not None:
                 try_add("shiv_replace_1_strike", "deck_replace",
                         f"同牌数替换：1 张{sname}换成 1 张{pname}",
                         f"Same deck size: replace 1 {sname} with 1 {pname}",
                         lambda: replace_deck_cards(raw_bytes, vocab, catalog_cards, strike_row, prod_cid, count=1, add_upgrade=prod_lvl))
-            # Alternative Shiv producer sources (explicitly addresses different Shiv generators).
+            # Alternative Shiv producer sources (explicitly addresses different Shiv generators with 1-card probes).
             alt_sources = [c for c in ("BLADE_DANCE", "INFINITE_BLADES", "CLOAK_AND_DAGGER") if c != prod_cid][:2]
             for alt_cid in alt_sources:
                 aname = cname(alt_cid, 0)
@@ -518,11 +507,11 @@ def _build_controlled_probes(
                         f"换产刀来源：{pname}换成{aname}",
                         f"Swap Shiv source: {pname} -> {aname}",
                         lambda ac=alt_cid: replace_deck_cards(raw_bytes, vocab, catalog_cards, prod_row, ac, count=1, add_upgrade=0))
-                if strike_row is not None and strike_cnt >= 2:
-                    try_add(f"shiv_replace_2_{alt_cid.lower()}", "producer_swap",
-                            f"同牌数替换：2 张{sname}换成 2 张{aname}",
-                            f"Same deck size: replace 2 {sname} with 2 {aname}",
-                            lambda ac=alt_cid: replace_deck_cards(raw_bytes, vocab, catalog_cards, strike_row, ac, count=2, add_upgrade=0))
+                if strike_row is not None:
+                    try_add(f"shiv_replace_1_{alt_cid.lower()}", "producer_swap",
+                            f"同牌数替换：1 张{sname}换成 1 张{aname}",
+                            f"Same deck size: replace 1 {sname} with 1 {aname}",
+                            lambda ac=alt_cid: replace_deck_cards(raw_bytes, vocab, catalog_cards, strike_row, ac, count=1, add_upgrade=0))
             if prod_lvl == 0:
                 try_add("shiv_upgrade_prod", "upgrade_deck",
                         f"已有产刀牌升级：{pname}→{cname(prod_cid, 1)}",
@@ -533,30 +522,36 @@ def _build_controlled_probes(
             dname = cname(defend_id, 0)
             bd = cname("BLADE_DANCE", 0)
             cd = cname("CLOAK_AND_DAGGER", 0)
-            try_add("shiv_add_2_blade_dance", "deck_add", f"牌组加 2 张{bd}", f"+2 {bd} in deck",
-                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [("BLADE_DANCE", 0, 2)]))
-            try_add("shiv_add_2_cloak", "deck_add", f"牌组加 2 张{cd}", f"+2 {cd} in deck",
-                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [("CLOAK_AND_DAGGER", 0, 2)]))
-            try_add("ctrl_strike_2", "deck_control", f"对照：牌组加 2 张{sname}", f"Control: +2 {sname}",
-                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(strike_id, 0, 2)]))
-            try_add("ctrl_defend_2", "deck_control", f"对照：牌组加 2 张{dname}", f"Control: +2 {dname}",
-                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(defend_id, 0, 2)]))
+            try_add("shiv_add_1_blade_dance", "deck_add", f"牌组加 1 张{bd}", f"+1 {bd} in deck",
+                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [("BLADE_DANCE", 0, 1)]))
+            try_add("shiv_add_1_cloak", "deck_add", f"牌组加 1 张{cd}", f"+1 {cd} in deck",
+                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [("CLOAK_AND_DAGGER", 0, 1)]))
+            if strike_row is not None:
+                try_add("shiv_replace_1_blade_dance", "deck_replace",
+                        f"同牌数替换：1 张{sname}换成 1 张{bd}",
+                        f"Same deck size: replace 1 {sname} with 1 {bd}",
+                        lambda: replace_deck_cards(raw_bytes, vocab, catalog_cards, strike_row, "BLADE_DANCE", count=1, add_upgrade=0))
+            try_add("ctrl_strike_1", "deck_control", f"对照：牌组加 1 张{sname}", f"Control: +1 {sname}",
+                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(strike_id, 0, 1)]))
+            try_add("ctrl_defend_1", "deck_control", f"对照：牌组加 1 张{dname}", f"Control: +1 {dname}",
+                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(defend_id, 0, 1)]))
             has_basics_added = True
 
-    # 2. Silent Poison & Discard/Draw synergy controls (when offered).
+    # 2. Silent Poison & Discard/Draw 1-card synergy controls (when offered).
     if role == "SILENT":
         if offer_cids & POISON and "ACCURACY" not in offer_cids:
             dp = cname("DEADLY_POISON", 0)
-            try_add("silent_add_poison", "deck_add", f"牌组加 2 张{dp}", f"+2 {dp} in deck",
-                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [("DEADLY_POISON", 0, 2)]))
+            try_add("silent_add_poison", "deck_add", f"牌组加 1 张{dp}", f"+1 {dp} in deck",
+                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [("DEADLY_POISON", 0, 1)]))
         if offer_cids & _SILENT_DISCARD_DRAW:
             ac = cname("ACROBATICS", 0)
-            try_add("silent_add_acrobatics", "deck_add", f"牌组加 2 张{ac}", f"+2 {ac} in deck",
-                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [("ACROBATICS", 0, 2)]))
+            try_add("silent_add_acrobatics", "deck_add", f"牌组加 1 张{ac}", f"+1 {ac} in deck",
+                    lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [("ACROBATICS", 0, 1)]))
 
     # 3. Unified 1-card all-6-class mechanism-anchor & prioritized removal probes (shared cache w/ ablation_engine)
     #    Keep Silent Accuracy suite unchanged above; for all other rewards, run 1-card equal-deck-size replacement first!
     is_silent_accuracy = (role == "SILENT" and "ACCURACY" in offer_cids)
+    offered_names = [str(it["card_id"]) for it in offer_items]
     if not is_silent_accuracy:
         char_name, anchors, offered_names = _pick_mechanism_anchors_for_offers(frame, vocab, catalog_cards, max_anchors=3)
         n_basics, basic_nm = count_replaceable_basics(frame, vocab)
@@ -605,39 +600,39 @@ def _build_controlled_probes(
                 )
             has_basics_added = True
 
-        # Prioritized high-impact deck card removal & non-starter relic removal (all 6 classes)
-        offer_tags: list[str] = []
-        for onm in offered_names:
-            offer_tags.extend(detect_card_tags(_catalog_card_info(catalog_cards, vocab, onm), onm))
-        for ri_rm, _cid_rm, nm_rm, upg_rm in prioritize_deck_cards_for_ablation(
-            frame, vocab, catalog_cards, target_tags=offer_tags, max_cards=2
-        ):
-            rdisp_c = cname(nm_rm, upg_rm)
-            rm_suf = f"_{upg_rm}" if upg_rm > 0 else ""
-            try_add(
-                f"rm_deck_{nm_rm.lower()}{rm_suf}_r{ri_rm}",
-                "deck_remove",
-                f"移出卡组中 1 张{rdisp_c}",
-                f"Remove 1x {rdisp_c} from deck",
-                lambda r_idx=ri_rm: remove_deck_cards(raw_bytes, r_idx, count=1),
-            )
-        for _, rid_rm, rnm_rm in prioritize_owned_relics(frame, vocab, max_relics=2):
-            rdisp_r = relic_label(rnm_rm) if callable(relic_label) else rnm_rm.replace("_", " ").title()
-            try_add(
-                f"rm_relic_{rnm_rm.lower()}",
-                "relic",
-                f"移除遗物{rdisp_r}",
-                f"Without relic {rdisp_r}",
-                lambda rv=rid_rm: remove_relic_by_id(raw_bytes, rv),
-            )
+    # Prioritized high-impact 1-card deck removal & non-starter relic removal (all 6 classes, including Silent Accuracy)
+    offer_tags: list[str] = []
+    for onm in offered_names:
+        offer_tags.extend(detect_card_tags(_catalog_card_info(catalog_cards, vocab, onm), onm))
+    for ri_rm, _cid_rm, nm_rm, upg_rm in prioritize_deck_cards_for_ablation(
+        frame, vocab, catalog_cards, target_tags=offer_tags, max_cards=2
+    ):
+        rdisp_c = cname(nm_rm, upg_rm)
+        rm_suf = f"_{upg_rm}" if upg_rm > 0 else ""
+        try_add(
+            f"rm_deck_{nm_rm.lower()}{rm_suf}_r{ri_rm}",
+            "deck_remove",
+            f"移出卡组中 1 张{rdisp_c}",
+            f"Remove 1x {rdisp_c} from deck",
+            lambda r_idx=ri_rm: remove_deck_cards(raw_bytes, r_idx, count=1),
+        )
+    for _, rid_rm, rnm_rm in prioritize_owned_relics(frame, vocab, max_relics=2):
+        rdisp_r = relic_label(rnm_rm) if callable(relic_label) else rnm_rm.replace("_", " ").title()
+        try_add(
+            f"rm_relic_{rnm_rm.lower()}",
+            "relic",
+            f"移除遗物{rdisp_r}",
+            f"Without relic {rdisp_r}",
+            lambda rv=rid_rm: remove_relic_by_id(raw_bytes, rv),
+        )
 
     if not has_basics_added and vocab.id("card", strike_id) > 1 and vocab.id("card", defend_id) > 1:
         sname = cname(strike_id, 0)
         dname = cname(defend_id, 0)
-        try_add("ctrl_strike_2", "deck_control", f"牌组加 2 张{sname}", f"+2 {sname} in deck",
-                lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(strike_id, 0, 2)]))
-        try_add("ctrl_defend_2", "deck_control", f"牌组加 2 张{dname}", f"+2 {dname} in deck",
-                lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(defend_id, 0, 2)]))
+        try_add("ctrl_strike_1", "deck_control", f"对照：牌组加 1 张{sname}", f"Control: +1 {sname}",
+                lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(strike_id, 0, 1)]))
+        try_add("ctrl_defend_1", "deck_control", f"对照：牌组加 1 张{dname}", f"Control: +1 {dname}",
+                lambda: add_deck_cards(raw_bytes, vocab, catalog_cards, [(defend_id, 0, 1)]))
 
     # 4. Upgrade each plain level-0 offer card (synchronizes cost, keywords, vars, and aligns B+ -> B).
     for it in offer_items[:3]:

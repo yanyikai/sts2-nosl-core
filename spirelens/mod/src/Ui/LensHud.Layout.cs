@@ -12,13 +12,39 @@ public sealed partial class LensHud
 
     public void ToggleExpand()
     {
+        if (_isIdle)
+            return;
         _expanded = !_expanded;
-        UpdateExpandButtonVisual();
+        _cfg.StartExpanded = _expanded;
+        _cfg.Save(_configPath);
+        UpdateHeaderChromeVisuals();
         ScheduleRender();
+    }
+
+    public void ToggleMinimalMode()
+    {
+        if (_minimal)
+        {
+            _minimal = false;
+            _expanded = false;
+        }
+        else
+        {
+            _minimal = true;
+            _expanded = false;
+        }
+        _cfg.MinimalMode = _minimal;
+        _cfg.StartExpanded = _expanded;
+        _cfg.Save(_configPath);
+        UpdateHeaderChromeVisuals();
+        if (_isIdle) RenderIdleState();
+        else ScheduleRender();
     }
 
     private void OpenExpandedTab(int tabIdx)
     {
+        if (_isIdle)
+            return;
         bool alreadyOpen = _expanded && _activeTab == tabIdx;
         if (alreadyOpen)
         {
@@ -31,7 +57,9 @@ public sealed partial class LensHud
             _userPickedTab = true;
             _detailScroll.ScrollVertical = 0;
         }
-        UpdateExpandButtonVisual();
+        _cfg.StartExpanded = _expanded;
+        _cfg.Save(_configPath);
+        UpdateHeaderChromeVisuals();
         ScheduleRender();
     }
 
@@ -79,7 +107,8 @@ public sealed partial class LensHud
 
     private void UpdateExpandButtonVisual()
     {
-        if (_expanded)
+        _expandBtn.Visible = !_isIdle;
+        if (!_isIdle && _expanded)
         {
             _expandBtn.Text = T("收起▴", "Less▴");
             _expandBtnNorm.BgColor = new Color(0.15f, 0.14f, 0.11f, 0.94f);
@@ -100,24 +129,54 @@ public sealed partial class LensHud
         _expandBtn.TooltipText = T($"展开/收起可视化详情页 ({_cfg.ToggleExpandKey})", $"Toggle visual detail dashboard ({_cfg.ToggleExpandKey})");
     }
 
+    private void UpdateHeaderChromeVisuals()
+    {
+        bool minActive = IsMinimalActive;
+        _titleLbl.Text = minActive ? "Lens" : $"Lens {Entry.Version}";
+        _highlightBtn.Visible = _cfg.EnableInWorldOverlays && !minActive;
+        _scaleBtn.Visible = !minActive;
+        _langBtn.Visible = !minActive;
+
+        string minKeyHint = string.IsNullOrWhiteSpace(_cfg.ToggleMinimalKey)
+            || _cfg.ToggleMinimalKey.Equals("None", StringComparison.OrdinalIgnoreCase)
+            ? ""
+            : $" ({_cfg.ToggleMinimalKey})";
+        if (_minimal)
+        {
+            _minimalBtn.Text = T("标准", "Std");
+            _minimalBtn.AddThemeColorOverride("font_color", Cyan);
+            _minimalBtn.TooltipText = T($"切换回标准紧凑面板{minKeyHint}", $"Switch to standard compact HUD{minKeyHint}");
+        }
+        else
+        {
+            _minimalBtn.Text = T("极简", "Mini");
+            _minimalBtn.AddThemeColorOverride("font_color", Gold);
+            _minimalBtn.TooltipText = T($"切换到超级极简面板{minKeyHint}", $"Switch to super-minimal HUD{minKeyHint}");
+        }
+        UpdateExpandButtonVisual();
+    }
+
     public void SetHighlightState(bool on)
     {
         _highlightsOn = on;
+        _highlightBtn.Visible = _cfg.EnableInWorldOverlays && !IsMinimalActive;
         _highlightBtn.Text = on ? T("高✓", "G✓") : T("高✕", "G✕");
         _highlightBtn.AddThemeColorOverride("font_color", on ? Gold : Muted);
     }
 
     public void ApplyLanguage()
     {
+        string hlHintZh = _cfg.EnableInWorldOverlays ? $" · {_cfg.ToggleHighlightKey} 高亮" : "";
+        string hlHintEn = _cfg.EnableInWorldOverlays ? $" · {_cfg.ToggleHighlightKey} Overlays" : "";
         _titleLbl.TooltipText = T(
-            $"SpireLens v{Entry.Version} — 拖动移动，双击展开；{_cfg.ToggleKey} 隐藏/显示 · {_cfg.ToggleExpandKey} 展开 · {_cfg.ToggleHighlightKey} 高亮 · {_cfg.ScreenshotKey} 截图",
-            $"SpireLens v{Entry.Version} — Drag to move, double-click to expand; {_cfg.ToggleKey} Toggle · {_cfg.ToggleExpandKey} Expand · {_cfg.ToggleHighlightKey} Overlays · {_cfg.ScreenshotKey} Shot");
+            $"SpireLens v{Entry.Version} — 自由拖动移动，双击展开；{_cfg.ToggleKey} 隐藏/显示 · {_cfg.ToggleExpandKey} 展开 · {_cfg.ToggleMinimalKey} 极简{hlHintZh} · {_cfg.ScreenshotKey} 截图",
+            $"SpireLens v{Entry.Version} — Drag freely anywhere, double-click to expand; {_cfg.ToggleKey} Toggle · {_cfg.ToggleExpandKey} Expand · {_cfg.ToggleMinimalKey} Minimal{hlHintEn} · {_cfg.ScreenshotKey} Shot");
         _exportBtn.Text = T("导出考题", "Export");
         EnsureWhiteboxRecapFooterButton();
         _scaleBtn.Text = BuildScaleLabel();
         _langBtn.Text = Labels.Chinese ? "中" : "EN";
         SetHighlightState(_highlightsOn);
-        UpdateExpandButtonVisual();
+        UpdateHeaderChromeVisuals();
         UpdateTabBarVisuals();
         _wishQuickBtn.Text = T("心愿单", "Wishlist");
         _wishQuickBtn.TooltipText = _externalAdvisorActive && _cfg.CycleTabKey.Equals("F7", StringComparison.OrdinalIgnoreCase)
@@ -127,6 +186,7 @@ public sealed partial class LensHud
         _highlightBtn.TooltipText = T($"开关画面悬浮高亮 ({_cfg.ToggleHighlightKey})", $"Toggle in-world overlays ({_cfg.ToggleHighlightKey})");
         _scaleBtn.TooltipText = T("调整面板字号", "Cycle HUD scale");
         if (_lastReply != null && !_isIdle) ScheduleRender();
+        else if (_isIdle) RenderIdleState();
         else FitPanelSize();
     }
 
@@ -148,19 +208,20 @@ public sealed partial class LensHud
         _viewportSize = vp;
 
         // Keep left-margin CARD_REWARD inside the ~490px left gutter so reward cards are NEVER blocked!
-        bool onLeftCardReward = LastScreenKind == "CARD_REWARD" && _panel.Position.X < vp.X * 0.10f;
+        bool onLeftCardReward = LastScreenKind == "CARD_REWARD" && _desiredPos.X < vp.X * 0.10f;
         float maxWidth = onLeftCardReward
-            ? Math.Max(260f, vp.X * 0.255f - _panel.Position.X - 4f)
-            : (vp.X - 24f);
-        float desiredW = (_expanded && !onLeftCardReward ? ExpandedWideWidth : BasePanelWidth) * _scale;
+            ? Math.Max(220f, vp.X * 0.255f - _desiredPos.X - 4f)
+            : (vp.X - 12f);
+        float desiredW = PredictionDisplay.ComputeDesiredPanelWidth(
+            _minimal, _expanded, onLeftCardReward, _scale, MinimalPanelWidth, BasePanelWidth, ExpandedWideWidth, _isIdle);
         float width = Math.Min(desiredW, maxWidth);
 
         _panel.CustomMinimumSize = new Vector2(width, 0f);
         _panel.Size = new Vector2(width, _panel.Size.Y);
         RefitWrappedLabels(_rootBox);
 
-        // Compute bounded ScrollContainer height so expanded details scroll cleanly and NEVER shrink font!
-        float maxPanelH = Math.Max(260f, vp.Y - 164f);
+        // Compute bounded ScrollContainer height across the full viewport (no artificial 148px top reserve!)
+        float maxPanelH = Math.Max(220f, vp.Y - 24f);
         if (_expanded && _detailWrap.Visible)
         {
             float stripH = _stripWrap.GetCombinedMinimumSize().Y;
@@ -224,15 +285,13 @@ public sealed partial class LensHud
         Vector2 vp = _panel.GetViewportRect().Size;
         if (vp.X <= 0f || vp.Y <= 0f) return;
         Vector2 sz = _panel.Size * _panel.Scale;
-        float maxX = sz.X <= vp.X
-            ? MathF.Max(0f, vp.X - sz.X)
-            : MathF.Max(0f, vp.X - MathF.Min(sz.X, 180f * _scale));
-        float maxY = MathF.Max(0f, vp.Y - sz.Y);
-        float x = Math.Clamp(_panel.Position.X, 0f, maxX);
-        // STS2 uses a 1920x1080 logical canvas even at 4K; safeTop=148 keeps top HP/gold/relic strip clear.
-        float safeTop = MathF.Min(maxY, 148f);
-        float y = Math.Clamp(_panel.Position.Y, safeTop, maxY);
+        var (x, y) = PredictionDisplay.ClampPanelPosition(
+            _desiredPos.X, _desiredPos.Y, sz.X, sz.Y, vp.X, vp.Y, _scale);
         _panel.Position = new Vector2(x, y);
+        if (_dragging && _headerMoved)
+        {
+            _desiredPos = _panel.Position;
+        }
     }
 
     private Vector2 _headerPress;
@@ -245,7 +304,14 @@ public sealed partial class LensHud
             if (mb.Pressed && mb.DoubleClick)
             {
                 _dragging = false;
-                ToggleExpand();
+                if (_isIdle)
+                {
+                    if (_minimal) ToggleMinimalMode();
+                }
+                else
+                {
+                    ToggleExpand();
+                }
                 return;
             }
             if (mb.Pressed)
@@ -260,8 +326,9 @@ public sealed partial class LensHud
                 _dragging = false;
                 if (!_headerMoved) return;
                 ClampPanelToViewport();
-                _cfg.HudX = _panel.Position.X;
-                _cfg.HudY = _panel.Position.Y;
+                _desiredPos = _panel.Position;
+                _cfg.HudX = _desiredPos.X;
+                _cfg.HudY = _desiredPos.Y;
                 _cfg.Save(_configPath);
                 FitPanelSize();
             }
@@ -275,7 +342,7 @@ public sealed partial class LensHud
             }
             if (!_headerMoved && (mm.GlobalPosition - _headerPress).Length() < 4f * _scale) return;
             _headerMoved = true;
-            _panel.Position = mm.GlobalPosition + _dragOffset;
+            _desiredPos = mm.GlobalPosition + _dragOffset;
             ClampPanelToViewport();
         }
     }

@@ -221,6 +221,28 @@ class FlipContracts(unittest.TestCase):
         # Potions clear returns None when empty (no crash)
         self.assertIsNone(clear_owned_potions(raw))
 
+    def test_controlled_probes_strictly_single_card(self):
+        from advisor_explain import extract_action_identities
+        from frame_mutator import load_card_catalog
+        from policy_flips import _build_controlled_probes
+
+        v = Vocab.load(ROOT / "vocab/vocab.json")
+        catalog_cards = load_card_catalog(ROOT / "vocab")
+        for raw_fixture in (reward(), silent_reward()[0], silent_reward("POISONED_STAB")[0]):
+            fr = parse_frame(raw_fixture, verify_hashes=True)
+            rows = _reward_rows(fr, v)
+            base_ids = extract_action_identities(fr, v)
+            for en in (False, True):
+                probes, _ = _build_controlled_probes(raw_fixture, fr, v, catalog_cards, base_ids, rows, en=en)
+                self.assertTrue(probes)
+                for p in probes:
+                    if p["group"].startswith("deck_") or p["group"] in ("producer_swap", "upgrade_deck"):
+                        lbl = p["label"]
+                        self.assertNotIn("2 张", lbl, p)
+                        self.assertNotIn("2张", lbl, p)
+                        self.assertNotIn("+2 ", lbl, p)
+                        self.assertNotIn("replace 2 ", lbl, p)
+
 
 @unittest.skipUnless(os.environ.get("SPIRELENS_TEST_POLICY"), "set SPIRELENS_TEST_POLICY to SpireAdvisor/models")
 class RealRewardReplay(unittest.TestCase):

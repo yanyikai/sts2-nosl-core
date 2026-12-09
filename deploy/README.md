@@ -11,7 +11,7 @@
 | refs | sts2.publicized.dll、GodotSharp.dll、0Harmony.dll | 三个 Mod 共用的编译引用 |
 | vocab | catalog.json、fair-localization-eng.json | 与 SpireAdvisor 1.7.2 词表摘要一致的授权副本，SpireTrace 只用前者 |
 | models | 6 份 RadarNet 和 6 份 ArrivalHPHead | SpireLens Slot 2 v2.2 发行权重，文件名沿用 v21。不要混用候选版 |
-| whitebox_models | 24 份 Slot 3 原创轻量白盒配件（`.pt`） | SpireLens v4.4.0 Slot 3 白盒探针/SAE/微操/问号 LoRA 权重（共 8.22 MiB，零第三方底模再分发；清单见 `spirelens/models/whitebox/manifest_sha256.json`） |
+| whitebox_models | 24 份 Slot 3 原创轻量白盒权重（`.pt`） | SpireLens v4.5.0 Slot 3 白盒探针/SAE/微操/问号 LoRA 权重（配合仓库内 18 份 `.npz`/`.json` 共 42 份配件、8.22 MiB，零第三方底模再分发；清单见 `spirelens/models/whitebox/manifest_sha256.json`） |
 
 ~~~powershell
 python -I -B deploy/assets.py refs --from-dir "$env:STS2_REFS" --install

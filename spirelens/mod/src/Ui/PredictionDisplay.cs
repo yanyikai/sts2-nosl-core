@@ -128,4 +128,54 @@ internal static class PredictionDisplay
         bool pinInsideTop = (rectTop - badgeClearanceAbove) < clipTop;
         return new MarkClipResult(true, visTop, visBottom, pinInsideTop);
     }
+
+    internal enum HudViewMode
+    {
+        Minimal = 0,
+        Compact = 1,
+        Expanded = 2,
+    }
+
+    internal static HudViewMode ResolveHudViewMode(bool minimalMode, bool expanded, bool isIdle = false) =>
+        (!isIdle && expanded) ? HudViewMode.Expanded : (minimalMode ? HudViewMode.Minimal : HudViewMode.Compact);
+
+    internal static float ComputeDesiredPanelWidth(
+        bool minimalMode,
+        bool expanded,
+        bool onLeftCardReward,
+        float scale,
+        float minimalWidth = 268f,
+        float baseWidth = 444f,
+        float expandedWidth = 516f,
+        bool isIdle = false)
+    {
+        if (!isIdle && expanded)
+            return (onLeftCardReward ? baseWidth : expandedWidth) * scale;
+        return (minimalMode ? minimalWidth : baseWidth) * scale;
+    }
+
+    internal static bool ShouldRenderInWorldHighlights(bool enableInWorldOverlays, bool showHighlights) =>
+        enableInWorldOverlays && showHighlights;
+
+    internal static (float X, float Y) ClampPanelPosition(
+        float desiredX,
+        float desiredY,
+        float scaledWidth,
+        float scaledHeight,
+        float viewportWidth,
+        float viewportHeight,
+        float scale = 1.0f)
+    {
+        if (viewportWidth <= 0f || viewportHeight <= 0f)
+            return (desiredX, desiredY);
+        float maxX = scaledWidth <= viewportWidth
+            ? MathF.Max(0f, viewportWidth - scaledWidth)
+            : MathF.Max(0f, viewportWidth - MathF.Min(scaledWidth, 180f * scale));
+        float maxY = scaledHeight <= viewportHeight
+            ? MathF.Max(0f, viewportHeight - scaledHeight)
+            : MathF.Max(0f, viewportHeight - MathF.Min(scaledHeight, 44f * scale));
+        float x = Math.Clamp(desiredX, 0f, maxX);
+        float y = Math.Clamp(desiredY, 0f, maxY);
+        return (x, y);
+    }
 }

@@ -12,7 +12,12 @@ public sealed partial class LensHud
     private int? _hoveredRewardAction;
     private int? _hudHoverAction;
 
-    private static string Field(JsonNode? n, string key) => n?[key]?.GetValue<string>() ?? "";
+    private static string Field(JsonNode? n, string key)
+    {
+        if (n is not JsonObject o || o[key] is not JsonValue v) return "";
+        if (v.TryGetValue<string>(out string? s)) return s ?? "";
+        try { return v.ToJsonString().Trim('"'); } catch { return ""; }
+    }
 
     private void RenderDecision(JsonObject resp, JsonObject? preview)
     {
@@ -574,6 +579,7 @@ public sealed partial class LensHud
             // For non-top candidate B: gather verified flips targeting B specifically!
             if (abl != null && Field(abl, "status") == "verified")
             {
+                bool isSingleVerdict = Field(abl, "verdict_kind") == "flipped_single";
                 if (abl["boundaries"] is JsonArray bds)
                 {
                     foreach (JsonNode? bn in bds)
@@ -587,11 +593,19 @@ public sealed partial class LensHud
                 {
                     foreach (JsonNode? pn in prs)
                     {
-                        if (pn is JsonObject po && OptBool(po["flipped"]) && OptInt(po["new_top_base_idx"]) == selAct)
-                            AddLine(T($"若「{Field(po, "label")}」→ 改选 [{selName}]", $"If [{Field(po, "label")}] → switches to [{selName}]"));
+                        if (pn is JsonObject po && OptBool(po["flipped"]) && !OptBool(po["is_control"]) && OptInt(po["new_top_base_idx"]) == selAct)
+                        {
+                            bool isDose2 = (OptInt(po["dose"]) ?? 1) >= 2;
+                            if (isSingleVerdict && isDose2) continue;
+                            AddLine(isDose2
+                                ? T($"单张卡均未改选，双卡回退：若「{Field(po, "label")}」→ 改选 [{selName}]",
+                                    $"No 1-card flip; 2-card fallback: if [{Field(po, "label")}] → switches to [{selName}]")
+                                : T($"若「{Field(po, "label")}」→ 改选 [{selName}]",
+                                    $"If [{Field(po, "label")}] → switches to [{selName}]"));
+                        }
                     }
                 }
-                if (abl["combo_flips"] is JsonArray cbs)
+                if (!isSingleVerdict && abl["combo_flips"] is JsonArray cbs)
                 {
                     foreach (JsonNode? cn in cbs)
                     {
