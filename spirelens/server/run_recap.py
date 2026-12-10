@@ -156,6 +156,12 @@ class RunRecapTracker:
                     active_sae_list.append(dict(ind))
                     rec = f_bucket.get(cid)
                     if rec is None:
+                        raw_lats_ind = ind.get("latent_indices")
+                        lat_list_ind = (
+                            [int(x) for x in raw_lats_ind if int(x) >= 0]
+                            if isinstance(raw_lats_ind, (list, tuple)) and len(raw_lats_ind) > 0
+                            else [int(ind.get("latent_idx", -1))]
+                        )
                         f_bucket[cid] = {
                             "concept_id": cid,
                             "name_zh": str(ind.get("name_zh") or ind.get("label") or cid),
@@ -163,10 +169,14 @@ class RunRecapTracker:
                             "target_source": str(ind.get("target_source", "external_game_state")),
                             "strip_badge_candidate": bool(ind.get("strip_badge_candidate", False)),
                             "latent_idx": int(ind.get("latent_idx", -1)),
+                            "latent_indices": lat_list_ind,
+                            "metric_kind": str(ind.get("metric_kind", "f1")),
                             "peak_activation": round(act_v, 5),
                             "threshold": round(float(ind.get("threshold", 0.0)), 5),
                             "peak_confidence_ratio": round(conf_v, 3),
                             "wb_val_f1": round(float(ind.get("wb_val_f1", 0.0)), 4),
+                            "wb_val_r2": round(float(ind.get("wb_val_r2", 0.0)), 4),
+                            "wb_val_auroc": round(float(ind.get("wb_val_auroc", 0.0)), 4),
                             "screens": [str(screen_kind)],
                             "fire_frames": 1,
                         }
@@ -394,22 +404,31 @@ class RunRecapTracker:
             for rec in ordered_recs:
                 cid = str(rec["concept_id"])
                 by_concept_floors.setdefault(cid, []).append((fl, rec))
-                is_bel = rec["target_source"] == "internal_model_belief"
-                src_lbl = ("Internal Belief" if en else "内部信念") if is_bel else ("State Latent" if en else "局面表征")
+                tsrc_r = str(rec.get("target_source", "external_game_state"))
+                if tsrc_r == "internal_model_belief":
+                    src_lbl = "Internal Belief" if en else "内部信念"
+                elif tsrc_r == "archetype_subspace":
+                    src_lbl = "Archetype" if en else "构筑流派"
+                else:
+                    src_lbl = "State Latent" if en else "局面表征"
                 fl_inds.append(
                     {
                         "concept_id": cid,
                         "label": rec["name_en"] if en else rec["name_zh"],
                         "name_zh": rec["name_zh"],
                         "name_en": rec["name_en"],
-                        "target_source": rec["target_source"],
+                        "target_source": tsrc_r,
                         "source_label": src_lbl,
                         "strip_badge_candidate": bool(rec["strip_badge_candidate"]),
                         "latent_idx": int(rec["latent_idx"]),
+                        "latent_indices": list(rec.get("latent_indices") or [int(rec["latent_idx"])]),
+                        "metric_kind": str(rec.get("metric_kind", "f1")),
                         "peak_activation": float(rec["peak_activation"]),
                         "threshold": float(rec["threshold"]),
                         "peak_confidence_ratio": float(rec["peak_confidence_ratio"]),
                         "wb_val_f1": float(rec["wb_val_f1"]),
+                        "wb_val_r2": float(rec.get("wb_val_r2", 0.0)),
+                        "wb_val_auroc": float(rec.get("wb_val_auroc", 0.0)),
                         "screens": list(rec["screens"]),
                         "fire_frames": int(rec["fire_frames"]),
                     }
@@ -421,19 +440,28 @@ class RunRecapTracker:
             c_floors = [p[0] for p in pairs]
             meta0 = pairs[0][1]
             peak_fl, peak_rec = max(pairs, key=lambda p: (float(p[1]["peak_confidence_ratio"]), -p[0]))
-            is_bel = meta0["target_source"] == "internal_model_belief"
-            src_lbl = ("Internal Belief" if en else "内部信念") if is_bel else ("State Latent" if en else "局面表征")
+            tsrc0 = str(meta0.get("target_source", "external_game_state"))
+            if tsrc0 == "internal_model_belief":
+                src_lbl = "Internal Belief" if en else "内部信念"
+            elif tsrc0 == "archetype_subspace":
+                src_lbl = "Archetype" if en else "构筑流派"
+            else:
+                src_lbl = "State Latent" if en else "局面表征"
             concept_spans.append(
                 {
                     "concept_id": cid,
                     "label": meta0["name_en"] if en else meta0["name_zh"],
                     "name_zh": meta0["name_zh"],
                     "name_en": meta0["name_en"],
-                    "target_source": meta0["target_source"],
+                    "target_source": tsrc0,
                     "source_label": src_lbl,
                     "strip_badge_candidate": bool(meta0["strip_badge_candidate"]),
                     "latent_idx": int(meta0["latent_idx"]),
+                    "latent_indices": list(meta0.get("latent_indices") or [int(meta0["latent_idx"])]),
+                    "metric_kind": str(meta0.get("metric_kind", "f1")),
                     "wb_val_f1": float(meta0["wb_val_f1"]),
+                    "wb_val_r2": float(meta0.get("wb_val_r2", 0.0)),
+                    "wb_val_auroc": float(meta0.get("wb_val_auroc", 0.0)),
                     "first_floor": int(c_floors[0]),
                     "last_floor": int(c_floors[-1]),
                     "total_floors_fired": len(c_floors),
@@ -445,7 +473,7 @@ class RunRecapTracker:
             )
         concept_spans.sort(
             key=lambda c: (
-                0 if c["target_source"] == "internal_model_belief" else 1,
+                0 if c["target_source"] in ("internal_model_belief", "archetype_subspace") else 1,
                 c["first_floor"],
                 -float(c["peak_confidence_ratio"]),
                 str(c["concept_id"]),
@@ -527,8 +555,22 @@ class RunRecapTracker:
                 )
                 for cs in sae_tl["concept_spans"]:
                     span_txt = ", ".join(cs["spans"])
+                    lats_cs = cs.get("latent_indices") or [cs["latent_idx"]]
+                    lat_txt_en = (
+                        f"latents `[{' ,'.join('#' + str(x) for x in lats_cs).replace(' ,', ',')}]`"
+                        if len(lats_cs) > 1
+                        else f"latent `#{lats_cs[0]}`"
+                    )
+                    mk_cs = str(cs.get("metric_kind", "f1"))
+                    r2_cs = float(cs.get("wb_val_r2", 0.0))
+                    auc_cs = float(cs.get("wb_val_auroc", 0.0))
+                    gate_txt_en = (
+                        f"wb_val R²={r2_cs:.2f}"
+                        if (mk_cs != "f1" and r2_cs >= 0.70)
+                        else (f"wb_val AUC={auc_cs:.2f}" if (mk_cs != "f1" and auc_cs >= 0.90) else f"wb_val F1={cs['wb_val_f1']:.2f}")
+                    )
                     lines.append(
-                        f"- **◈ {cs['label']}** ({cs['source_label']}, latent `#{cs['latent_idx']}`, `wb_val F1={cs['wb_val_f1']:.2f}`): "
+                        f"- **◈ {cs['label']}** ({cs['source_label']}, {lat_txt_en}, `{gate_txt_en}`): "
                         f"**{span_txt}** ({cs['total_floors_fired']} floor(s), peak F{cs['peak_floor']} `{cs['peak_confidence_ratio']:.2f}x` threshold)"
                     )
                 trace_tokens = [
@@ -598,8 +640,22 @@ class RunRecapTracker:
                 )
                 for cs in sae_tl["concept_spans"]:
                     span_txt = "、".join(cs["spans"])
+                    lats_cs = cs.get("latent_indices") or [cs["latent_idx"]]
+                    lat_txt_zh = (
+                        f"潜变量组 `[{','.join('#' + str(x) for x in lats_cs)}]`"
+                        if len(lats_cs) > 1
+                        else f"潜变量 `#{lats_cs[0]}`"
+                    )
+                    mk_cs = str(cs.get("metric_kind", "f1"))
+                    r2_cs = float(cs.get("wb_val_r2", 0.0))
+                    auc_cs = float(cs.get("wb_val_auroc", 0.0))
+                    gate_txt_zh = (
+                        f"wb_val R²={r2_cs:.2f}"
+                        if (mk_cs != "f1" and r2_cs >= 0.70)
+                        else (f"wb_val AUC={auc_cs:.2f}" if (mk_cs != "f1" and auc_cs >= 0.90) else f"wb_val F1={cs['wb_val_f1']:.2f}")
+                    )
                     lines.append(
-                        f"- **◈ {cs['label']}**（{cs['source_label']}，潜变量 `#{cs['latent_idx']}`，`wb_val F1={cs['wb_val_f1']:.2f}`）："
+                        f"- **◈ {cs['label']}**（{cs['source_label']}，{lat_txt_zh}，`{gate_txt_zh}`）："
                         f"**{span_txt}**（共 {cs['total_floors_fired']} 层，峰值第 {cs['peak_floor']} 层 `{cs['peak_confidence_ratio']:.2f}×` 阈值）"
                     )
                 trace_tokens = [

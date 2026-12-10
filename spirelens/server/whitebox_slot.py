@@ -8,7 +8,7 @@ Design invariants:
      ``act_refs_out`` (around ``net.act_refs``), and ``a_final`` (input to ``net.act_score``) during
      Slot 1's single primary forward pass (< 1 ms overhead), ignoring any secondary UXGuard pre-inferences.
   4. Strict SHA-256 gate: activates ONLY when Slot 1 is mounted AND ``slot1_sha256`` matches the active
-     character's ``target_slot1_sha256`` in ``models/whitebox/manifest_sha256.json`` AND all 7 on-disk
+     character's ``target_slot1_sha256`` in ``models/whitebox/manifest_sha256.json`` AND all 9 on-disk
      Slot-3 accessory files for that character pass SHA-256 verification.
   5. 100% silent fallback: when Slot 1 is unmounted (Pure-Coach Mode), mismatched/updated, or Slot-3
      files are absent/corrupt, returns a clean dormant status dict with zero exceptions.
@@ -21,6 +21,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import struct
 import time
 from typing import Any, Callable, Iterator
@@ -33,17 +34,26 @@ from spire.schema import (
     ActionCol,
     DATA_OFFSET,
     DIR_STRIDE,
+    G,
     H,
+    ItemZone,
+    Kind,
     MapEdgeCol,
     MapNodeCol,
     MapNodeFlag,
     MapNodeState,
     N_COLS,
     N_TABLES,
+    OptionCol,
+    OptionFlag,
+    OptionKind,
     PUB_MAP_NODE_ODDS_TABLE,
     PubMapNodeOddsCol,
     ROUTE_N_COLS,
     ROUTE_TABLE,
+    RefCategory,
+    RefCol,
+    RelicCol,
     Table,
     Verb,
     WORD,
@@ -67,59 +77,6 @@ _PMNO_SHP = int(PubMapNodeOddsCol.PROB_SHOP)
 _PMNO_EVT = int(PubMapNodeOddsCol.PROB_EVENT)
 
 
-# Verified STS2 v0.114.0 non-starter archetype relics mapped to canonical collectible anchor cards in
-# ``synergy_causal_<CHAR>.npz`` (Starter relics are intentionally excluded so Floor-1 starter decks stay neutral).
-RELIC_SYNERGY_ANCHORS_BY_CHAR: dict[str, dict[str, tuple[str, ...]]] = {
-    "IRONCLAD": {
-        "CHARONS_ASHES": ("BURNING_PACT", "TRUE_GRIT"),
-        "PAPER_PHROG": ("UPPERCUT", "THUNDERCLAP"),
-        "BRIMSTONE": ("INFLAME", "DEMON_FORM"),
-        "RED_SKULL": ("INFLAME", "RUPTURE"),
-        "SELF_FORMING_CLAY": ("BLOODLETTING", "HEMOKINESIS"),
-        "KUNAI": ("ANGER", "TWIN_STRIKE"),
-        "SHURIKEN": ("ANGER", "TWIN_STRIKE"),
-        "ORNAMENTAL_FAN": ("ANGER", "TWIN_STRIKE"),
-    },
-    "SILENT": {
-        "NINJA_SCROLL": ("CLOAK_AND_DAGGER", "BLADE_DANCE"),
-        "HELICAL_DART": ("CLOAK_AND_DAGGER", "SLICE"),
-        "SNECKO_SKULL": ("DEADLY_POISON", "NOXIOUS_FUMES"),
-        "TWISTED_FUNNEL": ("NOXIOUS_FUMES", "POISONED_STAB"),
-        "TINGSHA": ("DAGGER_THROW", "ACROBATICS"),
-        "TOUGH_BANDAGES": ("ACROBATICS", "PREPARED"),
-        "KUNAI": ("CLOAK_AND_DAGGER", "SLICE"),
-        "SHURIKEN": ("CLOAK_AND_DAGGER", "SLICE"),
-        "ORNAMENTAL_FAN": ("CLOAK_AND_DAGGER", "SLICE"),
-    },
-    "DEFECT": {
-        "DATA_DISK": ("DEFRAGMENT", "COOLHEADED"),
-        "GOLD_PLATED_CABLES": ("LOOP", "COOLHEADED"),
-        "RUNIC_CAPACITOR": ("CAPACITOR", "COOLHEADED"),
-        "SYMBIOTIC_VIRUS": ("DARKNESS", "COOLHEADED"),
-        "METRONOME": ("BALL_LIGHTNING", "COLD_SNAP"),
-        "KUNAI": ("CLAW", "FTL"),
-        "SHURIKEN": ("CLAW", "FTL"),
-        "ORNAMENTAL_FAN": ("CLAW", "FTL"),
-    },
-    "REGENT": {
-        "GALACTIC_DUST": ("GENESIS", "ALIGNMENT"),
-        "LUNAR_PASTRY": ("GENESIS", "GATHER_LIGHT"),
-        "FENCING_MANUAL": ("REFINE_BLADE", "SUMMON_FORTH"),
-    },
-    "NECROBINDER": {
-        "BONE_FLUTE": ("DEFY", "BONE_SHARDS"),
-        "UNDYING_SIGIL": ("DEFY", "HIGH_FIVE"),
-        "FUNERARY_MASK": ("CAPTURE_SPIRIT", "WISP"),
-    },
-    "FOOL": {
-        "EXERCISE_MAT": ("DEEP_STRETCH", "GROWTH"),
-        "WHITTLING_KNIFE": ("ARCHERY", "NOCK"),
-        "KUNAI": ("QUICK_SHOT", "ARROW_STAB"),
-        "SHURIKEN": ("QUICK_SHOT", "ARROW_STAB"),
-        "ORNAMENTAL_FAN": ("QUICK_SHOT", "ARROW_STAB"),
-    },
-}
-_RELIC_PROXY_WEIGHT = 0.55
 _MIN_PUZZLE_SYNERGY_LIFT = 0.30
 _COLD_ID_PREMIUM_THRESHOLD = -1.00
 _COLD_SYNERGY_UNLOCK_THRESHOLD = 0.45
@@ -157,6 +114,373 @@ _PERSONA_CANONICAL_ORDER: tuple[str, ...] = (
     "archetype_specialist",
     "blindspot_guarded",
 )
+
+# Canonical v1 44-column concept order from t06_train_pcbm_head.py (14 syn + 19 short + 11 long)
+DEFAULT_V1_CONCEPT_NAMES_44: tuple[str, ...] = (
+    # synergy_mech [0:14]
+    "hard_delta_deck_size",
+    "hard_delta_avg_cost",
+    "hard_delta_n_aoe",
+    "hard_delta_n_power",
+    "hard_delta_n_upgraded",
+    "hard_delta_synergy_links",
+    "hard_delta_copies_owned",
+    "hard_ev_delta_card_gain_rem",
+    "hard_ev_delta_upg_trans",
+    "hard_ev_delta_relic_pot",
+    "hard_rest_delta_smith_val",
+    "hard_choice_delta_stat_val",
+    "d_id_prem",
+    "d_prior",
+    # short_term_risk [14:33]
+    "hard_delta_hp_frac",
+    "hard_delta_gold_norm",
+    "hard_delta_p_t1_block",
+    "hard_delta_p_t1_attack",
+    "hard_delta_p_t1_brick2",
+    "hard_map_delta_e_combats",
+    "hard_map_delta_dist_rest",
+    "hard_map_delta_pmno_monster",
+    "hard_ev_delta_hp_effect",
+    "hard_ev_delta_gold_effect",
+    "hard_ev_delta_curse_risk",
+    "hard_ev_delta_leave",
+    "hard_rest_delta_eff_heal",
+    "hard_shop_delta_afford_val",
+    "soft_delta_act_weighted_risk",
+    "soft_delta_top_elite_p_death",
+    "soft_delta_top_elite_hp_loss",
+    "soft_delta_5d_t1",
+    "soft_delta_5d_sustain",
+    # long_term_boss [33:44]
+    "hard_map_delta_e_elites",
+    "hard_map_delta_forced_elites",
+    "hard_map_delta_e_rests",
+    "hard_map_delta_e_shops",
+    "soft_delta_boss_p_death",
+    "soft_delta_boss_hp_loss",
+    "soft_delta_act3_boss_pass",
+    "soft_delta_5d_burst",
+    "soft_delta_5d_endgame",
+    "soft_map_delta_arrival_door_hp",
+    "soft_map_delta_arrival_wipe_prob",
+)
+
+# W2-01: 12 orthogonal readable sub-clusters (4 per main bar; partition is exhaustive & disjoint within each bar)
+PCBM_SUBCLUSTER_SPECS: tuple[dict[str, Any], ...] = (
+    # Bar 0: synergy_mech (indices 0..3)
+    {
+        "idx": 0,
+        "bar": "synergy_mech",
+        "key": "syn_card_relic_resonance",
+        "label_zh": "卡牌/遗物协同共振",
+        "label_en": "Card & Relic Synergy",
+        "cols": frozenset({
+            "hard_delta_synergy_links",
+            "hard_ev_delta_relic_pot",
+            "d_relic_id_prem",
+            "d_card_relic_synergy",
+            "d_held_relic_unlock",
+        }),
+    },
+    {
+        "idx": 1,
+        "bar": "synergy_mech",
+        "key": "syn_archetype_core",
+        "label_zh": "流派核心溢价",
+        "label_en": "Archetype Core & Intrinsic",
+        "cols": frozenset({
+            "hard_delta_n_aoe",
+            "hard_delta_n_power",
+            "hard_choice_delta_stat_val",
+            "d_id_prem",
+            "d_prior",
+            "d_archetype_completion",
+        }),
+    },
+    {
+        "idx": 2,
+        "bar": "synergy_mech",
+        "key": "syn_deck_curve",
+        "label_zh": "牌组精简与费用曲线",
+        "label_en": "Deck Trim & Cost Curve",
+        "cols": frozenset({
+            "hard_delta_deck_size",
+            "hard_delta_avg_cost",
+            "hard_delta_copies_owned",
+            "hard_ev_delta_card_gain_rem",
+            "d_cost_curve_sat",
+            "d_copy_diminishing",
+        }),
+    },
+    {
+        "idx": 3,
+        "bar": "synergy_mech",
+        "key": "syn_upgrade_smith",
+        "label_zh": "升级/锻造收益",
+        "label_en": "Upgrade & Smith Gain",
+        "cols": frozenset({
+            "hard_delta_n_upgraded",
+            "hard_ev_delta_upg_trans",
+            "hard_rest_delta_smith_val",
+        }),
+    },
+    # Bar 1: short_term_risk (indices 4..7)
+    {
+        "idx": 4,
+        "bar": "short_term_risk",
+        "key": "short_t1_setup",
+        "label_zh": "首手启动与防卡手",
+        "label_en": "Turn-1 Setup & Anti-Brick",
+        "cols": frozenset({
+            "hard_delta_p_t1_block",
+            "hard_delta_p_t1_attack",
+            "hard_delta_p_t1_brick2",
+            "hard_ev_delta_curse_risk",
+            "soft_delta_5d_t1",
+        }),
+    },
+    {
+        "idx": 5,
+        "bar": "short_term_risk",
+        "key": "short_elite_survival",
+        "label_zh": "本幕精英防暴毙",
+        "label_en": "Act Elite Survival",
+        "cols": frozenset({
+            "soft_delta_act_weighted_risk",
+            "soft_delta_top_elite_p_death",
+            "soft_delta_top_elite_hp_loss",
+        }),
+    },
+    {
+        "idx": 6,
+        "bar": "short_term_risk",
+        "key": "short_hp_sustain",
+        "label_zh": "即时血线与火堆恢复",
+        "label_en": "HP Buffer & Rest Sustain",
+        "cols": frozenset({
+            "hard_delta_hp_frac",
+            "hard_ev_delta_hp_effect",
+            "hard_rest_delta_eff_heal",
+            "soft_delta_5d_sustain",
+        }),
+    },
+    {
+        "idx": 7,
+        "bar": "short_term_risk",
+        "key": "short_route_event_safety",
+        "label_zh": "路线/问号短期避险",
+        "label_en": "Route/Event Safety & Gold",
+        "cols": frozenset({
+            "hard_delta_gold_norm",
+            "hard_map_delta_e_combats",
+            "hard_map_delta_dist_rest",
+            "hard_map_delta_pmno_monster",
+            "hard_ev_delta_gold_effect",
+            "hard_ev_delta_leave",
+            "hard_shop_delta_afford_val",
+        }),
+    },
+    # Bar 2: long_term_boss (indices 8..11)
+    {
+        "idx": 8,
+        "bar": "long_term_boss",
+        "key": "long_act_boss",
+        "label_zh": "本幕Boss过关率",
+        "label_en": "Act Boss Matchup & Pass",
+        "cols": frozenset({
+            "soft_delta_boss_p_death",
+            "soft_delta_boss_hp_loss",
+            "soft_delta_5d_burst",
+            "d_act_boss_counter",
+            "d_boss_multi_hit_counter",
+            "d_boss_aoe_counter",
+            "d_boss_scaling_counter",
+        }),
+    },
+    {
+        "idx": 9,
+        "bar": "long_term_boss",
+        "key": "long_act3_ceiling",
+        "label_zh": "三幕双王终局上限",
+        "label_en": "Act-3 Dual-Boss Ceiling",
+        "cols": frozenset({
+            "soft_delta_act3_boss_pass",
+            "soft_delta_5d_endgame",
+        }),
+    },
+    {
+        "idx": 10,
+        "bar": "long_term_boss",
+        "key": "long_elite_dev_route",
+        "label_zh": "精英遗物发育路线",
+        "label_en": "Elite Relic & Shop/Rest Path",
+        "cols": frozenset({
+            "hard_map_delta_e_elites",
+            "hard_map_delta_forced_elites",
+            "hard_map_delta_e_rests",
+            "hard_map_delta_e_shops",
+        }),
+    },
+    {
+        "idx": 11,
+        "bar": "long_term_boss",
+        "key": "long_door_hp_reserve",
+        "label_zh": "到门余血储备",
+        "label_en": "Boss Door HP Reserve",
+        "cols": frozenset({
+            "soft_map_delta_arrival_door_hp",
+            "soft_map_delta_arrival_wipe_prob",
+        }),
+    },
+)
+_BAR_TO_SUBCLUSTER_RANGE: dict[str, tuple[int, int]] = {
+    "synergy_mech": (0, 4),
+    "short_term_risk": (4, 8),
+    "long_term_boss": (8, 12),
+}
+_SUBCLUSTER_META_ZH: list[dict[str, Any]] = [
+    {"idx": int(sc["idx"]), "bar": sc["bar"], "key": sc["key"], "label": sc["label_zh"]}
+    for sc in PCBM_SUBCLUSTER_SPECS
+]
+_SUBCLUSTER_META_EN: list[dict[str, Any]] = [
+    {"idx": int(sc["idx"]), "bar": sc["bar"], "key": sc["key"], "label": sc["label_en"]}
+    for sc in PCBM_SUBCLUSTER_SPECS
+]
+_SUBCLUSTER_KEYS: tuple[str, ...] = tuple(str(sc["key"]) for sc in PCBM_SUBCLUSTER_SPECS)
+_SUBCLUSTER_LABELS_ZH: tuple[str, ...] = tuple(str(sc["label_zh"]) for sc in PCBM_SUBCLUSTER_SPECS)
+_SUBCLUSTER_LABELS_EN: tuple[str, ...] = tuple(str(sc["label_en"]) for sc in PCBM_SUBCLUSTER_SPECS)
+
+# W2-02 / W2-05: Canonical 5x3 dual-dimension relic tag labels & deterministic catalog classifier
+RELIC_EXCLUDED_SINGLEPLAYER_IDS: frozenset[str] = frozenset({
+    "CIRCLET",
+    "DEPRECATED_RELIC",
+    "MASSIVE_SCROLL",
+})
+RELIC_SOURCE_TAG_LABELS: dict[str, tuple[str, str]] = {
+    "ancient_boss": ("先古/Boss", "Ancient/Boss"),
+    "shop_exclusive": ("商店专属", "Shop"),
+    "regular_drop": ("常规掉落", "Regular"),
+    "event_special": ("事件专属", "Event"),
+    "starter": ("初始衍生", "Starter"),
+}
+RELIC_EVAL_MODE_LABELS: dict[str, tuple[str, str]] = {
+    "aura_combat_deck": ("常驻光环", "Combat/Deck Aura"),
+    "instant_on_pickup": ("拾取即刻", "Instant Pickup"),
+    "macro_rule_economy": ("局外经济/路线", "Macro/Economy"),
+}
+_BBCODE_TAG_RE = re.compile(r"\[/?[a-zA-Z0-9_=#]+\]")
+_MACRO_RELIC_TEXT_RE = re.compile(
+    r"Rest Site|Merchant|\bShop\b|\bGold\b|\?\s*room|Unknown\s*room|card reward|"
+    r"Elites? drop|Potions? always appear|Whenever you Rest|Whenever you add a|Whenever you enter a",
+    re.IGNORECASE,
+)
+_COMBAT_RELIC_TEXT_RE = re.compile(
+    r"start of (?:each|your|\d+\w*) (?:combat|turn)|end of your turn|"
+    r"Whenever you (?:play|discard|Exhaust|draw|shuffle|lose HP in combat|apply|Dislodge)|"
+    r"Whenever Osty|deal double damage|Block is not removed|persists across turns",
+    re.IGNORECASE,
+)
+_EXPLICIT_MACRO_RELIC_IDS: frozenset[str] = frozenset({
+    "JUZU_BRACELET",
+    "TINY_CHEST",
+    "MEMBERSHIP_CARD",
+    "THE_COURIER",
+    "SMILING_MASK",
+    "MEAL_TICKET",
+    "MAW_BANK",
+    "GOLDEN_IDOL",
+    "AMETHYST_AUBERGINE",
+    "BOWLER_HAT",
+    "DRAGON_FRUIT",
+    "ECTOPLASM",
+    "SOZU",
+    "SHOVEL",
+    "REGAL_PILLOW",
+    "PEACE_PIPE",
+    "GIRYA",
+    "DREAM_CATCHER",
+    "STONE_HUMIDIFIER",
+    "TINY_MAILBOX",
+    "ETERNAL_FEATHER",
+    "VENERABLE_TEA_SET",
+    "FAKE_VENERABLE_TEA_SET",
+    "BLACK_STAR",
+    "WHITE_STAR",
+    "WHITE_BEAST_STATUE",
+    "DRIFTWOOD",
+    "DINGY_RUG",
+    "WING_CHARM",
+    "MOLTEN_EGG",
+    "TOXIC_EGG",
+    "FROZEN_EGG",
+    "BOOK_OF_FIVE_RINGS",
+    "BING_BONG",
+    "WAR_HAMMER",
+    "WONGOS_MYSTERY_TICKET",
+    "SWORD_OF_STONE",
+    "FUR_COAT",
+    "SILKEN_TRESS",
+})
+# Ancient relics whose description starts with "Upon pickup, ..." AND also installs an ongoing combat/macro hook
+_HYBRID_ONGOING_UPON_PICKUP_IDS: frozenset[str] = frozenset({
+    "BIIIG_HUG",
+    "FUR_COAT",
+    "SILKEN_TRESS",
+})
+_RELIC_OFFER_SCREEN_KINDS: frozenset[str] = frozenset({
+    "SHOP",
+    "BUNDLE",
+    "EVENT",
+    "TREASURE",
+    "REWARD",
+})
+
+
+def classify_relic_dual_tags(relic_id: str, relic_meta: dict[str, Any] | None) -> tuple[str, bool, str]:
+    """Return ``(source_tag, is_class_exclusive, eval_mode_tag)`` per Section 3 dual-tag protocol."""
+    rm = relic_meta or {}
+    rarity = str(rm.get("rarity") or "")
+    is_cls = rm.get("character") is not None and str(rm.get("character") or "") != ""
+    if rarity == "Ancient":
+        source_tag = "ancient_boss"
+    elif rarity == "Shop":
+        source_tag = "shop_exclusive"
+    elif rarity == "Event":
+        source_tag = "event_special"
+    elif rarity == "Starter":
+        source_tag = "starter"
+    else:
+        source_tag = "regular_drop"
+
+    txt = _BBCODE_TAG_RE.sub("", str(rm.get("text") or "")).strip()
+    is_pure_text_upon_pickup = (
+        txt.lower().startswith("upon pickup")
+        and relic_id not in _HYBRID_ONGOING_UPON_PICKUP_IDS
+    )
+    if bool(rm.get("has_upon_pickup_effect", False)) or is_pure_text_upon_pickup:
+        eval_mode_tag = "instant_on_pickup"
+    elif relic_id in _EXPLICIT_MACRO_RELIC_IDS:
+        eval_mode_tag = "macro_rule_economy"
+    else:
+        if txt and _MACRO_RELIC_TEXT_RE.search(txt) and not _COMBAT_RELIC_TEXT_RE.search(txt):
+            eval_mode_tag = "macro_rule_economy"
+        else:
+            eval_mode_tag = "aura_combat_deck"
+    return source_tag, bool(is_cls), eval_mode_tag
+
+
+def format_relic_source_label(source_tag: str, is_class_exclusive: bool, *, is_en: bool) -> str:
+    zh, en = RELIC_SOURCE_TAG_LABELS.get(source_tag, ("常规掉落", "Regular"))
+    base = en if is_en else zh
+    if is_class_exclusive and source_tag == "regular_drop":
+        return f"{base}·Class" if is_en else f"{base}·本职"
+    return base
+
+
+def format_relic_eval_mode_label(eval_mode_tag: str, *, is_en: bool) -> str:
+    zh, en = RELIC_EVAL_MODE_LABELS.get(eval_mode_tag, ("常驻光环", "Combat/Deck Aura"))
+    return en if is_en else zh
 
 
 def _exact_gelu_np(x: np.ndarray) -> np.ndarray:
@@ -665,6 +989,14 @@ class WhiteboxSlot3Manager:
         try:
             with np.load(verified_paths["synergy_causal"], allow_pickle=False) as syn_z:
                 synergy_data = {k: syn_z[k].copy() for k in syn_z.files}
+            relic_synergy_data: dict[str, Any] | None = None
+            if "relic_synergy_causal" in verified_paths:
+                with np.load(verified_paths["relic_synergy_causal"], allow_pickle=False) as rel_z:
+                    relic_synergy_data = {k: rel_z[k].copy() for k in rel_z.files}
+            archetype_subspace_data: dict[str, Any] | None = None
+            if "archetype_subspace" in verified_paths:
+                with np.load(verified_paths["archetype_subspace"], allow_pickle=False) as arch_z:
+                    archetype_subspace_data = {k: arch_z[k].copy() for k in arch_z.files}
             pc_head = torch.load(verified_paths["pc_head"], map_location="cpu", weights_only=True)
             sae_mod_dict = torch.load(verified_paths["sae_mod_dict"], map_location="cpu", weights_only=True)
             sae_named = json.loads(verified_paths["sae_named"].read_text(encoding="utf-8"))
@@ -675,46 +1007,56 @@ class WhiteboxSlot3Manager:
             self._role_errors[ch] = "slot3_asset_load_error"
             return None, self._role_errors[ch]
 
+        def _decode_vocab_cat(v_raw_cat: Any) -> dict[int, str]:
+            if isinstance(v_raw_cat, list):
+                return {i: str(nm) for i, nm in enumerate(v_raw_cat) if nm is not None}
+            if isinstance(v_raw_cat, dict):
+                if "names" in v_raw_cat and isinstance(v_raw_cat["names"], list):
+                    return {i: str(nm) for i, nm in enumerate(v_raw_cat["names"]) if nm is not None}
+                if "entries" in v_raw_cat and isinstance(v_raw_cat["entries"], list):
+                    return {i: str(nm) for i, nm in enumerate(v_raw_cat["entries"]) if nm is not None}
+                if "id_to_name" in v_raw_cat:
+                    id2n = v_raw_cat["id_to_name"]
+                    return (
+                        {i: str(nm) for i, nm in enumerate(id2n) if nm is not None}
+                        if isinstance(id2n, list)
+                        else {int(i): str(nm) for i, nm in id2n.items()}
+                    )
+                if "name_to_id" in v_raw_cat:
+                    return {int(v): str(k) for k, v in v_raw_cat["name_to_id"].items()}
+                if v_raw_cat:
+                    _fk, fv = next(iter(v_raw_cat.items()))
+                    return (
+                        {int(v): str(k) for k, v in v_raw_cat.items()}
+                        if isinstance(fv, int)
+                        else {int(k): str(v) for k, v in v_raw_cat.items()}
+                    )
+            return {}
+
         cat_card_meta: dict[str, dict[str, Any]] = {}
+        cat_relic_meta: dict[str, dict[str, Any]] = {}
         if self.whitebox_dir is not None:
             for cand_root in (self.whitebox_dir.parent, self.whitebox_dir.parent.parent):
                 cat_p = cand_root / "vocab" / "catalog.json"
                 vocab_p = cand_root / "vocab" / "vocab.json"
                 if cat_p.is_file() and vocab_p.is_file():
                     try:
-                        v_raw = json.loads(vocab_p.read_text(encoding="utf-8"))["categories"]["card"]
-                        if isinstance(v_raw, list):
-                            id2c = {i: str(nm) for i, nm in enumerate(v_raw) if nm is not None}
-                        elif isinstance(v_raw, dict) and "names" in v_raw:
-                            id2c = {i: str(nm) for i, nm in enumerate(v_raw["names"]) if nm is not None}
-                        elif isinstance(v_raw, dict) and "entries" in v_raw and isinstance(v_raw["entries"], list):
-                            id2c = {i: str(nm) for i, nm in enumerate(v_raw["entries"]) if nm is not None}
-                        elif isinstance(v_raw, dict) and "id_to_name" in v_raw:
-                            id2n = v_raw["id_to_name"]
-                            id2c = (
-                                {i: str(nm) for i, nm in enumerate(id2n) if nm is not None}
-                                if isinstance(id2n, list)
-                                else {int(i): str(nm) for i, nm in id2n.items()}
-                            )
-                        elif isinstance(v_raw, dict) and "name_to_id" in v_raw:
-                            id2c = {int(v): str(k) for k, v in v_raw["name_to_id"].items()}
-                        elif isinstance(v_raw, dict) and v_raw:
-                            fk, fv = next(iter(v_raw.items()))
-                            id2c = (
-                                {int(v): str(k) for k, v in v_raw.items()}
-                                if isinstance(fv, int)
-                                else {int(k): str(v) for k, v in v_raw.items()}
-                            )
-                        else:
-                            id2c = {}
-                        c_raw = json.loads(cat_p.read_text(encoding="utf-8"))["categories"]["card"]
-                        for cid_s, levels in c_raw.items():
+                        v_cats = json.loads(vocab_p.read_text(encoding="utf-8"))["categories"]
+                        c_cats = json.loads(cat_p.read_text(encoding="utf-8"))["categories"]
+                        id2c = _decode_vocab_cat(v_cats.get("card"))
+                        for cid_s, levels in (c_cats.get("card") or {}).items():
                             cn = id2c.get(int(cid_s), "")
                             if cn and levels:
-                                cat_card_meta[cn] = levels[0]
+                                cat_card_meta[cn] = levels[0] if isinstance(levels, list) else levels
+                        id2r = _decode_vocab_cat(v_cats.get("relic"))
+                        for rid_s, r_obj in (c_cats.get("relic") or {}).items():
+                            rn = id2r.get(int(rid_s), "")
+                            if rn and r_obj:
+                                cat_relic_meta[rn] = r_obj[0] if isinstance(r_obj, list) else r_obj
                         break
                     except Exception:
                         cat_card_meta = {}
+                        cat_relic_meta = {}
 
         syn_names = [str(x) for x in synergy_data["card_names"]]
         syn_card_to_idx = {nm: idx for idx, nm in enumerate(syn_names)}
@@ -728,55 +1070,141 @@ class WhiteboxSlot3Manager:
         orig_m = synergy_data["orig_margin_vs_skip"]
         pre_relic_vecs: dict[str, np.ndarray] = {}
         pre_relic_rows: dict[str, list[float]] = {}
-        for rid, anchors in RELIC_SYNERGY_ANCHORS_BY_CHAR.get(ch, {}).items():
-            a_idxs = [syn_card_to_idx[a] for a in anchors if a in syn_card_to_idx]
-            if a_idxs:
-                rv = (_RELIC_PROXY_WEIGHT * syn_pair_gain[:, a_idxs].mean(axis=1)).astype(np.float32)
-                pre_relic_vecs[rid] = rv
-                pre_relic_rows[rid] = rv.tolist()
-        if cat_card_meta:
-            chemx_v = np.asarray(
-                [
-                    0.85
-                    if bool((cat_card_meta.get(cn) or {}).get("costs_x") or (cat_card_meta.get(cn) or {}).get("star_x"))
-                    else 0.0
-                    for cn in syn_names
-                ],
-                dtype=np.float32,
-            )
-            if float(chemx_v.max(initial=0.0)) > 0.0:
-                pre_relic_vecs["CHEMICAL_X"] = chemx_v
-                pre_relic_rows["CHEMICAL_X"] = chemx_v.tolist()
-            mummy_v = np.asarray(
-                [
-                    0.45
-                    if str((cat_card_meta.get(cn) or {}).get("type", "")) == "Power" and float(orig_m[i]) > -3.5
-                    else 0.0
-                    for i, cn in enumerate(syn_names)
-                ],
-                dtype=np.float32,
-            )
-            if float(mummy_v.max(initial=0.0)) > 0.0:
-                pre_relic_vecs["MUMMIFIED_HAND"] = mummy_v
-                pre_relic_rows["MUMMIFIED_HAND"] = mummy_v.tolist()
+        relic_causal_index: dict[str, dict[str, Any]] = {}
 
-        # Precompile T06 PCBM-h 3-bar linear CAV matrices (384, 3) + OrthogonalResidualMLP weights for < 0.2 ms T16
+        # Populate default dual-tag catalog index for all reachable singleplayer relics of character `ch`
+        for rid_cat, rmeta_cat in cat_relic_meta.items():
+            if rid_cat in RELIC_EXCLUDED_SINGLEPLAYER_IDS or rid_cat.startswith("<"):
+                continue
+            r_char = rmeta_cat.get("character")
+            if r_char is not None and str(r_char).upper() not in ("", ch):
+                continue
+            stag, is_cls, emode = classify_relic_dual_tags(rid_cat, rmeta_cat)
+            relic_causal_index[rid_cat] = {
+                "relic_id": rid_cat,
+                "source_tag": stag,
+                "is_class_exclusive": is_cls,
+                "eval_mode_tag": emode,
+                "is_instant_pickup": (emode == "instant_on_pickup"),
+                "intrinsic_id_premium": 0.0,
+                "offer_count": 0,
+                "delta_pwin_logit": 0.0,
+                "instant_net_gain": 0.0,
+                "macro_turn_score": 0.0,
+                "card_vec_rows": None,
+                "has_true_causal": False,
+            }
+
+        if relic_synergy_data is not None and "relic_names" in relic_synergy_data and "card_relic_matrix" in relic_synergy_data:
+            # W2-02 / W2-05: True weight-derived 80x273 card-relic synergy & dual-tag telemetry
+            r_names_z = [str(x) for x in relic_synergy_data["relic_names"]]
+            r_cnames_z = [str(x) for x in relic_synergy_data.get("card_names", syn_names)]
+            cr_mat_raw = np.asarray(relic_synergy_data["card_relic_matrix"], dtype=np.float32)
+            if r_cnames_z != syn_names and cr_mat_raw.shape[0] == len(r_cnames_z):
+                rc_to_i = {nm: idx for idx, nm in enumerate(r_cnames_z)}
+                aligned_cr = np.zeros((len(syn_names), len(r_names_z)), dtype=np.float32)
+                for ci_s, cnm_s in enumerate(syn_names):
+                    src_ci = rc_to_i.get(cnm_s, -1)
+                    if src_ci >= 0:
+                        aligned_cr[ci_s] = cr_mat_raw[src_ci]
+                cr_mat = aligned_cr
+            else:
+                cr_mat = cr_mat_raw
+
+            stags_z = [str(x) for x in relic_synergy_data["source_tags"]] if "source_tags" in relic_synergy_data else []
+            cls_z = relic_synergy_data["is_class_exclusive"].tolist() if "is_class_exclusive" in relic_synergy_data else []
+            emodes_z = [str(x) for x in relic_synergy_data["eval_mode_tags"]] if "eval_mode_tags" in relic_synergy_data else []
+            inst_z = relic_synergy_data["is_instant_pickup"].tolist() if "is_instant_pickup" in relic_synergy_data else []
+            id_prem_z = relic_synergy_data["learned_relic_id_premium"].tolist() if "learned_relic_id_premium" in relic_synergy_data else []
+            off_cnt_z = relic_synergy_data["relic_offer_counts"].tolist() if "relic_offer_counts" in relic_synergy_data else []
+            dpwin_z = relic_synergy_data["delta_pwin_logit"].tolist() if "delta_pwin_logit" in relic_synergy_data else []
+            inst_gain_z = relic_synergy_data["instant_net_gain"].tolist() if "instant_net_gain" in relic_synergy_data else []
+            macro_sc_z = relic_synergy_data["macro_turn_score"].tolist() if "macro_turn_score" in relic_synergy_data else []
+
+            for ri_z, rid_z in enumerate(r_names_z):
+                fb_stag, fb_cls, fb_emode = classify_relic_dual_tags(rid_z, cat_relic_meta.get(rid_z))
+                stag_i = stags_z[ri_z] if ri_z < len(stags_z) and stags_z[ri_z] else fb_stag
+                cls_i = bool(cls_z[ri_z]) if ri_z < len(cls_z) else fb_cls
+                emode_i = emodes_z[ri_z] if ri_z < len(emodes_z) and emodes_z[ri_z] else fb_emode
+                is_inst_i = bool(inst_z[ri_z]) if ri_z < len(inst_z) else (emode_i == "instant_on_pickup")
+                col_vec = np.zeros(len(syn_names), dtype=np.float32) if is_inst_i else np.ascontiguousarray(cr_mat[:, ri_z], dtype=np.float32)
+                col_list = col_vec.tolist()
+                relic_causal_index[rid_z] = {
+                    "relic_id": rid_z,
+                    "source_tag": stag_i,
+                    "is_class_exclusive": cls_i,
+                    "eval_mode_tag": emode_i,
+                    "is_instant_pickup": is_inst_i,
+                    "intrinsic_id_premium": float(id_prem_z[ri_z]) if ri_z < len(id_prem_z) else 0.0,
+                    "offer_count": int(off_cnt_z[ri_z]) if ri_z < len(off_cnt_z) else 0,
+                    "delta_pwin_logit": float(dpwin_z[ri_z]) if ri_z < len(dpwin_z) else 0.0,
+                    "instant_net_gain": float(inst_gain_z[ri_z]) if ri_z < len(inst_gain_z) else 0.0,
+                    "macro_turn_score": float(macro_sc_z[ri_z]) if ri_z < len(macro_sc_z) else 0.0,
+                    "card_vec_rows": col_list,
+                    "has_true_causal": True,
+                }
+                if (not is_inst_i) and stag_i != "starter" and float(np.max(col_vec, initial=0.0)) > 0.02:
+                    pre_relic_vecs[rid_z] = col_vec
+                    pre_relic_rows[rid_z] = col_list
+
+        # Precompile T06/W2-01 PCBM-h 12-subcluster & 3-bar linear CAV matrices (384, 12) + OrthogonalResidualMLP (< 0.2 ms)
         strategic_kinds = [str(k) for k in pc_head.get("strategic_kinds", ())]
         kind_to_idx = {kn: idx for idx, kn in enumerate(strategic_kinds)}
         gs_base = pc_head.get("group_slices_base") or {}
         sl_syn = gs_base.get("synergy_mech", [0, 14])
         sl_short = gs_base.get("short_term_risk", [14, 33])
         sl_long = gs_base.get("long_term_boss", [33, 44])
+        raw_cnames = pc_head.get("base_concept_names") or pc_head.get("concept_names")
+        v_12clusters_by_kind: dict[str, torch.Tensor] = {}
         v_3bars_by_kind: dict[str, torch.Tensor] = {}
         wc_map = pc_head.get("W_C_by_kind") or {}
         wh_map = pc_head.get("W_head_by_kind") or {}
+        pre_sub12_map = pc_head.get("subcluster_vectors_by_kind") or {}
         for kn in strategic_kinds:
-            if kn in wc_map and kn in wh_map:
+            if kn in pre_sub12_map and torch.is_tensor(pre_sub12_map[kn]) and pre_sub12_map[kn].shape[1] == 12:
+                v12 = pre_sub12_map[kn].detach().float().cpu().contiguous()
+                v_syn = v12[:, 0:4].sum(dim=1)
+                v_sh = v12[:, 4:8].sum(dim=1)
+                v_lg = v12[:, 8:12].sum(dim=1)
+                v_12clusters_by_kind[kn] = v12
+                v_3bars_by_kind[kn] = torch.stack([v_syn, v_sh, v_lg], dim=1).contiguous()
+            elif kn in wc_map and kn in wh_map:
                 wc_t = wc_map[kn].detach().float().cpu()
                 wh_t = wh_map[kn].detach().float().cpu()
-                v_syn = wc_t[int(sl_syn[0]) : int(sl_syn[1])].t() @ wh_t[int(sl_syn[0]) : int(sl_syn[1])]
-                v_sh = wc_t[int(sl_short[0]) : int(sl_short[1])].t() @ wh_t[int(sl_short[0]) : int(sl_short[1])]
-                v_lg = wc_t[int(sl_long[0]) : int(sl_long[1])].t() @ wh_t[int(sl_long[0]) : int(sl_long[1])]
+                m_cols = int(wc_t.shape[0])
+                d_dim = int(wc_t.shape[1])
+                if isinstance(raw_cnames, (list, tuple)) and len(raw_cnames) == m_cols:
+                    cnames = [str(x) for x in raw_cnames]
+                elif m_cols == len(DEFAULT_V1_CONCEPT_NAMES_44):
+                    cnames = list(DEFAULT_V1_CONCEPT_NAMES_44)
+                else:
+                    cnames = [f"col_{ci}" for ci in range(m_cols)]
+
+                col_vecs = wc_t * wh_t.unsqueeze(1)  # (M_c, d_model)
+                sub_cols: list[torch.Tensor] = [torch.zeros(d_dim, dtype=torch.float32) for _ in range(12)]
+                for bar_name, sl_pair, c_lo, c_hi in (
+                    ("synergy_mech", sl_syn, 0, 4),
+                    ("short_term_risk", sl_short, 4, 8),
+                    ("long_term_boss", sl_long, 8, 12),
+                ):
+                    i0 = max(0, min(m_cols, int(sl_pair[0])))
+                    i1 = max(i0, min(m_cols, int(sl_pair[1])))
+                    for ci in range(i0, i1):
+                        cn_i = cnames[ci]
+                        assigned = -1
+                        for sc_idx in range(c_lo, c_hi):
+                            if cn_i in PCBM_SUBCLUSTER_SPECS[sc_idx]["cols"]:
+                                assigned = sc_idx
+                                break
+                        if assigned < 0:
+                            assigned = c_lo  # Guarantee 100% within-bar sum conservation for any unknown future column
+                        sub_cols[assigned] = sub_cols[assigned] + col_vecs[ci]
+
+                v12 = torch.stack(sub_cols, dim=1).contiguous()  # (d_model, 12)
+                v_syn = v12[:, 0:4].sum(dim=1)
+                v_sh = v12[:, 4:8].sum(dim=1)
+                v_lg = v12[:, 8:12].sum(dim=1)
+                v_12clusters_by_kind[kn] = v12
                 v_3bars_by_kind[kn] = torch.stack([v_syn, v_sh, v_lg], dim=1).contiguous()
 
         res_sd = pc_head.get("residual_mlp_cav_state_dict") or {}
@@ -794,6 +1222,7 @@ class WhiteboxSlot3Manager:
                 res_mlp_compiled = {
                     "fc1_w_a_T": w_a_T,
                     "fc1_w_h_T": w_h_T,
+                    "fc1_w_h": w_h_T.t().contiguous(),
                     "fc1_ke_b": ke_plus_b,
                     "fc2_w": res_sd["fc2.weight"].detach().float().cpu().reshape(-1).contiguous(),
                 }
@@ -806,6 +1235,11 @@ class WhiteboxSlot3Manager:
                 }
 
         # Prewarm oneDNN micro-kernels once at bundle load so first live frame has zero cold JIT stall
+        v_12_plus_fc1_by_kind: dict[str, torch.Tensor] = {}
+        if res_mlp_compiled is not None and "fc1_w_a_T" in res_mlp_compiled:
+            for kn_f, v12_f in v_12clusters_by_kind.items():
+                if v12_f.shape[0] == res_mlp_compiled["fc1_w_a_T"].shape[0]:
+                    v_12_plus_fc1_by_kind[kn_f] = torch.cat([v12_f, res_mlp_compiled["fc1_w_a_T"]], dim=1).contiguous()
         if res_mlp_compiled is not None:
             with torch.no_grad():
                 if "fc1_w_a_T" in res_mlp_compiled:
@@ -823,8 +1257,12 @@ class WhiteboxSlot3Manager:
                     _ = torch.nn.functional.gelu(_wx @ res_mlp_compiled["fc1_w_T"] + res_mlp_compiled["fc1_b"]) @ res_mlp_compiled["fc2_w"]
                 _wa3 = torch.zeros((4, 384), dtype=torch.float32)
                 _ = _wa3 @ torch.zeros((384, 3), dtype=torch.float32)
-                _ = _wa3 @ torch.zeros((384, 4), dtype=torch.float32)
-        # Precompile T12 read-only coach persona presets
+                _ = _wa3 @ torch.zeros((384, 12), dtype=torch.float32)
+                if v_12_plus_fc1_by_kind:
+                    _ = _wa3 @ next(iter(v_12_plus_fc1_by_kind.values()))
+        # Precompile W2-01 self-consistent read-only coach persona presets:
+        #   z_i^(p) = z_raw,i + (gamma_syn - 1)*phi_syn,i + (gamma_short - 1)*phi_short,i + (gamma_long - 1)*phi_long,i
+        #   (residual multiplier locked to 1.0 so weighted ledger bar delta == persona logit delta identically!)
         d_model_pc = int(pc_head.get("d_model", 384))
         raw_personas = (persona_presets.get("personas") or {}) if isinstance(persona_presets, dict) else {}
         compiled_personas: list[dict[str, Any]] = []
@@ -835,58 +1273,51 @@ class WhiteboxSlot3Manager:
             pcfg = raw_personas.get(pk)
             if not isinstance(pcfg, dict):
                 continue
-            raw_w = pcfg.get("action_linear_w") or []
-            w_arr = (
-                torch.tensor(raw_w, dtype=torch.float32)
-                if isinstance(raw_w, list) and len(raw_w) == d_model_pc
-                else None
-            )
             bm = pcfg.get("bar_multipliers") or {}
+            default_bm = {
+                "synergy_mech": float(bm.get("synergy_mech", 1.0)),
+                "short_term_risk": float(bm.get("short_term_risk", 1.0)),
+                "long_term_boss": float(bm.get("long_term_boss", 1.0)),
+                "residual": 1.0,
+            }
+            bm_by_kind_raw = pcfg.get("bar_multipliers_by_kind") or {}
+            bm_by_kind: dict[str, dict[str, float]] = {}
+            if isinstance(bm_by_kind_raw, dict):
+                for kn_k, k_bm in bm_by_kind_raw.items():
+                    if isinstance(k_bm, dict):
+                        bm_by_kind[str(kn_k)] = {
+                            "synergy_mech": float(k_bm.get("synergy_mech", default_bm["synergy_mech"])),
+                            "short_term_risk": float(k_bm.get("short_term_risk", default_bm["short_term_risk"])),
+                            "long_term_boss": float(k_bm.get("long_term_boss", default_bm["long_term_boss"])),
+                            "residual": 1.0,
+                        }
+            app_set = set(str(x) for x in (pcfg.get("apply_kinds") or ()))
+            # W2-01: CARD_REWARD formally enables cautious_survival ("求稳保命") so CARD_REWARD has >= 3 active perspectives
+            if str(pk) == "cautious_survival" and app_set and not bool(pcfg.get("exclude_card_reward", False)):
+                app_set.add("CARD_REWARD")
+            is_guardrail_only = str(pk) == "blindspot_guarded"
             compiled_personas.append(
                 {
                     "key": str(pk),
                     "label_zh": str(pcfg.get("label_zh", pk)),
                     "label_en": str(pcfg.get("label_en", pk)),
-                    "action_alpha": float(pcfg.get("action_alpha", 0.0)),
-                    "w_vec": w_arr,
-                    "apply_kinds": frozenset(str(x) for x in (pcfg.get("apply_kinds") or ())),
+                    "apply_kinds": frozenset(app_set),
                     "require_out_of_combat": bool(pcfg.get("require_out_of_combat", False)),
-                    "enable_map_guardrail": bool(pcfg.get("enable_map_guardrail", False)),
-                    "enable_combat_micro": bool(pcfg.get("enable_combat_micro", False)),
-                    "bar_multipliers": {
-                        "synergy_mech": float(bm.get("synergy_mech", 1.0)),
-                        "short_term_risk": float(bm.get("short_term_risk", 1.0)),
-                        "long_term_boss": float(bm.get("long_term_boss", 1.0)),
-                        "residual": float(bm.get("residual", 1.0)),
-                    },
+                    "enable_map_guardrail": bool(is_guardrail_only and pcfg.get("enable_map_guardrail", False)),
+                    "enable_combat_micro": bool(is_guardrail_only and pcfg.get("enable_combat_micro", False)),
+                    "bar_multipliers": default_bm,
+                    "bar_multipliers_by_kind": bm_by_kind,
                 }
             )
-
-        persona_cols: list[torch.Tensor] = []
-        for p_entry in compiled_personas:
-            wv = p_entry["w_vec"]
-            alp = float(p_entry["action_alpha"])
-            if isinstance(wv, torch.Tensor) and wv.shape == (d_model_pc,) and alp != 0.0:
-                persona_cols.append((wv * alp).contiguous())
-            else:
-                persona_cols.append(torch.zeros(d_model_pc, dtype=torch.float32))
-        persona_w_mat = (
-            torch.stack(persona_cols, dim=1).contiguous()
-            if persona_cols
-            else torch.zeros((d_model_pc, 0), dtype=torch.float32)
-        )
-        v_combined_by_kind: dict[str, torch.Tensor] = {
-            kn: torch.cat([v3, persona_w_mat], dim=1).contiguous()
-            for kn, v3 in v_3bars_by_kind.items()
-        }
         with torch.no_grad():
-            if v_combined_by_kind:
-                _ = torch.zeros((4, d_model_pc), dtype=torch.float32) @ next(iter(v_combined_by_kind.values()))
+            if v_12clusters_by_kind:
+                _ = torch.zeros((4, d_model_pc), dtype=torch.float32) @ next(iter(v_12clusters_by_kind.values()))
 
-        # Precompile T07/T09 compact TopK SAE indicator sub-dictionary for < 0.02 ms single-thread NumPy evaluation (T17)
+        # Precompile T07/T09/W2-07 compact TopK SAE indicator sub-dictionary (single-latent & Group-L1 <=8 multi-latent)
         sae_b_pre: np.ndarray | None = None
         sae_w_enc_T: np.ndarray | None = None
         sae_b_enc: np.ndarray | None = None
+        lat_to_pos: dict[int, int] = {}
         compiled_sae_indicators: list[dict[str, Any]] = []
         sae_f1_gate = max(0.80, float((sae_named or {}).get("f1_admission_gate", 0.80))) if isinstance(sae_named, dict) else 0.80
         if isinstance(sae_mod_dict, dict) and all(
@@ -904,40 +1335,260 @@ class WhiteboxSlot3Manager:
                 and sae_b_enc.shape == (len(sel_latents),)
                 and isinstance(sae_named, dict)
             ):
-                seen_latents: set[int] = set()
+                seen_single_latents: set[int] = set()
+                seen_concepts: set[str] = set()
                 for raw_ind in sae_named.get("admitted_indicators") or ():
                     if not isinstance(raw_ind, dict):
                         continue
-                    if raw_ind.get("mod_eligible_f1_ge_080") is not True:
-                        continue
                     if raw_ind.get("dedup_suppressed_by") is not None:
                         continue
-                    f1_single = float(raw_ind.get("sae_single_latent_wb_val_f1", 0.0))
-                    f1_topk32 = float(raw_ind.get("sae_full_topk32_wb_val_f1", 0.0))
-                    if f1_single < sae_f1_gate or f1_topk32 < sae_f1_gate:
+                    cid_raw = str(raw_ind.get("concept_id") or "").strip()
+                    if cid_raw and cid_raw in seen_concepts:
                         continue
-                    lat_idx = int(raw_ind.get("best_latent_idx", -1))
-                    if lat_idx not in lat_to_pos or lat_idx in seen_latents:
-                        continue
-                    tau_val = float(raw_ind.get("activation_threshold", 0.0))
-                    if not math.isfinite(tau_val) or tau_val <= 0.0:
-                        continue
-                    seen_latents.add(lat_idx)
-                    compiled_sae_indicators.append(
-                        {
-                            "concept_id": str(raw_ind.get("concept_id", f"latent_{lat_idx}")),
-                            "name_zh": str(raw_ind.get("name_zh") or raw_ind.get("concept_id") or f"潜变量#{lat_idx}"),
-                            "name_en": str(raw_ind.get("name_en") or raw_ind.get("concept_id") or f"Latent#{lat_idx}"),
-                            "target_source": str(raw_ind.get("target_source", "external_game_state")),
-                            "strip_badge_candidate": bool(raw_ind.get("strip_badge_candidate", False)),
-                            "latent_idx": lat_idx,
-                            "sub_pos": int(lat_to_pos[lat_idx]),
-                            "threshold": tau_val,
-                            "wb_val_f1": f1_single,
-                            "topk32_wb_val_f1": f1_topk32,
-                            "probe_wb_val_f1": float(raw_ind.get("supervised_probe_wb_val_f1_upper_bound", 0.0)),
-                        }
-                    )
+
+                    # Support v2 Group-L1 multi-latent (K_sub <= 8) OR v1 single-latent readers
+                    raw_lats = raw_ind.get("latent_indices")
+                    raw_wts = raw_ind.get("latent_weights")
+                    is_multi = isinstance(raw_lats, list) and len(raw_lats) > 0 and isinstance(raw_wts, list) and len(raw_lats) == len(raw_wts)
+                    if is_multi:
+                        if len(raw_lats) > 8:
+                            continue
+                        metric_kind = str(raw_ind.get("metric_kind", "f1")).lower()
+                        f1_val = float(raw_ind.get("sae_group_wb_val_f1", raw_ind.get("sae_single_latent_wb_val_f1", 0.0)))
+                        f1_topk32 = float(raw_ind.get("sae_full_topk32_wb_val_f1", f1_val))
+                        r2_val = float(raw_ind.get("sae_group_wb_val_r2", 0.0))
+                        auroc_val = float(raw_ind.get("sae_group_wb_val_auroc", 0.0))
+                        passes_gate = (
+                            (f1_val >= sae_f1_gate and f1_topk32 >= sae_f1_gate)
+                            or (metric_kind in ("r2", "auroc", "continuous") and (r2_val >= 0.70 or auroc_val >= 0.90))
+                        )
+                        if not passes_gate:
+                            continue
+                        pairs_lw = [
+                            (int(li), float(wi))
+                            for li, wi in zip(raw_lats, raw_wts)
+                            if int(li) in lat_to_pos and math.isfinite(float(wi)) and abs(float(wi)) > 1e-8
+                        ]
+                        if not pairs_lw:
+                            continue
+                        tau_val = float(raw_ind.get("activation_threshold", 0.0))
+                        if not math.isfinite(tau_val) or tau_val <= 0.0:
+                            continue
+                        bias_val = float(raw_ind.get("bias", 0.0))
+                        if not math.isfinite(bias_val):
+                            bias_val = 0.0
+                        prim_lat = max(pairs_lw, key=lambda t: abs(t[1]))[0]
+                        lat_tuple = tuple(p[0] for p in pairs_lw)
+                        pos_tuple = tuple(int(lat_to_pos[p[0]]) for p in pairs_lw)
+                        wt_tuple = tuple(p[1] for p in pairs_lw)
+                        sort_qual = f1_val if f1_val >= sae_f1_gate else max(f1_val, r2_val, auroc_val)
+                        if cid_raw:
+                            seen_concepts.add(cid_raw)
+                        compiled_sae_indicators.append(
+                            {
+                                "concept_id": cid_raw or f"group_{prim_lat}",
+                                "name_zh": str(raw_ind.get("name_zh") or cid_raw or f"潜变量组#{prim_lat}"),
+                                "name_en": str(raw_ind.get("name_en") or cid_raw or f"LatentGroup#{prim_lat}"),
+                                "target_source": str(raw_ind.get("target_source", "internal_model_belief")),
+                                "strip_badge_candidate": bool(raw_ind.get("strip_badge_candidate", False)),
+                                "is_multi_latent": len(pos_tuple) > 1,
+                                "latent_idx": prim_lat,
+                                "latent_indices": list(lat_tuple),
+                                "sub_pos": pos_tuple[0],
+                                "sub_positions": pos_tuple,
+                                "sub_weights": wt_tuple,
+                                "bias": bias_val,
+                                "threshold": tau_val,
+                                "metric_kind": metric_kind,
+                                "wb_val_f1": f1_val,
+                                "wb_val_r2": r2_val,
+                                "wb_val_auroc": auroc_val,
+                                "topk32_wb_val_f1": f1_topk32,
+                                "sort_quality": sort_qual,
+                                "probe_wb_val_f1": float(raw_ind.get("supervised_probe_wb_val_f1_upper_bound", sort_qual)),
+                            }
+                        )
+                    else:
+                        if raw_ind.get("mod_eligible_f1_ge_080") is not True:
+                            continue
+                        f1_single = float(raw_ind.get("sae_single_latent_wb_val_f1", 0.0))
+                        f1_topk32 = float(raw_ind.get("sae_full_topk32_wb_val_f1", 0.0))
+                        if f1_single < sae_f1_gate or f1_topk32 < sae_f1_gate:
+                            continue
+                        lat_idx = int(raw_ind.get("best_latent_idx", -1))
+                        if lat_idx not in lat_to_pos or lat_idx in seen_single_latents:
+                            continue
+                        tau_val = float(raw_ind.get("activation_threshold", 0.0))
+                        if not math.isfinite(tau_val) or tau_val <= 0.0:
+                            continue
+                        seen_single_latents.add(lat_idx)
+                        if cid_raw:
+                            seen_concepts.add(cid_raw)
+                        spos = int(lat_to_pos[lat_idx])
+                        compiled_sae_indicators.append(
+                            {
+                                "concept_id": cid_raw or f"latent_{lat_idx}",
+                                "name_zh": str(raw_ind.get("name_zh") or cid_raw or f"潜变量#{lat_idx}"),
+                                "name_en": str(raw_ind.get("name_en") or cid_raw or f"Latent#{lat_idx}"),
+                                "target_source": str(raw_ind.get("target_source", "external_game_state")),
+                                "strip_badge_candidate": bool(raw_ind.get("strip_badge_candidate", False)),
+                                "is_multi_latent": False,
+                                "latent_idx": lat_idx,
+                                "latent_indices": [lat_idx],
+                                "sub_pos": spos,
+                                "sub_positions": (spos,),
+                                "sub_weights": (1.0,),
+                                "bias": 0.0,
+                                "threshold": tau_val,
+                                "metric_kind": "f1",
+                                "wb_val_f1": f1_single,
+                                "wb_val_r2": 0.0,
+                                "wb_val_auroc": 0.0,
+                                "topk32_wb_val_f1": f1_topk32,
+                                "probe_wb_val_f1": float(raw_ind.get("supervised_probe_wb_val_f1_upper_bound", 0.0)),
+                            }
+                        )
+
+        n_sub_sae = int(sae_b_enc.shape[0]) if isinstance(sae_b_enc, np.ndarray) else 0
+        n_comp_inds = len(compiled_sae_indicators)
+        sae_ind_w_T = np.zeros((max(1, n_sub_sae), n_comp_inds), dtype=np.float64)
+        sae_ind_bias = np.zeros((n_comp_inds,), dtype=np.float64)
+        sae_ind_taus: list[float] = []
+        sae_ind_prios: list[int] = []
+        sae_ind_neg_f1s: list[float] = []
+        sae_ind_cids: list[str] = []
+        sae_ind_tmpls_zh: list[dict[str, Any]] = []
+        sae_ind_tmpls_en: list[dict[str, Any]] = []
+        for ii, ind in enumerate(compiled_sae_indicators):
+            sae_ind_bias[ii] = float(ind.get("bias", 0.0))
+            if "sub_positions" in ind and "sub_weights" in ind:
+                for spos_i, sw_i in zip(ind["sub_positions"], ind["sub_weights"]):
+                    sae_ind_w_T[int(spos_i), ii] += float(sw_i)
+            else:
+                sae_ind_w_T[int(ind["sub_pos"]), ii] = 1.0
+            tau_f = float(ind["threshold"])
+            tsrc = str(ind["target_source"])
+            if tsrc == "internal_model_belief":
+                lbl_zh, lbl_en, prio_i = "内部信念", "Internal Belief", 0
+            elif tsrc == "archetype_subspace":
+                lbl_zh, lbl_en, prio_i = "构筑流派", "Archetype", 0
+            else:
+                lbl_zh, lbl_en, prio_i = "局面表征", "State Latent", 1
+            lat_ids = tuple(ind.get("latent_indices") or (int(ind["latent_idx"]),))
+            f1_f = float(ind["wb_val_f1"])
+            sort_q = float(ind.get("sort_quality", f1_f))
+            cid_s = str(ind["concept_id"])
+            sae_ind_taus.append(tau_f)
+            sae_ind_prios.append(prio_i)
+            sae_ind_neg_f1s.append(-sort_q)
+            sae_ind_cids.append(cid_s)
+            base_common = {
+                "concept_id": cid_s,
+                "name_zh": ind["name_zh"],
+                "name_en": ind["name_en"],
+                "target_source": tsrc,
+                "strip_badge_candidate": bool(ind["strip_badge_candidate"]),
+                "is_multi_latent": bool(ind.get("is_multi_latent", False)),
+                "k_latents": len(lat_ids),
+                "latent_idx": int(ind["latent_idx"]),
+                "latent_indices": list(lat_ids),
+                "metric_kind": str(ind.get("metric_kind", "f1")),
+                "activation": 0.0,
+                "threshold": round(tau_f, 5),
+                "confidence_ratio": 0.0,
+                "wb_val_f1": round(f1_f, 4),
+                "wb_val_r2": round(float(ind.get("wb_val_r2", 0.0)), 4),
+                "wb_val_auroc": round(float(ind.get("wb_val_auroc", 0.0)), 4),
+                "topk32_wb_val_f1": round(float(ind["topk32_wb_val_f1"]), 4),
+                "probe_wb_val_f1": round(float(ind["probe_wb_val_f1"]), 4),
+            }
+            t_zh = dict(base_common)
+            t_zh["label"] = ind["name_zh"]
+            t_zh["source_label"] = lbl_zh
+            t_en = dict(base_common)
+            t_en["label"] = ind["name_en"]
+            t_en["source_label"] = lbl_en
+            sae_ind_tmpls_zh.append(t_zh)
+            sae_ind_tmpls_en.append(t_en)
+        sae_ind_fast = (
+            np.ascontiguousarray(sae_ind_w_T, dtype=np.float64),
+            np.ascontiguousarray(sae_ind_bias, dtype=np.float64),
+            tuple(sae_ind_taus),
+            tuple(sae_ind_prios),
+            tuple(sae_ind_neg_f1s),
+            tuple(sae_ind_cids),
+            tuple(sae_ind_tmpls_zh),
+            tuple(sae_ind_tmpls_en),
+        )
+
+        # Precompile W2-02 / W2-07 Group-L1 multi-latent archetype subspace readers (admitted iff wb_val R^2>=0.70 or AUROC>=0.90)
+        compiled_archetypes: list[dict[str, Any]] = []
+        if archetype_subspace_data is not None and "archetype_ids" in archetype_subspace_data:
+            a_ids = [str(x) for x in archetype_subspace_data["archetype_ids"]]
+            a_zh = [str(x) for x in archetype_subspace_data.get("archetype_names_zh", a_ids)]
+            a_en = [str(x) for x in archetype_subspace_data.get("archetype_names_en", a_ids)]
+            a_cnames = [str(x) for x in archetype_subspace_data.get("card_names", syn_names)]
+            a_rnames = [str(x) for x in archetype_subspace_data.get("relic_names", ())]
+            a_cw = np.asarray(archetype_subspace_data.get("card_weights", np.zeros((len(a_ids), len(a_cnames)))), dtype=np.float32)
+            a_rw = np.asarray(archetype_subspace_data.get("relic_weights", np.zeros((len(a_ids), len(a_rnames)))), dtype=np.float32)
+            a_lats = np.asarray(archetype_subspace_data.get("sae_latent_indices", np.full((len(a_ids), 1), -1)), dtype=np.int64)
+            a_lwts = np.asarray(archetype_subspace_data.get("sae_latent_weights", np.zeros_like(a_lats, dtype=np.float32)), dtype=np.float32)
+            a_lbias = np.asarray(archetype_subspace_data.get("sae_bias", np.zeros(len(a_ids), dtype=np.float32)), dtype=np.float32)
+            a_scale = np.asarray(archetype_subspace_data.get("sae_norm_scale", np.ones(len(a_ids), dtype=np.float32)), dtype=np.float32)
+            a_dscale = np.asarray(archetype_subspace_data.get("deck_norm_scale", np.full(len(a_ids), 3.0, dtype=np.float32)), dtype=np.float32)
+            a_r2 = np.asarray(archetype_subspace_data.get("wb_val_r2", np.zeros(len(a_ids), dtype=np.float32)), dtype=np.float32)
+            a_auc = np.asarray(archetype_subspace_data.get("wb_val_auroc", np.zeros(len(a_ids), dtype=np.float32)), dtype=np.float32)
+            a_adm = (
+                archetype_subspace_data["admitted_mask"].astype(np.bool_)
+                if "admitted_mask" in archetype_subspace_data
+                else np.ones(len(a_ids), dtype=np.bool_)
+            )
+            for gi, aid in enumerate(a_ids):
+                r2_g = float(a_r2[gi]) if gi < len(a_r2) else 0.0
+                auc_g = float(a_auc[gi]) if gi < len(a_auc) else 0.0
+                if not bool(a_adm[gi]) or (r2_g < 0.70 and auc_g < 0.90):
+                    continue
+                pos_w_pairs: list[tuple[int, int, float]] = []
+                if gi < a_lats.shape[0]:
+                    for kj in range(min(8, int(a_lats.shape[1]))):
+                        lid = int(a_lats[gi, kj])
+                        lw = float(a_lwts[gi, kj])
+                        if lid in lat_to_pos and math.isfinite(lw) and abs(lw) > 1e-8:
+                            pos_w_pairs.append((lid, int(lat_to_pos[lid]), lw))
+                cw_map = {
+                    a_cnames[ci]: float(a_cw[gi, ci])
+                    for ci in range(min(len(a_cnames), int(a_cw.shape[1]) if a_cw.ndim == 2 else 0))
+                    if float(a_cw[gi, ci]) > 0.05
+                }
+                rw_map = {
+                    a_rnames[ri]: float(a_rw[gi, ri])
+                    for ri in range(min(len(a_rnames), int(a_rw.shape[1]) if a_rw.ndim == 2 else 0))
+                    if float(a_rw[gi, ri]) > 0.05 and a_rnames[ri] not in RELIC_EXCLUDED_SINGLEPLAYER_IDS
+                }
+                compiled_archetypes.append(
+                    {
+                        "archetype_id": aid,
+                        "name_zh": a_zh[gi] if gi < len(a_zh) else aid,
+                        "name_en": a_en[gi] if gi < len(a_en) else aid,
+                        "card_weights": cw_map,
+                        "relic_weights": rw_map,
+                        "core_cards_ranked": sorted(cw_map.items(), key=lambda kv: (-kv[1], kv[0])),
+                        "core_relics_ranked": sorted(rw_map.items(), key=lambda kv: (-kv[1], kv[0])),
+                        "latent_indices": [p[0] for p in pos_w_pairs],
+                        "sub_positions": tuple(p[1] for p in pos_w_pairs),
+                        "sub_weights": tuple(p[2] for p in pos_w_pairs),
+                        "sae_bias": float(a_lbias[gi]) if gi < len(a_lbias) else 0.0,
+                        "sae_norm_scale": max(1e-4, float(a_scale[gi]) if gi < len(a_scale) else 1.0),
+                        "deck_norm_scale": max(0.5, float(a_dscale[gi]) if gi < len(a_dscale) else 3.0),
+                        "wb_val_r2": r2_g,
+                        "wb_val_auroc": auc_g,
+                    }
+                )
+
+        arch_core_cards: dict[str, frozenset[str]] = {
+            str(a["archetype_id"]): frozenset(cnm for cnm, wv in a["card_weights"].items() if float(wv) >= 0.18)
+            for a in compiled_archetypes
+        }
 
         # Precompile T11 Map PMNO LoRA (< 0.05 ms) and T08 Combat Micro HP-Saving Head (< 0.05 ms) for T18
         lora_compiled: dict[str, Any] | None = None
@@ -985,6 +1636,7 @@ class WhiteboxSlot3Manager:
         prem_list_py = [round(float(x), 3) for x in synergy_data["learned_id_premium"].tolist()]
         orig_list_py = [round(float(x), 3) for x in orig_m.tolist()]
         syn_160_T = np.ascontiguousarray(syn_160.T, dtype=np.float32)
+        syn_160_T_rows: list[list[float]] = syn_160_T.tolist()
         bundle = {
             "role": ch,
             "target_slot1_sha256": str(role_meta.get("target_slot1_sha256", "")).lower(),
@@ -998,12 +1650,20 @@ class WhiteboxSlot3Manager:
             "synergy_eval_valid_list": ev_list_py,
             "synergy_relic_vecs": pre_relic_vecs,
             "synergy_relic_rows": pre_relic_rows,
+            "relic_causal_index": relic_causal_index,
+            "relic_synergy_causal": relic_synergy_data,
+            "archetype_subspace": archetype_subspace_data,
+            "compiled_archetypes": compiled_archetypes,
+            "arch_core_cards": arch_core_cards,
+            "cat_card_meta": cat_card_meta,
+            "cat_relic_meta": cat_relic_meta,
             "synergy_prem_list": prem_list_py,
             "synergy_orig_list": orig_list_py,
             "synergy_fast_tuple": (
                 syn_names,
                 syn_card_to_idx,
                 syn_160_T,
+                syn_160_T_rows,
                 syn_partner_eff_rows,
                 ev_list_py,
                 pre_relic_rows,
@@ -1013,8 +1673,8 @@ class WhiteboxSlot3Manager:
             "pc_head": pc_head,
             "pc_kind_to_idx": kind_to_idx,
             "pc_v_3bars_by_kind": v_3bars_by_kind,
-            "pc_v_combined_by_kind": v_combined_by_kind,
-            "pc_persona_w_mat": persona_w_mat,
+            "pc_v_12clusters_by_kind": v_12clusters_by_kind,
+            "pc_v_12_plus_fc1_by_kind": v_12_plus_fc1_by_kind,
             "pc_res_mlp": res_mlp_compiled,
             "compiled_personas": compiled_personas,
             "sae_mod_dict": sae_mod_dict,
@@ -1024,6 +1684,7 @@ class WhiteboxSlot3Manager:
             "sae_b_enc": sae_b_enc,
             "sae_f1_gate": sae_f1_gate,
             "compiled_sae_indicators": compiled_sae_indicators,
+            "sae_ind_fast": sae_ind_fast,
             "map_pmno_lora": map_lora,
             "lora_compiled": lora_compiled,
             "combat_micro": combat_micro,
@@ -1180,8 +1841,19 @@ class WhiteboxSlot3Manager:
                 "a_final_mean_l2": round(float(np.linalg.norm(a_final, axis=1).mean()), 4),
             },
             "components_ready": sorted(
-                k for k in ("synergy_causal", "pc_head", "sae_mod_dict", "sae_named", "map_pmno_lora", "combat_micro", "persona_presets")
-                if k in bundle
+                k
+                for k in (
+                    "synergy_causal",
+                    "relic_synergy_causal",
+                    "archetype_subspace",
+                    "pc_head",
+                    "sae_mod_dict",
+                    "sae_named",
+                    "map_pmno_lora",
+                    "combat_micro",
+                    "persona_presets",
+                )
+                if bundle.get(k) is not None
             ),
             "latency_ms": elapsed_ms,
         }
@@ -1216,6 +1888,7 @@ class WhiteboxSlot3Manager:
             card_names,
             card_to_idx,
             syn_160_T,
+            syn_160_T_rows,
             partner_eff_rows,
             ev_py,
             pre_relic_rows,
@@ -1283,14 +1956,28 @@ class WhiteboxSlot3Manager:
         has_owned = n_owned > 0
         if has_owned:
             if all_wt_one:
-                both_py: list[float] | None = (
-                    syn_160_T[owned_idxs[0]].tolist()
-                    if n_owned == 1
-                    else syn_160_T[owned_idxs].sum(axis=0).tolist()
-                )
+                if n_owned == 1:
+                    both_py: list[float] | None = syn_160_T_rows[owned_idxs[0]]
+                elif n_owned <= 6:
+                    acc_160 = list(syn_160_T_rows[owned_idxs[0]])
+                    for idx_o in owned_idxs[1:]:
+                        r_o = syn_160_T_rows[idx_o]
+                        for k_c in range(len(acc_160)):
+                            acc_160[k_c] += r_o[k_c]
+                    both_py = acc_160
+                else:
+                    # Fast in-place C-level add without fancy-index 2D matrix copy
+                    acc_np = syn_160_T[owned_idxs[0]].copy()
+                    for idx_o in owned_idxs[1:]:
+                        acc_np += syn_160_T[idx_o]
+                    both_py = acc_np.tolist()
             else:
-                owned_wts = [1.0 if cnt_arr[i_o] <= 1 else (1.5 if cnt_arr[i_o] == 2 else 2.0) for i_o in owned_idxs]
-                both_py = (np.asarray(owned_wts, dtype=np.float32) @ syn_160_T[owned_idxs]).tolist()
+                acc_np = (np.float32(1.0 if cnt_arr[owned_idxs[0]] <= 1 else (1.5 if cnt_arr[owned_idxs[0]] == 2 else 2.0)) * syn_160_T[owned_idxs[0]])
+                for idx_o in owned_idxs[1:]:
+                    c_o = cnt_arr[idx_o]
+                    w_o = np.float32(1.0 if c_o <= 1 else (1.5 if c_o == 2 else 2.0))
+                    acc_np += w_o * syn_160_T[idx_o]
+                both_py = acc_np.tolist()
         else:
             both_py = None
 
@@ -1451,9 +2138,11 @@ class WhiteboxSlot3Manager:
                         b2_val, b2_k, b2_id = c_val, "relic", rid
 
             top_partners: list[dict[str, Any]] = []
+            relic_idx_map: dict[str, dict[str, Any]] = bundle.get("relic_causal_index") or {}
             for pval, pk, pid in ((b1_val, b1_k, b1_id), (b2_val, b2_k, b2_id)):
                 if pval < 0.08:
                     break
+                p_entry_out: dict[str, Any]
                 if pk == "card":
                     if card_lbl_cache is not None:
                         plbl = card_lbl_cache.get(pid)
@@ -1462,7 +2151,17 @@ class WhiteboxSlot3Manager:
                             card_lbl_cache[pid] = plbl
                     else:
                         plbl = pid
+                    p_entry_out = {
+                        "kind": pk,
+                        "id": pid,
+                        "display_name": plbl,
+                        "lift": round(pval, 3),
+                    }
                 else:
+                    rmeta_p = relic_idx_map.get(pid) or {}
+                    stag_p = str(rmeta_p.get("source_tag") or "regular_drop")
+                    scls_p = bool(rmeta_p.get("is_class_exclusive", False))
+                    slbl_p = format_relic_source_label(stag_p, scls_p, is_en=is_en)
                     if relic_lbl_cache is not None:
                         plbl = relic_lbl_cache.get(pid)
                         if plbl is None:
@@ -1471,14 +2170,15 @@ class WhiteboxSlot3Manager:
                             relic_lbl_cache[pid] = plbl
                     else:
                         plbl = f"[Relic] {pid}" if is_en else f"[遗物] {pid}"
-                top_partners.append(
-                    {
+                    p_entry_out = {
                         "kind": pk,
                         "id": pid,
                         "display_name": plbl,
                         "lift": round(pval, 3),
+                        "source_tag": stag_p,
+                        "source_label": slbl_p,
                     }
-                )
+                top_partners.append(p_entry_out)
             if top_partners:
                 if len(top_partners) == 1:
                     joined = top_partners[0]["display_name"]
@@ -1575,12 +2275,14 @@ class WhiteboxSlot3Manager:
                     "ln_eps": float(ln0.eps),
                     "ln_w": ln_w_t,
                     "ln_b": ln_b_t,
+                    "w1": w1,
                     "w1_T": w1.t().contiguous(),
                     "w1_gamma_mean": w1_gamma_mean,
                     "beta_w1_T": beta_w1_T,
                     "b1": b1,
                     "gelu_approx": str(getattr(gelu2, "approximate", "none")),
                     "w2": w2,
+                    "w2_exp8": w2.unsqueeze(0).expand(8, int(w2.shape[0])),
                     "b2": b2,
                 }
 
@@ -1598,7 +2300,10 @@ class WhiteboxSlot3Manager:
                 "fast_v22": fast_v22,
                 "act_score_f32": head_copy,
                 "w_ref": w_ref_t,
+                "w_ref_T": w_ref_t.t().contiguous(),
                 "w_ref_ts": w_ref_t[:, d:].contiguous(),
+                "w_ref_ts_T": w_ref_t[:, d:].t().contiguous(),
+                "w_ref_tgt_T": w_ref_t[:, d : 2 * d].t().contiguous(),
                 "gl8_nodes": torch.tensor(_GL8_NODES_01, dtype=torch.float32),
                 "gl8_weights": torch.tensor(_GL8_WEIGHTS_01, dtype=torch.float32),
             }
@@ -1606,7 +2311,8 @@ class WhiteboxSlot3Manager:
                 with torch.no_grad():
                     _wp = torch.zeros((8, d), dtype=torch.float32)
                     _ = torch.mv(fast_v22["w1_T"], (info["gl8_weights"] @ (_wp @ fast_v22["w1_T"])))
-                    _ = _wp[0] @ info["w_ref_ts"]
+                    _ = torch.mv(info["w_ref_ts_T"], _wp[0])
+                    _ = torch.mv(info["w_ref_tgt_T"], _wp[0])
             if cache_key:
                 if len(self._net_head_cache) >= 16:
                     self._net_head_cache.pop(next(iter(self._net_head_cache)), None)
@@ -1640,6 +2346,7 @@ class WhiteboxSlot3Manager:
         idx_a: int,
         idx_b: int,
         true_margin_known: float | None = None,
+        af_t_pre: torch.Tensor | None = None,
     ) -> dict[str, Any] | None:
         """Exact 8-point Gauss-Legendre physical pathway integral along ``a_B -> a_A`` on PyTorch MKL."""
         if (
@@ -1657,12 +2364,18 @@ class WhiteboxSlot3Manager:
 
         # Exact Fundamental Theorem of Calculus shortcut: when target/seat refs match and P_act delta is zero,
         # 100% of da_tot lies in da_src, so line integral int_0^1 grad f . da_src dt == f(a_A) - f(a_B) identically!
-        if (
-            true_margin_known is not None
-            and isinstance(act_refs_out, np.ndarray)
-            and act_refs_out.shape == a_final.shape
-            and np.array_equal(refs_3d[idx_a, d:], refs_3d[idx_b, d:])
-        ):
+        has_refs_out = isinstance(act_refs_out, np.ndarray) and act_refs_out.shape == a_final.shape
+        same_seat = bool(
+            refs_3d.item((idx_a, 2 * d)) == refs_3d.item((idx_b, 2 * d))
+            and np.array_equal(refs_3d[idx_a, 2 * d :], refs_3d[idx_b, 2 * d :])
+        )
+        same_ts = bool(
+            same_seat
+            and refs_3d.item((idx_a, d)) == refs_3d.item((idx_b, d))
+            and np.array_equal(refs_3d[idx_a, d : 2 * d], refs_3d[idx_b, d : 2 * d])
+        )
+        if true_margin_known is not None and has_refs_out and same_ts:
+            assert act_refs_out is not None
             da_np = a_final[idx_a] - a_final[idx_b]
             da_src_np = act_refs_out[idx_a] - act_refs_out[idx_b]
             if float(np.max(np.abs(da_np - da_src_np))) <= 1e-6:
@@ -1687,38 +2400,39 @@ class WhiteboxSlot3Manager:
 
         fv = head_info.get("fast_v22")
         with torch.no_grad():
-            a_a = torch.from_numpy(np.ascontiguousarray(a_final[idx_a], dtype=np.float32))
-            a_b = torch.from_numpy(np.ascontiguousarray(a_final[idx_b], dtype=np.float32))
+            if af_t_pre is not None:
+                af_t = af_t_pre
+                af_f32 = a_final
+            else:
+                af_f32 = a_final if (a_final.dtype == np.float32 and a_final.flags.c_contiguous) else np.ascontiguousarray(a_final, dtype=np.float32)
+                af_t = torch.from_numpy(af_f32)
+            a_a = af_t[idx_a]
+            a_b = af_t[idx_b]
             da_tot = a_a - a_b
             pts = a_b.unsqueeze(0) + head_info["gl8_nodes"].unsqueeze(1) * da_tot.unsqueeze(0)  # (8, d)
 
             if fv is not None:
-                mu = pts.mean(dim=1, keepdim=True)
-                u = pts - mu
-                inv_std = torch.rsqrt((u * u).mean(dim=1, keepdim=True) + fv["ln_eps"])  # (8, 1)
-                x_hat = u * inv_std
-                x_ln = x_hat if fv["ln_w"] is None else (x_hat * fv["ln_w"])
-                if fv["ln_b"] is not None:
-                    x_ln = x_ln + fv["ln_b"]
-                x_w1 = x_ln @ fv["w1_T"]  # (8, d)
-                h1 = x_w1 + fv["b1"]
-                h1_sq = h1 * h1
-                t = torch.tanh(0.79788456 * (h1 + 0.044715 * h1 * h1_sq))
-                gelu_grad = 0.5 * (1.0 + t) + 0.39894228 * h1 * (1.0 - t * t) * (1.0 + 0.134145 * h1_sq)
-                g_h1 = gelu_grad * fv["w2"]  # (8, d)
-                # Exact algebraic reduction across 8 GL quadrature weights (reuses L2-resident w1_T -> 0 cache thrash!):
-                w_over_std = head_info["gl8_weights"] * inv_std.squeeze(1)  # (8,)
-                term1 = torch.mv(fv["w1_T"], w_over_std @ g_h1)  # (d,) == (w_over_std @ g_h1) @ w1
-                if fv["ln_w"] is not None:
-                    term1 = term1 * fv["ln_w"]
-                m1 = g_h1 @ fv["w1_gamma_mean"]  # (8,) == mean(g_xhat, dim=1)
-                x_gamma_w1 = x_w1 if fv["beta_w1_T"] is None else (x_w1 - fv["beta_w1_T"])
-                m2 = (g_h1 * x_gamma_w1).sum(dim=1) * (1.0 / float(d))  # (8,) == mean(g_xhat * x_hat, dim=1)
-                avg_grad = term1 - torch.dot(w_over_std, m1) - ((w_over_std * m2) @ x_hat)
+                x_ln, ln_mean, ln_rstd = torch.ops.aten.native_layer_norm(
+                    pts, [d], fv["ln_w"], fv["ln_b"], fv["ln_eps"]
+                )
+                h1 = torch.nn.functional.linear(x_ln, fv["w1"], fv["b1"])
+                g_h1 = torch.ops.aten.gelu_backward(fv["w2_exp8"], h1, approximate=fv["gelu_approx"])
+                g_xln = g_h1 @ fv["w1"]
+                g_pts, _, _ = torch.ops.aten.native_layer_norm_backward(
+                    g_xln,
+                    pts,
+                    [d],
+                    ln_mean,
+                    ln_rstd,
+                    fv["ln_w"],
+                    fv["ln_b"],
+                    [True, False, False],
+                )
+                avg_grad = head_info["gl8_weights"] @ g_pts
                 if true_margin_known is not None:
                     true_margin = float(true_margin_known)
                 else:
-                    z_pair = self._eval_act_score_np(np.stack([a_final[idx_a], a_final[idx_b]], axis=0), head_info)
+                    z_pair = self._eval_act_score_np(np.stack([af_f32[idx_a], af_f32[idx_b]], axis=0), head_info)
                     true_margin = float(z_pair[0] - z_pair[1])
             else:
                 head_f32 = head_info["act_score_f32"]
@@ -1731,36 +2445,38 @@ class WhiteboxSlot3Manager:
                 true_margin = float((z_pair_t[0] - z_pair_t[1]).item())
                 avg_grad = head_info["gl8_weights"] @ grad_pts  # (d,)
 
-            ig_sum_t = torch.dot(avg_grad, da_tot)
-            has_refs_out = isinstance(act_refs_out, np.ndarray) and act_refs_out.shape == a_final.shape
-            if has_refs_out and np.array_equal(refs_3d[idx_a, d:], refs_3d[idx_b, d:]):
-                da_src_t = torch.from_numpy(
-                    np.ascontiguousarray(act_refs_out[idx_a] - act_refs_out[idx_b], dtype=np.float32)
-                )
-                ig_sum, c_src = torch.stack([ig_sum_t, torch.dot(avg_grad, da_src_t)]).tolist()
+            ig_sum = float(torch.dot(avg_grad, da_tot).item())
+            refs_f32 = refs_3d if (refs_3d.dtype == np.float32 and refs_3d.flags.c_contiguous) else np.ascontiguousarray(refs_3d, dtype=np.float32)
+            refs_t = torch.from_numpy(refs_f32)
+            if has_refs_out and same_ts:
+                assert act_refs_out is not None
+                aro_f32 = act_refs_out if (act_refs_out.dtype == np.float32 and act_refs_out.flags.c_contiguous) else np.ascontiguousarray(act_refs_out, dtype=np.float32)
+                aro_t = torch.from_numpy(aro_f32)
+                c_src = float(torch.dot(avg_grad, aro_t[idx_a] - aro_t[idx_b]).item())
                 c_tgt = 0.0
                 c_seat = 0.0
+            elif has_refs_out and same_seat:
+                assert act_refs_out is not None
+                aro_f32 = act_refs_out if (act_refs_out.dtype == np.float32 and act_refs_out.flags.c_contiguous) else np.ascontiguousarray(act_refs_out, dtype=np.float32)
+                aro_t = torch.from_numpy(aro_f32)
+                c_refs_tot = float(torch.dot(avg_grad, aro_t[idx_a] - aro_t[idx_b]).item())
+                r_tgt = refs_t[idx_a, d : 2 * d] - refs_t[idx_b, d : 2 * d]
+                c_tgt = float(torch.dot(torch.mv(head_info["w_ref_tgt_T"], avg_grad), r_tgt).item())
+                c_seat = 0.0
+                c_src = c_refs_tot - c_tgt
             elif has_refs_out:
-                da_refs_t = torch.from_numpy(
-                    np.ascontiguousarray(act_refs_out[idx_a] - act_refs_out[idx_b], dtype=np.float32)
-                )
-                r_ts = torch.from_numpy(
-                    np.ascontiguousarray(refs_3d[idx_a, d:] - refs_3d[idx_b, d:], dtype=np.float32)
-                )
-                g_ts = avg_grad @ head_info["w_ref_ts"]  # (2*d,) 33% smaller L2 footprint
-                ts_blocks = (g_ts * r_ts).view(2, d).sum(dim=1)
-                ig_sum, c_refs_tot, c_tgt, c_seat = torch.cat(
-                    [torch.stack([ig_sum_t, torch.dot(avg_grad, da_refs_t)]), ts_blocks]
-                ).tolist()
+                assert act_refs_out is not None
+                aro_f32 = act_refs_out if (act_refs_out.dtype == np.float32 and act_refs_out.flags.c_contiguous) else np.ascontiguousarray(act_refs_out, dtype=np.float32)
+                aro_t = torch.from_numpy(aro_f32)
+                r_ts = refs_t[idx_a, d:] - refs_t[idx_b, d:]
+                c_refs_tot = float(torch.dot(avg_grad, aro_t[idx_a] - aro_t[idx_b]).item())
+                g_ts = torch.mv(head_info["w_ref_ts_T"], avg_grad)
+                c_tgt, c_seat = (g_ts * r_ts).view(2, d).sum(dim=1).tolist()
                 c_src = c_refs_tot - c_tgt - c_seat
             else:
-                r_diff = torch.from_numpy(
-                    np.ascontiguousarray(refs_3d[idx_a] - refs_3d[idx_b], dtype=np.float32)
-                )
-                g_ref = avg_grad @ head_info["w_ref"]  # (3*d,) row-major contiguous SGEMV
-                c_blocks = (g_ref * r_diff).view(3, d).sum(dim=1)
-                ig_sum = float(ig_sum_t.item())
-                c_src, c_tgt, c_seat = c_blocks.tolist()
+                r_diff = refs_t[idx_a] - refs_t[idx_b]
+                g_ref = torch.mv(head_info["w_ref_T"], avg_grad)
+                c_src, c_tgt, c_seat = (g_ref * r_diff).view(3, d).sum(dim=1).tolist()
             c_pact = ig_sum - (c_src + c_tgt + c_seat)
         denom = abs(c_src) + abs(c_pact) + abs(c_tgt) + abs(c_seat)
         if denom > 1e-12:
@@ -1898,32 +2614,38 @@ class WhiteboxSlot3Manager:
         t0 = time.perf_counter()
 
         n_act = int(a_final.shape[0])
-        is_en = str(lang or "zh").lower().startswith("en")
-        labels = list(action_labels or ())
-
-        def _lbl(ai: int) -> str:
-            if 0 <= ai < len(labels) and labels[ai]:
-                return str(labels[ai])
-            return f"Action#{ai}" if is_en else f"动作#{ai}"
+        is_en = (lang[0] in ("e", "E")) if isinstance(lang, str) and lang else False
+        raw_labels = action_labels or ()
+        n_raw_lbl = len(raw_labels)
+        act_lbls = [
+            str(raw_labels[ai]) if (ai < n_raw_lbl and raw_labels[ai]) else (f"Action#{ai}" if is_en else f"动作#{ai}")
+            for ai in range(n_act)
+        ]
 
         rl_in = pol_res.get("raw_logits")
-        if isinstance(rl_in, np.ndarray) and rl_in.shape[0] >= n_act and np.any(np.isfinite(rl_in[:n_act])):
-            z_raw = rl_in[:n_act].astype(np.float64)
+        z_raw_list: list[float]
+        if isinstance(rl_in, np.ndarray) and rl_in.shape[0] >= n_act:
+            cand_zl = rl_in[:n_act].tolist()
+            if any(math.isfinite(x) for x in cand_zl):
+                z_raw_list = cand_zl
+            elif head_info is not None and a_final.shape[1] == head_info["d_model"]:
+                z_raw_list = self._eval_act_score_np(a_final, head_info).tolist()
+            else:
+                z_raw_list = [math.nan] * n_act
         elif head_info is not None and a_final.shape[1] == head_info["d_model"]:
-            z_raw = self._eval_act_score_np(a_final, head_info)
+            z_raw_list = self._eval_act_score_np(a_final, head_info).tolist()
         else:
-            z_raw = np.full(n_act, np.nan, dtype=np.float64)
+            z_raw_list = [math.nan] * n_act
             for a_row in pol_res.get("actions") or ():
                 ri = int(a_row.get("row", -1))
                 if 0 <= ri < n_act:
-                    z_raw[ri] = float(a_row.get("logit", np.nan))
+                    z_raw_list[ri] = float(a_row.get("logit", math.nan))
 
-        banned_set: set[int] = set()
-        for a_row in pol_res.get("actions") or ():
-            if a_row.get("banned"):
-                banned_set.add(int(a_row.get("row", -1)))
+        acts_pol = pol_res.get("actions") or ()
+        banned_set = {int(a_row.get("row", -1)) for a_row in acts_pol if a_row.get("banned")} if acts_pol else set()
 
-        legal_unbanned = [i for i in range(n_act) if i not in banned_set and math.isfinite(float(z_raw[i]))]
+        _isfinite = math.isfinite
+        legal_unbanned = [i for i in range(n_act) if i not in banned_set and _isfinite(z_raw_list[i])]
         if not legal_unbanned:
             return {
                 "available": False,
@@ -1939,10 +2661,11 @@ class WhiteboxSlot3Manager:
             if ai in legal_unbanned and ai not in seen_c:
                 seen_c.add(ai)
                 ordered_cands.append(ai)
-        for ai in sorted(legal_unbanned, key=lambda idx: -float(z_raw[idx])):
-            if ai not in seen_c:
-                seen_c.add(ai)
-                ordered_cands.append(ai)
+        if len(ordered_cands) < len(legal_unbanned):
+            for ai in sorted(legal_unbanned, key=lambda idx: -z_raw_list[idx]):
+                if ai not in seen_c:
+                    seen_c.add(ai)
+                    ordered_cands.append(ai)
 
         top_idx = int(policy_out.get("top_action_idx", ordered_cands[0]))
         if top_idx not in legal_unbanned:
@@ -1955,53 +2678,113 @@ class WhiteboxSlot3Manager:
             else runner_up_idx
         )
 
-        # 1) 3-Bar Additive Concept Ledger + 8-pt GL Physical Pathway (out-of-combat strategic kinds with >= 2 choices)
+        # 1) 12-Subcluster + 3-Bar Additive Concept Ledger + 8-pt GL Physical Pathway (out-of-combat strategic kinds)
         v_3bars_map: dict[str, torch.Tensor] = bundle["pc_v_3bars_by_kind"]
-        v_comb_map: dict[str, torch.Tensor] = bundle["pc_v_combined_by_kind"]
-        persona_w_mat: torch.Tensor = bundle["pc_persona_w_mat"]
+        v_12clusters_map: dict[str, torch.Tensor] = bundle["pc_v_12clusters_by_kind"]
+        v_12_plus_fc1_map: dict[str, torch.Tensor] = bundle.get("pc_v_12_plus_fc1_by_kind") or {}
+        res_mlp_cfg: dict[str, torch.Tensor] | None = bundle["pc_res_mlp"]
         kind_to_idx: dict[str, int] = bundle["pc_kind_to_idx"]
         k_str = str(kind_name)
-        af_t_all = torch.from_numpy(np.ascontiguousarray(a_final, dtype=np.float32))
-        persona_dz_mat: np.ndarray | None = None
+        af_f32 = a_final if (a_final.dtype == np.float32 and a_final.flags.c_contiguous) else np.ascontiguousarray(a_final, dtype=np.float32)
+        af_t_all = torch.from_numpy(af_f32)
+        sub12_rows: list[list[float]] | None = None
+        bars_rows: list[tuple[float, float, float]] | None = None
+        fused_fc1_a_proj: torch.Tensor | None = None
+        if (not in_combat) and (k_str in v_12clusters_map) and a_final.shape[1] == int(v_12clusters_map[k_str].shape[0]):
+            with torch.no_grad():
+                if k_str in v_12_plus_fc1_map and len(legal_unbanned) >= 2 and comp_idx >= 0:
+                    fused_out = af_t_all @ v_12_plus_fc1_map[k_str]
+                    sub12_rows = fused_out[:, :12].tolist()
+                    fused_fc1_a_proj = fused_out[:, 12:]
+                else:
+                    sub12_rows = (af_t_all @ v_12clusters_map[k_str]).tolist()
+            bars_rows = [
+                (
+                    srow[0] + srow[1] + srow[2] + srow[3],
+                    srow[4] + srow[5] + srow[6] + srow[7],
+                    srow[8] + srow[9] + srow[10] + srow[11],
+                )
+                for srow in sub12_rows
+            ]
+
         ledger_out: dict[str, Any]
         if in_combat:
             ledger_out = {"available": False, "reason": "combat_frame"}
-        elif k_str not in v_3bars_map:
+        elif k_str not in v_3bars_map or sub12_rows is None or bars_rows is None:
             ledger_out = {"available": False, "reason": "unsupported_screen_kind"}
         elif len(legal_unbanned) < 2 or comp_idx < 0:
             ledger_out = {"available": False, "reason": "single_legal_action"}
         else:
-            with torch.no_grad():
-                if k_str in v_comb_map and a_final.shape[1] == int(v_comb_map[k_str].shape[0]):
-                    comb_np = (af_t_all @ v_comb_map[k_str]).numpy()
-                    bars_all = comb_np[:, :3].astype(np.float64)
-                    persona_dz_mat = comb_np[:, 3:]
-                else:
-                    bars_all = (af_t_all @ v_3bars_map[k_str]).numpy().astype(np.float64)
-            mlp_res_all = self._eval_res_mlp_potentials(
-                bundle["pc_res_mlp"], a_final, h_final_0, kind_to_idx[k_str], af_t_pre=af_t_all
-            )
-            exact_res_all = z_raw - np.sum(bars_all, axis=1)
+            if fused_fc1_a_proj is not None and res_mlp_cfg is not None and "fc1_w_h" in res_mlp_cfg:
+                with torch.no_grad():
+                    h0_f32 = h_final_0 if (h_final_0.dtype == np.float32 and h_final_0.flags.c_contiguous) else np.ascontiguousarray(h_final_0, dtype=np.float32)
+                    ctx_bias = torch.mv(res_mlp_cfg["fc1_w_h"], torch.from_numpy(h0_f32)) + res_mlp_cfg["fc1_ke_b"][int(kind_to_idx[k_str])]
+                    mlp_res_list: list[float] = (
+                        torch.nn.functional.gelu(fused_fc1_a_proj + ctx_bias.unsqueeze(0)) @ res_mlp_cfg["fc2_w"]
+                    ).tolist()
+            else:
+                mlp_res_list = self._eval_res_mlp_potentials(
+                    res_mlp_cfg, af_f32, h_final_0, kind_to_idx[k_str], af_t_pre=af_t_all
+                ).tolist()
+            exact_res_list = [
+                z_raw_list[ai] - (bars_rows[ai][0] + bars_rows[ai][1] + bars_rows[ai][2])
+                for ai in range(n_act)
+            ]
+            sc_labels = _SUBCLUSTER_LABELS_EN if is_en else _SUBCLUSTER_LABELS_ZH
+
+            def _build_sub_drivers_for_pair(ia: int, ib: int) -> tuple[dict[str, float], dict[str, list[dict[str, Any]]]]:
+                assert sub12_rows is not None
+                sa, sb = sub12_rows[ia], sub12_rows[ib]
+                d_sub = [sa[ci] - sb[ci] for ci in range(12)]
+                sub_map: dict[str, float] = dict(zip(_SUBCLUSTER_KEYS, d_sub))
+                drivers_by_bar: dict[str, list[dict[str, Any]]] = {}
+                for bar_key, (c_lo, _c_hi) in _BAR_TO_SUBCLUSTER_RANGE.items():
+                    v0, v1, v2, v3 = abs(d_sub[c_lo]), abs(d_sub[c_lo + 1]), abs(d_sub[c_lo + 2]), abs(d_sub[c_lo + 3])
+                    denom_abs = v0 + v1 + v2 + v3
+                    inv_denom = 1.0 / (denom_abs if denom_abs > 1e-12 else 1e-12)
+                    cands_bar = sorted(
+                        (c_lo, c_lo + 1, c_lo + 2, c_lo + 3),
+                        key=lambda ci: (-abs(d_sub[ci]), _SUBCLUSTER_KEYS[ci]),
+                    )
+                    top_drvs: list[dict[str, Any]] = []
+                    for ci in cands_bar[:3]:
+                        dv = d_sub[ci]
+                        if abs(dv) < 1e-6:
+                            continue
+                        top_drvs.append(
+                            {
+                                "idx": ci,
+                                "key": _SUBCLUSTER_KEYS[ci],
+                                "label": sc_labels[ci],
+                                "delta": round(dv, 5),
+                                "share_of_bar": round(abs(dv) * inv_denom, 4),
+                            }
+                        )
+                    drivers_by_bar[bar_key] = top_drvs
+                return sub_map, drivers_by_bar
 
             def _pair_dict(ia: int, ib: int) -> dict[str, Any]:
-                d_syn = float(bars_all[ia, 0] - bars_all[ib, 0])
-                d_sh = float(bars_all[ia, 1] - bars_all[ib, 1])
-                d_lg = float(bars_all[ia, 2] - bars_all[ib, 2])
-                d_res = float(exact_res_all[ia] - exact_res_all[ib])
-                d_mlp = float(mlp_res_all[ia] - mlp_res_all[ib])
-                d_tot = float(z_raw[ia] - z_raw[ib])
-                bar_entries = [
+                assert bars_rows is not None
+                ba, bb = bars_rows[ia], bars_rows[ib]
+                d_syn = ba[0] - bb[0]
+                d_sh = ba[1] - bb[1]
+                d_lg = ba[2] - bb[2]
+                d_res = exact_res_list[ia] - exact_res_list[ib]
+                d_mlp = mlp_res_list[ia] - mlp_res_list[ib]
+                d_tot = z_raw_list[ia] - z_raw_list[ib]
+                sub_map, sub_drivers = _build_sub_drivers_for_pair(ia, ib)
+                bar_entries = (
                     ("synergy_mech", "配合与机制", "Synergy & Mech", d_syn),
                     ("short_term_risk", "短期风险", "Short-Term Risk", d_sh),
                     ("long_term_boss", "长期Boss", "Endgame Boss", d_lg),
                     ("residual", "直觉残差", "Intuition Residual", d_res),
-                ]
+                )
                 dom_key, dom_zh, dom_en, dom_val = max(bar_entries, key=lambda t: abs(t[3]))
                 return {
-                    "action_a_idx": int(ia),
-                    "action_a_label": _lbl(ia),
-                    "action_b_idx": int(ib),
-                    "action_b_label": _lbl(ib),
+                    "action_a_idx": ia,
+                    "action_a_label": act_lbls[ia],
+                    "action_b_idx": ib,
+                    "action_b_label": act_lbls[ib],
                     "delta_logit": round(d_tot, 5),
                     "bars": {
                         "synergy_mech": round(d_syn, 5),
@@ -2009,6 +2792,8 @@ class WhiteboxSlot3Manager:
                         "long_term_boss": round(d_lg, 5),
                         "residual": round(d_res, 5),
                     },
+                    "sub_clusters": sub_map,
+                    "sub_drivers": sub_drivers,
                     "pcbm_mlp_residual": round(d_mlp, 5),
                     "pcbm_pred_margin": round(d_syn + d_sh + d_lg + d_mlp, 5),
                     "dominant_bar_key": dom_key,
@@ -2019,54 +2804,57 @@ class WhiteboxSlot3Manager:
             pair_obj = _pair_dict(top_idx, comp_idx)
             pathway_obj = self._compute_gl8_pathway_pair(
                 head_info=head_info,
-                a_final=a_final,
+                a_final=af_f32,
                 refs_3d=refs_3d,
                 act_refs_out=act_refs_out,
                 idx_a=top_idx,
                 idx_b=comp_idx,
-                true_margin_known=float(z_raw[top_idx] - z_raw[comp_idx]),
+                true_margin_known=z_raw_list[top_idx] - z_raw_list[comp_idx],
+                af_t_pre=af_t_all,
             )
-            action_pots: list[dict[str, Any]] = []
-            for ai in ordered_cands[:40]:
-                action_pots.append(
-                    {
-                        "action_idx": int(ai),
-                        "label": _lbl(ai),
-                        "logit": round(float(z_raw[ai]), 5),
-                        "synergy_mech": round(float(bars_all[ai, 0]), 5),
-                        "short_term_risk": round(float(bars_all[ai, 1]), 5),
-                        "long_term_boss": round(float(bars_all[ai, 2]), 5),
-                        "residual": round(float(exact_res_all[ai]), 5),
-                        "pcbm_mlp_residual": round(float(mlp_res_all[ai]), 5),
-                    }
-                )
+            action_pots: list[dict[str, Any]] = [
+                {
+                    "action_idx": ai,
+                    "label": act_lbls[ai],
+                    "logit": z_raw_list[ai],
+                    "synergy_mech": bars_rows[ai][0],
+                    "short_term_risk": bars_rows[ai][1],
+                    "long_term_boss": bars_rows[ai][2],
+                    "residual": exact_res_list[ai],
+                    "pcbm_mlp_residual": mlp_res_list[ai],
+                    "sub_clusters": sub12_rows[ai],
+                }
+                for ai in ordered_cands[:40]
+            ]
             ledger_out = {
                 "available": True,
                 "screen_kind": k_str,
-                "top_action_idx": int(top_idx),
-                "runner_up_action_idx": int(runner_up_idx),
-                "compare_action_idx": int(comp_idx),
+                "top_action_idx": top_idx,
+                "runner_up_action_idx": runner_up_idx,
+                "compare_action_idx": comp_idx,
+                "sub_cluster_meta": _SUBCLUSTER_META_EN if is_en else _SUBCLUSTER_META_ZH,
                 "pair": pair_obj,
                 "pathway": pathway_obj,
                 "action_potentials": action_pots,
             }
 
-        # 2) Read-Only 4-Persona Comparison (T12 persona_presets_<CHAR>.json, affects_gameplay == False)
-        z_leg_base = np.asarray([float(z_raw[ai]) for ai in legal_unbanned], dtype=np.float64)
-        z_max_b = float(np.max(z_leg_base))
-        exp_b = np.exp(np.clip(z_leg_base - z_max_b, -60.0, 0.0))
-        probs_base = exp_b / max(1e-12, float(np.sum(exp_b)))
-        rank_order_base = np.argsort(-z_leg_base)
-        base_prob_by_act = {ai: float(probs_base[pos]) for pos, ai in enumerate(legal_unbanned)}
-        raw_bal_top_idx = int(legal_unbanned[int(rank_order_base[0])])
-        bal_eff_top_idx = int(top_idx) if (top_idx != raw_bal_top_idx and top_idx in base_prob_by_act) else raw_bal_top_idx
-
-        if persona_dz_mat is None and persona_w_mat.shape[1] > 0 and a_final.shape[1] == int(persona_w_mat.shape[0]):
-            with torch.no_grad():
-                persona_dz_mat = (af_t_all @ persona_w_mat).numpy()
+        # 2) W2-01 Self-Consistent Read-Only Persona Comparison (affects_gameplay == False):
+        #    z_i^(p) = z_raw,i + (gamma_syn - 1)*phi_syn,i + (gamma_short - 1)*phi_short,i + (gamma_long - 1)*phi_long,i
+        _exp = math.exp
+        n_leg = len(legal_unbanned)
+        z_leg_base = [z_raw_list[ai] for ai in legal_unbanned]
+        z_max_b = max(z_leg_base)
+        exp_b = [_exp(-60.0 if (zv - z_max_b) < -60.0 else (zv - z_max_b)) for zv in z_leg_base]
+        sum_exp_b = sum(exp_b)
+        inv_sum_b = 1.0 / (sum_exp_b if sum_exp_b > 1e-12 else 1e-12)
+        probs_base = [ev * inv_sum_b for ev in exp_b]
+        rank_order_base = sorted(range(n_leg), key=lambda pos: (-z_leg_base[pos], pos))
+        base_prob_by_act = {legal_unbanned[pos]: probs_base[pos] for pos in range(n_leg)}
+        raw_bal_top_idx = legal_unbanned[rank_order_base[0]]
+        bal_eff_top_idx = top_idx if (top_idx != raw_bal_top_idx and top_idx in base_prob_by_act) else raw_bal_top_idx
 
         personas_list: list[dict[str, Any]] = []
-        for p_idx, p_entry in enumerate(bundle["compiled_personas"]):
+        for p_entry in bundle["compiled_personas"]:
             pkey = p_entry["key"]
             p_lbl = p_entry["label_en"] if is_en else p_entry["label_zh"]
             req_ooc = p_entry["require_out_of_combat"]
@@ -2074,12 +2862,24 @@ class WhiteboxSlot3Manager:
             is_app = (pkey == "balanced_v22") or (
                 (not req_ooc or not in_combat) and (not app_kinds or k_str in app_kinds)
             )
-            alpha = float(p_entry["action_alpha"])
-            w_vec = p_entry["w_vec"]
-            has_steer = bool(
-                is_app and alpha != 0.0 and isinstance(w_vec, torch.Tensor) and w_vec.shape[0] == a_final.shape[1]
-            )
+            eff_bm = (p_entry["bar_multipliers_by_kind"].get(k_str) or p_entry["bar_multipliers"]) if is_app else {
+                "synergy_mech": 1.0,
+                "short_term_risk": 1.0,
+                "long_term_boss": 1.0,
+                "residual": 1.0,
+            }
+            g_syn = float(eff_bm["synergy_mech"])
+            g_sh = float(eff_bm["short_term_risk"])
+            g_lg = float(eff_bm["long_term_boss"])
+            dg_syn = g_syn - 1.0
+            dg_sh = g_sh - 1.0
+            dg_lg = g_lg - 1.0
 
+            has_concept_reweight = bool(
+                is_app
+                and bars_rows is not None
+                and (abs(dg_syn) > 1e-12 or abs(dg_sh) > 1e-12 or abs(dg_lg) > 1e-12)
+            )
             has_guard_delta = bool(
                 is_app
                 and guardrail_logit_deltas
@@ -2088,52 +2888,58 @@ class WhiteboxSlot3Manager:
                     or (in_combat and p_entry.get("enable_combat_micro"))
                 )
             )
-            if has_steer or has_guard_delta:
-                if has_steer:
-                    if persona_dz_mat is not None and p_idx < persona_dz_mat.shape[1]:
-                        dz_all = persona_dz_mat[:, p_idx]
-                    else:
-                        with torch.no_grad():
-                            dz_all = ((af_t_all @ w_vec) * float(alpha)).numpy()
-                else:
-                    dz_all = None
+            if has_concept_reweight or has_guard_delta:
                 g_map = guardrail_logit_deltas if has_guard_delta else None
-                z_leg_p = np.asarray(
-                    [
-                        float(z_raw[ai])
-                        + (0.0 if dz_all is None else float(dz_all[ai]))
-                        + (0.0 if g_map is None else float(g_map.get(ai, 0.0)))
-                        for ai in legal_unbanned
-                    ],
-                    dtype=np.float64,
-                )
-                z_max_p = float(np.max(z_leg_p))
-                exp_p = np.exp(np.clip(z_leg_p - z_max_p, -60.0, 0.0))
-                probs_p = exp_p / max(1e-12, float(np.sum(exp_p)))
-                rank_order = np.argsort(-z_leg_p)
-                p_top_pos = int(rank_order[0])
-                p_top_ai = int(legal_unbanned[p_top_pos])
-                p_top_prob = float(probs_p[p_top_pos])
+                if has_concept_reweight and bars_rows is not None:
+                    if g_map is None:
+                        z_leg_p = [
+                            z_raw_list[ai]
+                            + dg_syn * bars_rows[ai][0]
+                            + dg_sh * bars_rows[ai][1]
+                            + dg_lg * bars_rows[ai][2]
+                            for ai in legal_unbanned
+                        ]
+                    else:
+                        z_leg_p = [
+                            z_raw_list[ai]
+                            + dg_syn * bars_rows[ai][0]
+                            + dg_sh * bars_rows[ai][1]
+                            + dg_lg * bars_rows[ai][2]
+                            + float(g_map.get(ai, 0.0))
+                            for ai in legal_unbanned
+                        ]
+                else:
+                    assert g_map is not None
+                    z_leg_p = [z_raw_list[ai] + float(g_map.get(ai, 0.0)) for ai in legal_unbanned]
+                z_max_p = max(z_leg_p)
+                exp_p = [_exp(-60.0 if (zv - z_max_p) < -60.0 else (zv - z_max_p)) for zv in z_leg_p]
+                sum_exp_p = sum(exp_p)
+                inv_sum_p = 1.0 / (sum_exp_p if sum_exp_p > 1e-12 else 1e-12)
+                probs_p = [ev * inv_sum_p for ev in exp_p]
+                rank_order = sorted(range(n_leg), key=lambda pos: (-z_leg_p[pos], pos))
+                p_top_pos = rank_order[0]
+                p_top_ai = legal_unbanned[p_top_pos]
+                p_top_prob = probs_p[p_top_pos]
             else:
+                z_leg_p = z_leg_base
                 probs_p = probs_base
                 rank_order = rank_order_base
                 p_top_ai = bal_eff_top_idx
-                p_top_prob = float(base_prob_by_act.get(bal_eff_top_idx, float(probs_base[int(rank_order_base[0])])))
+                p_top_prob = base_prob_by_act.get(bal_eff_top_idx, probs_base[rank_order_base[0]])
 
             shifted = bool(pkey != "balanced_v22" and is_app and p_top_ai != bal_eff_top_idx)
-            top_cands_p: list[dict[str, Any]] = []
-            for r_pos in rank_order[:3].tolist():
-                cai = int(legal_unbanned[int(r_pos)])
-                cprob = float(probs_p[int(r_pos)])
-                top_cands_p.append(
-                    {
-                        "action_idx": cai,
-                        "label": _lbl(cai),
-                        "prob": round(cprob, 4),
-                        "delta_prob": round(cprob - base_prob_by_act.get(cai, 0.0), 4),
-                    }
-                )
+            top_cands_p: list[dict[str, Any]] = [
+                {
+                    "action_idx": legal_unbanned[r_pos],
+                    "label": act_lbls[legal_unbanned[r_pos]],
+                    "logit": z_leg_p[r_pos],
+                    "prob": round(probs_p[r_pos], 4),
+                    "delta_prob": round(probs_p[r_pos] - base_prob_by_act[legal_unbanned[r_pos]], 4),
+                }
+                for r_pos in rank_order[:4]
+            ]
 
+            p_top_lbl = act_lbls[p_top_ai]
             if not is_app:
                 scope_note = (
                     "Inactive on this screen (preserves Balanced v2.2)."
@@ -2142,15 +2948,15 @@ class WhiteboxSlot3Manager:
                 )
             elif shifted:
                 scope_note = (
-                    f"Shifts #1 to {_lbl(p_top_ai)} ({p_top_prob * 100.0:.0f}%)."
+                    f"Shifts #1 to {p_top_lbl} ({p_top_prob * 100.0:.0f}%)."
                     if is_en
-                    else f"视角改选：首选转为 {_lbl(p_top_ai)}（{p_top_prob * 100.0:.0f}%）。"
+                    else f"视角改选：首选转为 {p_top_lbl}（{p_top_prob * 100.0:.0f}%）。"
                 )
             else:
                 scope_note = (
-                    f"Agrees with #1 {_lbl(p_top_ai)} ({p_top_prob * 100.0:.0f}%)."
+                    f"Agrees with #1 {p_top_lbl} ({p_top_prob * 100.0:.0f}%)."
                     if is_en
-                    else f"与原版首选一致：{_lbl(p_top_ai)}（{p_top_prob * 100.0:.0f}%）。"
+                    else f"与原版首选一致：{p_top_lbl}（{p_top_prob * 100.0:.0f}%）。"
                 )
 
             personas_list.append(
@@ -2159,10 +2965,15 @@ class WhiteboxSlot3Manager:
                     "label": p_lbl,
                     "applicable": bool(is_app),
                     "top_action_idx": p_top_ai,
-                    "top_label": _lbl(p_top_ai),
+                    "top_label": p_top_lbl,
                     "top_prob": round(p_top_prob, 4),
                     "shifted_from_balanced": shifted,
-                    "bar_multipliers": {k: round(float(v), 3) for k, v in p_entry["bar_multipliers"].items()},
+                    "bar_multipliers": {
+                        "synergy_mech": g_syn,
+                        "short_term_risk": g_sh,
+                        "long_term_boss": g_lg,
+                        "residual": 1.0,
+                    },
                     "note": scope_note,
                     "candidates": top_cands_p,
                 }
@@ -2189,6 +3000,8 @@ class WhiteboxSlot3Manager:
         pol_res: dict[str, Any] | None,
         lang: str = "zh",
         max_strip_badges: int = 2,
+        state: dict[str, Any] | None = None,
+        eligible_archetype_ids: set[str] | frozenset[str] | None = None,
     ) -> dict[str, Any] | None:
         """Evaluate ``wb_val F1 >= 0.80`` TopK SAE residual-stream state indicators in ``< 0.05 ms`` (T17).
 
@@ -2229,41 +3042,144 @@ class WhiteboxSlot3Manager:
         if not bool(np.all(np.isfinite(h0_f32))):
             return None
 
-        pre_sub = np.maximum(np.float32(0.0), (h0_f32 - b_pre) @ w_enc_T + b_enc).tolist()
+        pre_sub_np = np.maximum(np.float32(0.0), (h0_f32 - b_pre) @ w_enc_T + b_enc)
         cap_n = max(0, min(2, int(max_strip_badges)))
 
-        scored: list[tuple[tuple[int, float, float, str], dict[str, Any]]] = []
-        for ind in compiled_inds:
-            act_val = float(pre_sub[ind["sub_pos"]])
-            tau = float(ind["threshold"])
-            if not math.isfinite(act_val) or act_val <= 0.0 or act_val < tau:
-                continue
-            conf_ratio = act_val / max(1e-6, tau)
-            tsrc = ind["target_source"]
-            if tsrc == "internal_model_belief":
-                src_lbl = "Internal Belief" if is_en else "内部信念"
-                src_prio = 0
+        # P1-03 & P2-1 consistency guard: when state or eligible_archetype_ids is supplied, enforce exact parity
+        # with `evaluate_archetype_and_relic_resonance` (requiring >= 1 core non-basic card AND Top-2 cutoff!).
+        arch_allow_set: set[str] | frozenset[str] | None = eligible_archetype_ids
+        if arch_allow_set is None and isinstance(state, dict) and "deck" in state:
+            compiled_archs_s: list[dict[str, Any]] = bundle.get("compiled_archetypes") or []
+            if compiled_archs_s:
+                owned_cc: dict[str, int] = {}
+                for e in (state.get("deck") or ()):
+                    if e:
+                        cnt_e = int(e[3]) if len(e) > 3 else 1
+                        if cnt_e > 0:
+                            cnm_e = str(e[0])
+                            owned_cc[cnm_e] = owned_cc.get(cnm_e, 0) + cnt_e
+                owned_ns_rel: list[str] = []
+                relic_idx_s: dict[str, dict[str, Any]] = bundle.get("relic_causal_index") or {}
+                cat_rm_s: dict[str, dict[str, Any]] = bundle.get("cat_relic_meta") or {}
+                seen_rs: set[str] = set()
+                for re_it in (state.get("relics") or ()):
+                    if re_it:
+                        rid_e = str(re_it[0])
+                        if rid_e and rid_e not in seen_rs and rid_e not in RELIC_EXCLUDED_SINGLEPLAYER_IDS:
+                            seen_rs.add(rid_e)
+                            ri_s = relic_idx_s.get(rid_e)
+                            st_s = str(ri_s["source_tag"]) if ri_s is not None else classify_relic_dual_tags(rid_e, cat_rm_s.get(rid_e))[0]
+                            if st_s != "starter":
+                                owned_ns_rel.append(rid_e)
+                pre_sub_l = pre_sub_np.tolist()
+                sc_list: list[tuple[float, float, str]] = []
+                for arch_s in compiled_archs_s:
+                    cw_s: dict[str, float] = arch_s["card_weights"]
+                    rw_s: dict[str, float] = arch_s["relic_weights"]
+                    raw_dsc = 0.0
+                    has_cc = False
+                    for c_k, cnt_k in owned_cc.items():
+                        w_ck = cw_s.get(c_k, 0.0)
+                        if w_ck > 0.0:
+                            raw_dsc += (1.0 if cnt_k <= 1 else (1.5 if cnt_k == 2 else 2.0)) * w_ck
+                            if w_ck >= 0.18:
+                                has_cc = True
+                    if not has_cc or raw_dsc <= 0.0:
+                        continue
+                    for r_k in owned_ns_rel:
+                        w_rk = rw_s.get(r_k, 0.0)
+                        if w_rk > 0.0:
+                            raw_dsc += w_rk
+                    dk_s = min(1.0, max(0.0, raw_dsc / arch_s["deck_norm_scale"]))
+                    if arch_s["sub_positions"]:
+                        raw_ss = float(arch_s["sae_bias"])
+                        for sp_i, sw_i in zip(arch_s["sub_positions"], arch_s["sub_weights"]):
+                            raw_ss += float(sw_i) * float(pre_sub_l[sp_i])
+                        sae_s = min(1.0, max(0.0, raw_ss / arch_s["sae_norm_scale"]))
+                        c01_s = 0.55 * sae_s + 0.45 * dk_s
+                    else:
+                        c01_s = dk_s
+                    sc_list.append((c01_s, dk_s, str(arch_s["archetype_id"])))
+                sc_list.sort(key=lambda t: (-t[0], -t[1], t[2]))
+                picked_aids: list[str] = []
+                if sc_list and sc_list[0][0] >= 0.16:
+                    for c01_s, _dks, aid_s in sc_list[:2]:
+                        if c01_s < 0.12 and len(picked_aids) >= 1:
+                            break
+                        picked_aids.append(aid_s)
+                arch_allow_set = frozenset(picked_aids)
             else:
-                src_lbl = "State Latent" if is_en else "局面表征"
-                src_prio = 1
-            item = {
-                "concept_id": ind["concept_id"],
-                "label": ind["name_en"] if is_en else ind["name_zh"],
-                "name_zh": ind["name_zh"],
-                "name_en": ind["name_en"],
-                "target_source": tsrc,
-                "source_label": src_lbl,
-                "strip_badge_candidate": bool(ind["strip_badge_candidate"]),
-                "latent_idx": int(ind["latent_idx"]),
-                "activation": round(act_val, 5),
-                "threshold": round(tau, 5),
-                "confidence_ratio": round(conf_ratio, 3),
-                "wb_val_f1": round(float(ind["wb_val_f1"]), 4),
-                "topk32_wb_val_f1": round(float(ind["topk32_wb_val_f1"]), 4),
-                "probe_wb_val_f1": round(float(ind["probe_wb_val_f1"]), 4),
-            }
-            sort_key = (src_prio, -conf_ratio, -float(ind["wb_val_f1"]), str(ind["concept_id"]))
-            scored.append((sort_key, item))
+                arch_allow_set = frozenset()
+
+        scored: list[tuple[tuple[int, float, float, str], dict[str, Any]]] = []
+        sae_ind_fast = bundle.get("sae_ind_fast")
+        if sae_ind_fast is not None and len(compiled_inds) > 0:
+            ind_w_T, ind_bias, ind_taus, ind_prios, ind_neg_f1s, ind_cids, tmpls_zh, tmpls_en = sae_ind_fast
+            acts_list = (pre_sub_np.astype(np.float64) @ ind_w_T + ind_bias).tolist()
+            tmpls = tmpls_en if is_en else tmpls_zh
+            for act_val, tau, src_prio, neg_f1, cid_s, tmpl in zip(
+                acts_list, ind_taus, ind_prios, ind_neg_f1s, ind_cids, tmpls
+            ):
+                if act_val <= 0.0 or act_val < tau or not math.isfinite(act_val):
+                    continue
+                if arch_allow_set is not None and tmpl["target_source"] == "archetype_subspace" and cid_s not in arch_allow_set:
+                    continue
+                conf_ratio = act_val / (tau if tau > 1e-6 else 1e-6)
+                item = tmpl.copy()
+                item["latent_indices"] = list(tmpl["latent_indices"])
+                item["activation"] = round(act_val, 5)
+                item["confidence_ratio"] = round(conf_ratio, 3)
+                scored.append(((src_prio, -conf_ratio, neg_f1, cid_s), item))
+        else:
+            pre_sub = pre_sub_np.tolist()
+            for ind in compiled_inds:
+                if "sub_positions" in ind and "sub_weights" in ind:
+                    act_val = float(ind.get("bias", 0.0))
+                    for spos_i, sw_i in zip(ind["sub_positions"], ind["sub_weights"]):
+                        act_val += float(sw_i) * float(pre_sub[spos_i])
+                else:
+                    act_val = float(pre_sub[ind["sub_pos"]])
+                tau = float(ind["threshold"])
+                if not math.isfinite(act_val) or act_val <= 0.0 or act_val < tau:
+                    continue
+                tsrc = ind["target_source"]
+                if arch_allow_set is not None and tsrc == "archetype_subspace" and str(ind["concept_id"]) not in arch_allow_set:
+                    continue
+                conf_ratio = act_val / max(1e-6, tau)
+                if tsrc == "internal_model_belief":
+                    src_lbl = "Internal Belief" if is_en else "内部信念"
+                    src_prio = 0
+                elif tsrc == "archetype_subspace":
+                    src_lbl = "Archetype" if is_en else "构筑流派"
+                    src_prio = 0
+                else:
+                    src_lbl = "State Latent" if is_en else "局面表征"
+                    src_prio = 1
+                lat_ids = list(ind.get("latent_indices") or [int(ind["latent_idx"])])
+                item = {
+                    "concept_id": ind["concept_id"],
+                    "label": ind["name_en"] if is_en else ind["name_zh"],
+                    "name_zh": ind["name_zh"],
+                    "name_en": ind["name_en"],
+                    "target_source": tsrc,
+                    "source_label": src_lbl,
+                    "strip_badge_candidate": bool(ind["strip_badge_candidate"]),
+                    "is_multi_latent": bool(ind.get("is_multi_latent", False)),
+                    "k_latents": len(lat_ids),
+                    "latent_idx": int(ind["latent_idx"]),
+                    "latent_indices": lat_ids,
+                    "metric_kind": str(ind.get("metric_kind", "f1")),
+                    "activation": round(act_val, 5),
+                    "threshold": round(tau, 5),
+                    "confidence_ratio": round(conf_ratio, 3),
+                    "wb_val_f1": round(float(ind["wb_val_f1"]), 4),
+                    "wb_val_r2": round(float(ind.get("wb_val_r2", 0.0)), 4),
+                    "wb_val_auroc": round(float(ind.get("wb_val_auroc", 0.0)), 4),
+                    "topk32_wb_val_f1": round(float(ind["topk32_wb_val_f1"]), 4),
+                    "probe_wb_val_f1": round(float(ind["probe_wb_val_f1"]), 4),
+                }
+                sort_key = (src_prio, -conf_ratio, -float(ind["wb_val_f1"]), str(ind["concept_id"]))
+                scored.append((sort_key, item))
 
         scored.sort(key=lambda kv: kv[0])
         active_indicators = [kv[1] for kv in scored]
@@ -2281,6 +3197,511 @@ class WhiteboxSlot3Manager:
             "active_indicators": active_indicators,
             "latency_ms": elapsed_ms,
         }
+
+    def evaluate_archetype_and_relic_resonance(
+        self,
+        *,
+        char_name: str,
+        kind_name: str,
+        frame: Any,
+        state: dict[str, Any],
+        vocab: Any,
+        whitebox_out: dict[str, Any] | None,
+        pol_res: dict[str, Any] | None,
+        radar_eng: Any,
+        cf_candidates: list[dict[str, Any]] | None = None,
+        action_labels: list[str] | None = None,
+        lang: str = "zh",
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """Evaluate W2-02 Archetype Completion (`archetype_eval`) & Bi-Directional Relic Resonance (`relic_eval`).
+
+        Strictly gated on ``whitebox_out["active"] is True`` (returns ``(None, None)`` when Slot 3 is dormant).
+        """
+        if not isinstance(whitebox_out, dict) or not whitebox_out.get("active"):
+            return None, None
+        if not isinstance(pol_res, dict) or not pol_res.get("ok"):
+            return None, None
+
+        t0 = time.perf_counter()
+        ch = str(whitebox_out.get("character") or char_name or state.get("character") or "IRONCLAD").upper()
+        bundle, err = self._get_role_bundle(ch)
+        if bundle is None or err:
+            return None, None
+
+        is_en = str(lang or "zh").lower().startswith("en")
+        card_names: list[str] = bundle["synergy_card_names"]
+        card_to_idx: dict[str, int] = bundle["synergy_card_to_idx"]
+        relic_idx_map: dict[str, dict[str, Any]] = bundle.get("relic_causal_index") or {}
+        cat_relic_meta: dict[str, dict[str, Any]] = bundle.get("cat_relic_meta") or {}
+
+        def _card_disp(cid_s: str) -> str:
+            if radar_eng is not None and hasattr(radar_eng, "card_label"):
+                try:
+                    return str(radar_eng.card_label(cid_s, 0, lang=lang))
+                except Exception:
+                    return cid_s
+            return cid_s
+
+        def _relic_disp(rid_s: str) -> str:
+            if radar_eng is not None and hasattr(radar_eng, "relic_label"):
+                try:
+                    return str(radar_eng.relic_label(rid_s, lang=lang))
+                except Exception:
+                    return rid_s
+            return rid_s
+
+        # 1) Parse owned non-basic cards and owned relics
+        n_pool = len(card_names)
+        cnt_arr = [0] * n_pool
+        owned_card_idxs: list[int] = []
+        owned_card_counts: dict[str, int] = {}
+        for entry in state.get("deck") or ():
+            if entry:
+                cnm = str(entry[0])
+                cnt = int(entry[3]) if len(entry) > 3 else 1
+                if cnt <= 0:
+                    continue
+                ci = card_to_idx.get(cnm)
+                if ci is not None:
+                    if cnt_arr[ci] == 0:
+                        owned_card_idxs.append(ci)
+                    cnt_arr[ci] += cnt
+                    owned_card_counts[cnm] = cnt_arr[ci]
+
+        owned_relic_ids: list[str] = []
+        owned_relic_set: set[str] = set()
+        owned_nonstarter_relics: list[str] = []
+        for r_entry in state.get("relics") or ():
+            if r_entry:
+                rid = str(r_entry[0])
+                if rid and rid not in owned_relic_set and rid not in RELIC_EXCLUDED_SINGLEPLAYER_IDS:
+                    owned_relic_set.add(rid)
+                    owned_relic_ids.append(rid)
+                    rinfo = relic_idx_map.get(rid)
+                    stag = str(rinfo["source_tag"]) if rinfo is not None else classify_relic_dual_tags(rid, cat_relic_meta.get(rid))[0]
+                    if stag != "starter":
+                        owned_nonstarter_relics.append(rid)
+
+        def _copy_wt(cnt_v: int) -> float:
+            return 1.0 if cnt_v <= 1 else (1.5 if cnt_v == 2 else 2.0)
+
+        # 2) Compute SAE pre-activations once if available
+        b_pre: np.ndarray | None = bundle.get("sae_b_pre")
+        w_enc_T: np.ndarray | None = bundle.get("sae_w_enc_T")
+        b_enc: np.ndarray | None = bundle.get("sae_b_enc")
+        wb_cap = pol_res.get("_wb_capture") if isinstance(pol_res.get("_wb_capture"), dict) else {}
+        h0 = wb_cap.get("h_final_0")
+        pre_sub: list[float] | None = None
+        if (
+            b_pre is not None
+            and w_enc_T is not None
+            and b_enc is not None
+            and isinstance(h0, np.ndarray)
+            and h0.ndim == 1
+            and h0.shape[0] == b_pre.shape[0]
+        ):
+            h0_f32 = h0.astype(np.float32, copy=False)
+            if bool(np.all(np.isfinite(h0_f32))):
+                pre_sub = np.maximum(np.float32(0.0), (h0_f32 - b_pre) @ w_enc_T + b_enc).tolist()
+
+        # 3) Archetype Evaluation (`archetype_eval`)
+        compiled_archs: list[dict[str, Any]] = bundle.get("compiled_archetypes") or []
+        is_starter_only = (len(owned_card_idxs) == 0 and len(owned_nonstarter_relics) == 0)
+        top_archs_out: list[dict[str, Any]] = []
+        held_engines_out: list[dict[str, Any]] = []
+        missing_pieces_out: list[dict[str, Any]] = []
+        is_undetermined = is_starter_only
+
+        if not is_starter_only and compiled_archs:
+            scored_archs: list[tuple[float, float, float, dict[str, Any]]] = []
+            for arch in compiled_archs:
+                cw_map: dict[str, float] = arch["card_weights"]
+                rw_map: dict[str, float] = arch["relic_weights"]
+                raw_deck_sc = 0.0
+                has_core_card = False
+                for cnm_o, cnt_o in owned_card_counts.items():
+                    w_c = cw_map.get(cnm_o, 0.0)
+                    if w_c > 0.0:
+                        raw_deck_sc += _copy_wt(cnt_o) * w_c
+                        if w_c >= 0.18:
+                            has_core_card = True
+                for rid_o in owned_nonstarter_relics:
+                    w_r = rw_map.get(rid_o, 0.0)
+                    if w_r > 0.0:
+                        raw_deck_sc += w_r
+                deck_score = min(1.0, max(0.0, raw_deck_sc / arch["deck_norm_scale"]))
+
+                if pre_sub is not None and arch["sub_positions"]:
+                    raw_sae = float(arch["sae_bias"])
+                    for sp_i, sw_i in zip(arch["sub_positions"], arch["sub_weights"]):
+                        raw_sae += float(sw_i) * float(pre_sub[sp_i])
+                    sae_score = min(1.0, max(0.0, raw_sae / arch["sae_norm_scale"]))
+                    # Strict zero-component guard (F-03 & P1-03): require >= 1 owned core non-basic card of the
+                    # archetype (has_core_card), so a 0-archetype-card starter deck + 1 generic relic never false-fires.
+                    comp_01 = (0.55 * sae_score + 0.45 * deck_score) if (raw_deck_sc > 0.0 and has_core_card) else 0.0
+                else:
+                    sae_score = deck_score
+                    comp_01 = deck_score if (raw_deck_sc > 0.0 and has_core_card) else 0.0
+
+                scored_archs.append((comp_01, sae_score, deck_score, arch))
+
+            scored_archs.sort(key=lambda t: (-t[0], -t[2], str(t[3]["archetype_id"])))
+            if not scored_archs or scored_archs[0][0] < 0.16:
+                is_undetermined = True
+            else:
+                for comp_01, sae_sc, dk_sc, arch in scored_archs[:2]:
+                    if comp_01 < 0.12 and len(top_archs_out) >= 1:
+                        break
+                    top_archs_out.append(
+                        {
+                            "archetype_id": arch["archetype_id"],
+                            "label": arch["name_en"] if is_en else arch["name_zh"],
+                            "name_zh": arch["name_zh"],
+                            "name_en": arch["name_en"],
+                            "completion_pct": round(comp_01 * 100.0, 1),
+                            "sae_score": round(sae_sc, 4),
+                            "deck_score": round(dk_sc, 4),
+                            "wb_val_r2": round(float(arch["wb_val_r2"]), 4),
+                            "wb_val_auroc": round(float(arch["wb_val_auroc"]), 4),
+                            "latent_indices": list(arch["latent_indices"]),
+                        }
+                    )
+                lead_archs = [t[3] for t in scored_archs[: max(1, len(top_archs_out))]]
+                # Held core engines (cards + non-starter relics)
+                eng_cands: list[tuple[float, dict[str, Any]]] = []
+                seen_eng: set[tuple[str, str]] = set()
+                for li_a, arch in enumerate(lead_archs):
+                    mult_a = 1.0 if li_a == 0 else 0.65
+                    for cnm_o, cnt_o in owned_card_counts.items():
+                        wc = arch["card_weights"].get(cnm_o, 0.0) * mult_a
+                        if wc >= 0.18 and ("card", cnm_o) not in seen_eng:
+                            seen_eng.add(("card", cnm_o))
+                            eng_cands.append(
+                                (
+                                    wc * _copy_wt(cnt_o),
+                                    {
+                                        "kind": "card",
+                                        "id": cnm_o,
+                                        "display_name": _card_disp(cnm_o) + (f" ×{cnt_o}" if cnt_o > 1 else ""),
+                                        "role_weight": round(wc, 3),
+                                    },
+                                )
+                            )
+                    for rid_o in owned_nonstarter_relics:
+                        wr = arch["relic_weights"].get(rid_o, 0.0) * mult_a
+                        if wr >= 0.18 and ("relic", rid_o) not in seen_eng:
+                            seen_eng.add(("relic", rid_o))
+                            rinfo_o = relic_idx_map.get(rid_o) or {}
+                            stag_o = str(rinfo_o.get("source_tag") or "regular_drop")
+                            scls_o = bool(rinfo_o.get("is_class_exclusive", False))
+                            eng_cands.append(
+                                (
+                                    wr,
+                                    {
+                                        "kind": "relic",
+                                        "id": rid_o,
+                                        "display_name": _relic_disp(rid_o),
+                                        "role_weight": round(wr, 3),
+                                        "source_tag": stag_o,
+                                        "source_label": format_relic_source_label(stag_o, scls_o, is_en=is_en),
+                                    },
+                                )
+                            )
+                eng_cands.sort(key=lambda kv: (-kv[0], kv[1]["id"]))
+                held_engines_out = [kv[1] for kv in eng_cands[:4]]
+
+                # Top-3 missing puzzle pieces (unowned core cards + non-starter aura/macro relics)
+                miss_cands: list[tuple[float, dict[str, Any]]] = []
+                seen_miss: set[tuple[str, str]] = set()
+                for li_a, arch in enumerate(lead_archs):
+                    mult_a = 1.0 if li_a == 0 else 0.60
+                    for cnm_m, wc_m in arch["core_cards_ranked"][:6]:
+                        if cnm_m in owned_card_counts or ("card", cnm_m) in seen_miss:
+                            continue
+                        sc_m = wc_m * mult_a
+                        if sc_m >= 0.20:
+                            seen_miss.add(("card", cnm_m))
+                            miss_cands.append(
+                                (
+                                    sc_m,
+                                    {
+                                        "kind": "card",
+                                        "id": cnm_m,
+                                        "display_name": _card_disp(cnm_m),
+                                        "fit_score": round(sc_m, 3),
+                                    },
+                                )
+                            )
+                    for rid_m, wr_m in arch["core_relics_ranked"][:4]:
+                        if rid_m in owned_relic_set or ("relic", rid_m) in seen_miss:
+                            continue
+                        rinfo_m = relic_idx_map.get(rid_m) or {}
+                        stag_m = str(rinfo_m.get("source_tag") or "regular_drop")
+                        if stag_m == "starter":
+                            continue
+                        scls_m = bool(rinfo_m.get("is_class_exclusive", False))
+                        sc_m = wr_m * mult_a
+                        if sc_m >= 0.22:
+                            seen_miss.add(("relic", rid_m))
+                            miss_cands.append(
+                                (
+                                    sc_m,
+                                    {
+                                        "kind": "relic",
+                                        "id": rid_m,
+                                        "display_name": _relic_disp(rid_m),
+                                        "fit_score": round(sc_m, 3),
+                                        "source_tag": stag_m,
+                                        "source_label": format_relic_source_label(stag_m, scls_m, is_en=is_en),
+                                    },
+                                )
+                            )
+                miss_cands.sort(key=lambda kv: (-kv[0], kv[1]["kind"], kv[1]["id"]))
+                missing_pieces_out = [kv[1] for kv in miss_cands[:3]]
+        else:
+            is_undetermined = True
+
+        if is_starter_only:
+            arch_status = "Undetermined / Starter Deck" if is_en else "流派未定型 / 过渡期"
+            arch_note = (
+                "Starter deck has no archetype bias yet; updates automatically once core cards or build relics are drafted."
+                if is_en
+                else "起手基础牌尚无流派偏向，抓入机制牌或核心遗物后自动评估成型度。"
+            )
+        elif not compiled_archs:
+            arch_status = "Transitional Build" if is_en else "流派过渡期"
+            arch_note = (
+                "Subspace reader on standby; using direct causal card-relic synergy puzzle below."
+                if is_en
+                else "当前处于流派过渡期，请结合下方权重协同拼图观察单卡与遗物联动。"
+            )
+        elif is_undetermined:
+            arch_status = "Undetermined / Transitional" if is_en else "流派未定型 / 过渡期"
+            arch_note = (
+                "Deck is still in early transition (<16% archetype convergence); prioritize survival & flexible value."
+                if is_en
+                else "当前牌组仍处早期过渡（单一流派收敛度 <16%），宜优先兼顾眼前战力与灵活过渡。"
+            )
+        else:
+            arch_status = top_archs_out[0]["label"] if top_archs_out else ("Formed" if is_en else "流派成型中")
+            arch_note = ""
+
+        archetype_eval = {
+            "available": True,
+            "subspace_mounted": len(compiled_archs) > 0,
+            "character": ch,
+            "affects_gameplay": False,
+            "is_undetermined_starter": bool(is_undetermined),
+            "status_label": arch_status,
+            "note": arch_note,
+            "held_nonbasic_cards": len(owned_card_idxs),
+            "held_nonstarter_relics": len(owned_nonstarter_relics),
+            "top_archetypes": top_archs_out,
+            "held_core_engines": held_engines_out,
+            "missing_puzzle_pieces": missing_pieces_out,
+        }
+
+        # 4) Bi-Directional Relic Resonance (`relic_eval`):
+        #    (a) Helper to score any relic against currently held cards
+        def _score_relic_with_deck(rid_q: str) -> dict[str, Any]:
+            rinfo = relic_idx_map.get(rid_q)
+            if rinfo is None:
+                stag_q, scls_q, emode_q = classify_relic_dual_tags(rid_q, cat_relic_meta.get(rid_q))
+                id_prem_q = 0.0
+                dpwin_q = 0.0
+                inst_gain_q = 0.0
+                macro_sc_q = 0.0
+                cvec_q = (bundle.get("synergy_relic_rows") or {}).get(rid_q)
+                is_inst_q = (emode_q == "instant_on_pickup")
+                true_causal_q = False
+            else:
+                stag_q = str(rinfo["source_tag"])
+                scls_q = bool(rinfo["is_class_exclusive"])
+                emode_q = str(rinfo["eval_mode_tag"])
+                is_inst_q = bool(rinfo["is_instant_pickup"])
+                id_prem_q = float(rinfo["intrinsic_id_premium"])
+                dpwin_q = float(rinfo["delta_pwin_logit"])
+                inst_gain_q = float(rinfo["instant_net_gain"])
+                macro_sc_q = float(rinfo["macro_turn_score"])
+                cvec_q = rinfo.get("card_vec_rows")
+                true_causal_q = bool(rinfo.get("has_true_causal", False))
+
+            res_lift = 0.0
+            res_cards: list[tuple[float, str]] = []
+            if (not is_inst_q) and isinstance(cvec_q, list) and len(cvec_q) == n_pool and owned_card_idxs:
+                for ci_o in owned_card_idxs:
+                    val_cr = float(cvec_q[ci_o])
+                    if val_cr > 0.04:
+                        w_cr = _copy_wt(cnt_arr[ci_o]) * val_cr
+                        res_lift += w_cr
+                        res_cards.append((w_cr, card_names[ci_o]))
+                res_cards.sort(key=lambda t: (-t[0], t[1]))
+
+            top_res_cards = [
+                {
+                    "card_id": cnm_r,
+                    "display_name": _card_disp(cnm_r) + (f" ×{owned_card_counts[cnm_r]}" if owned_card_counts.get(cnm_r, 1) > 1 else ""),
+                    "lift": round(l_val, 3),
+                }
+                for l_val, cnm_r in res_cards[:3]
+            ]
+            if is_inst_q:
+                res_sum = (
+                    "Instant on-pickup settlement (evaluated via post-pickup state & ID premium, not empty aura)"
+                    if is_en
+                    else "拾取即刻结算型（按选拿偏置与拾取后状态评估，不计空壳牌组光环）"
+                )
+            elif top_res_cards:
+                sep = ", " if is_en else "、"
+                joined_c = sep.join(f"{rc['display_name']} (+{rc['lift']:.2f})" for rc in top_res_cards[:3])
+                res_sum = f"Resonates w/ held: {joined_c}" if is_en else f"共振已持：{joined_c}"
+            elif emode_q == "macro_rule_economy":
+                res_sum = (
+                    "Out-of-combat route / economy / rest rule effect"
+                    if is_en
+                    else "局外路线 / 商店经济 / 火堆规则增益"
+                )
+            else:
+                res_sum = (
+                    "General combat value (no strong card-specific lock yet)"
+                    if is_en
+                    else "通用战斗增益（当前已持牌暂无特化绑定）"
+                )
+
+            return {
+                "relic_id": rid_q,
+                "display_name": _relic_disp(rid_q),
+                "source_tag": stag_q,
+                "source_label": format_relic_source_label(stag_q, scls_q, is_en=is_en),
+                "is_class_exclusive": scls_q,
+                "eval_mode_tag": emode_q,
+                "eval_mode_label": format_relic_eval_mode_label(emode_q, is_en=is_en),
+                "is_instant_pickup": is_inst_q,
+                "has_true_causal": true_causal_q,
+                "intrinsic_id_premium": round(id_prem_q, 3),
+                "delta_pwin_logit": round(dpwin_q, 4),
+                "instant_net_gain": round(inst_gain_q, 4),
+                "macro_turn_score": round(macro_sc_q, 4),
+                "deck_resonance_lift": round(res_lift, 3),
+                "resonating_cards": top_res_cards,
+                "resonance_summary": res_sum,
+            }
+
+        #    (b) Wishlist Top-3 unowned non-starter resonating relics
+        wishlist_relics: list[dict[str, Any]] = []
+        if owned_card_idxs:
+            cand_w_relics: list[tuple[float, float, str]] = []
+            for rid_w, rinfo_w in relic_idx_map.items():
+                if rid_w in owned_relic_set or rinfo_w["source_tag"] == "starter" or rinfo_w["is_instant_pickup"]:
+                    continue
+                cvec_w = rinfo_w.get("card_vec_rows")
+                if not isinstance(cvec_w, list) or len(cvec_w) != n_pool:
+                    continue
+                rlift_w = 0.0
+                for ci_o in owned_card_idxs:
+                    v_cr = float(cvec_w[ci_o])
+                    if v_cr > 0.04:
+                        rlift_w += _copy_wt(cnt_arr[ci_o]) * v_cr
+                if rlift_w >= 0.25:
+                    cand_w_relics.append((rlift_w, float(rinfo_w.get("intrinsic_id_premium", 0.0)), rid_w))
+            cand_w_relics.sort(key=lambda t: (-t[0], -t[1], t[2]))
+            for _, _, rid_top in cand_w_relics[:3]:
+                wishlist_relics.append(_score_relic_with_deck(rid_top))
+
+        #    (c) Offered candidate relics on SHOP / BUNDLE / EVENT / TREASURE / REWARD
+        offered_relics: list[dict[str, Any]] = []
+        k_upper = str(kind_name or "").upper()
+        if k_upper in _RELIC_OFFER_SCREEN_KINDS:
+            seen_off_rids: set[str] = set()
+            off_specs: list[tuple[str, int, int]] = []  # (relic_id, action_idx, price)
+            labels_list = list(action_labels or ())
+
+            if frame is not None and vocab is not None:
+                try:
+                    acts_t = frame.table(Table.ACTIONS)
+                    opts_t = frame.table(Table.OPTIONS)
+                    rels_t = frame.table(Table.RELICS)
+                    refs_t = frame.table(Table.REFS)
+                    ev_flags = int(frame.gvals[G.EVENT_FLAGS]) if hasattr(frame, "gvals") else 0
+                    for ai_r in range(len(acts_t)):
+                        if int(acts_t[ai_r, ActionCol.VERB]) != int(Verb.CHOOSE_OPTION):
+                            continue
+                        if int(acts_t[ai_r, ActionCol.SRC_TABLE]) != int(Table.OPTIONS):
+                            continue
+                        orow = int(acts_t[ai_r, ActionCol.SRC_ROW])
+                        if not (0 <= orow < len(opts_t)):
+                            continue
+                        oflags = int(opts_t[orow, OptionCol.FLAGS])
+                        if oflags & int(OptionFlag.LOCKED | OptionFlag.LETHAL | OptionFlag.IS_PROCEED):
+                            continue
+                        okind = int(opts_t[orow, OptionCol.KIND])
+                        price_r = max(0, int(opts_t[orow, OptionCol.PRICE]))
+                        rtbl = int(opts_t[orow, OptionCol.REF_TABLE])
+                        rrow = int(opts_t[orow, OptionCol.REF_ROW])
+                        rid_found = ""
+                        if rtbl == int(Table.RELICS) and 0 <= rrow < len(rels_t):
+                            if k_upper != "EVENT" or ((ev_flags & 2) and not (ev_flags & 4)):
+                                rid_found = str(vocab.name("relic", int(rels_t[rrow, RelicCol.RELIC_ID])))
+                        elif okind in (int(OptionKind.TREASURE_RELIC), int(OptionKind.BUNDLE)) or (
+                            k_upper == "BUNDLE"
+                        ):
+                            roff = int(opts_t[orow, OptionCol.REF_OFF])
+                            rcnt = int(opts_t[orow, OptionCol.REF_CNT])
+                            for rf_i in range(max(0, roff), min(len(refs_t), max(0, roff) + max(0, rcnt))):
+                                if int(refs_t[rf_i, RefCol.CATEGORY]) == int(RefCategory.RELIC):
+                                    rid_found = str(vocab.name("relic", int(refs_t[rf_i, RefCol.VOCAB_ID])))
+                                    break
+                        if rid_found and rid_found not in RELIC_EXCLUDED_SINGLEPLAYER_IDS and not rid_found.startswith("<"):
+                            if rid_found not in seen_off_rids:
+                                seen_off_rids.add(rid_found)
+                                off_specs.append((rid_found, ai_r, price_r))
+                    # Also pick up any explicit ItemZone.OFFER rows in Table.RELICS not yet bound to an action
+                    for r_ri in range(len(rels_t)):
+                        if int(rels_t[r_ri, RelicCol.ZONE]) == int(ItemZone.OFFER):
+                            rid_z = str(vocab.name("relic", int(rels_t[r_ri, RelicCol.RELIC_ID])))
+                            if (
+                                rid_z
+                                and rid_z not in seen_off_rids
+                                and rid_z not in RELIC_EXCLUDED_SINGLEPLAYER_IDS
+                                and not rid_z.startswith("<")
+                            ):
+                                seen_off_rids.add(rid_z)
+                                off_specs.append((rid_z, -1, 0))
+                except Exception:
+                    pass
+
+            for cf_c in cf_candidates or ():
+                if isinstance(cf_c, dict) and cf_c.get("edit_kind") == "add_relic":
+                    rid_c = str(cf_c.get("relic_id") or "")
+                    if rid_c and rid_c not in seen_off_rids and rid_c not in RELIC_EXCLUDED_SINGLEPLAYER_IDS:
+                        seen_off_rids.add(rid_c)
+                        off_specs.append((rid_c, int(cf_c.get("action_idx", -1)), int(cf_c.get("price", 0))))
+
+            for rid_off, ai_off, pr_off in off_specs[:8]:
+                scored_r = _score_relic_with_deck(rid_off)
+                scored_r["action_idx"] = int(ai_off)
+                scored_r["action_label"] = (
+                    str(labels_list[ai_off]) if (0 <= ai_off < len(labels_list) and labels_list[ai_off]) else scored_r["display_name"]
+                )
+                scored_r["price"] = int(pr_off)
+                offered_relics.append(scored_r)
+
+        held_tagged = [_score_relic_with_deck(rid_h) for rid_h in owned_nonstarter_relics[:8]]
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 4)
+        archetype_eval["latency_ms"] = elapsed_ms
+        relic_eval = {
+            "available": True,
+            "character": ch,
+            "screen_kind": k_upper,
+            "affects_gameplay": False,
+            "causal_matrix_mounted": bundle.get("relic_synergy_causal") is not None,
+            "catalog_relic_count": len(relic_idx_map),
+            "held_relics": held_tagged,
+            "wishlist_relics": wishlist_relics,
+            "offered_relics": offered_relics,
+            "latency_ms": elapsed_ms,
+        }
+        return archetype_eval, relic_eval
 
     def evaluate_map_pmno_guardrail(
         self,

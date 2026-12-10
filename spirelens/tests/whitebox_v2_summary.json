@@ -1,0 +1,3850 @@
+{
+  "w204_tier12k_audit": {
+    "w204_verified": true,
+    "verified_at_utc": "2026-12-09T16:04:31Z",
+    "manifest_total_runs": 12000,
+    "manifest_overall_win_rate": 0.9059,
+    "total_runs": 12000,
+    "max_fp32_logit_err": 1.5259e-05,
+    "wb_eval_final_mode": "0o400",
+    "wb_eval_final_sha256": "967507b3f46d92def9a6400c2116cb63196a3daf8ad89f15e6267fc5ab86c5c9",
+    "zero_eval_seed_overlap": true,
+    "w205_log_tail": [
+      "[W2-05 SILENT] cards=80 relics=273 (instant_on_pickup=51)",
+      "[W2-05 IRONCLAD] cards=80 relics=273 (instant_on_pickup=51)",
+      "[W2-05 DEFECT] cards=80 relics=273 (instant_on_pickup=51)",
+      "[W2-05 SILENT] selected 200 stratified distinct-run anchors (acts=[71, 71, 71])",
+      "[W2-05 IRONCLAD] selected 200 stratified distinct-run anchors (acts=[71, 71, 71])",
+      "[W2-05 DEFECT] selected 200 stratified distinct-run anchors (acts=[71, 71, 71])"
+    ],
+    "per_char": {
+      "IRONCLAD": {
+        "runs": 2000,
+        "win_rate": 0.908,
+        "macro_frames": 436642,
+        "floor_h0_frames": 94944,
+        "arrival_rows": 177026,
+        "max_fp32_err": 7.629e-06
+      },
+      "SILENT": {
+        "runs": 2000,
+        "win_rate": 0.9295,
+        "macro_frames": 422368,
+        "floor_h0_frames": 95040,
+        "arrival_rows": 176171,
+        "max_fp32_err": 9.537e-06
+      },
+      "DEFECT": {
+        "runs": 2000,
+        "win_rate": 0.947,
+        "macro_frames": 432091,
+        "floor_h0_frames": 96301,
+        "arrival_rows": 180382,
+        "max_fp32_err": 1.5259e-05
+      },
+      "REGENT": {
+        "runs": 2000,
+        "win_rate": 0.924,
+        "macro_frames": 429336,
+        "floor_h0_frames": 95473,
+        "arrival_rows": 178275,
+        "max_fp32_err": 9.537e-06
+      },
+      "NECROBINDER": {
+        "runs": 2000,
+        "win_rate": 0.9045,
+        "macro_frames": 429434,
+        "floor_h0_frames": 94426,
+        "arrival_rows": 176612,
+        "max_fp32_err": 9.537e-06
+      },
+      "FOOL": {
+        "runs": 2000,
+        "win_rate": 0.8225,
+        "macro_frames": 423364,
+        "floor_h0_frames": 92896,
+        "arrival_rows": 173227,
+        "max_fp32_err": 7.629e-06
+      }
+    }
+  },
+  "w205_relic_3track": {
+    "schema": "spirelens_whitebox_v2_w205_relic_and_card_synergy_v1",
+    "created_at_utc": "2026-12-09T22:57:06Z",
+    "roles_present": [
+      "DEFECT",
+      "FOOL",
+      "IRONCLAD",
+      "NECROBINDER",
+      "REGENT",
+      "SILENT"
+    ],
+    "all_6_roles_complete": true,
+    "all_pass_273_relics_gate": true,
+    "all_pass_lt_450kib_gate": true,
+    "wall_seconds_invocation": 361.85,
+    "per_role": {
+      "IRONCLAD": {
+        "role": "IRONCLAD",
+        "anchor_runs_used": 200,
+        "offer_templates_count": 832,
+        "cards_covered": 80,
+        "relics_covered": 273,
+        "instant_on_pickup_count": 74,
+        "aura_combat_deck_count": 152,
+        "macro_rule_economy_count": 47,
+        "source_tag_counts": {
+          "ancient_boss": 101,
+          "event_special": 43,
+          "regular_drop": 96,
+          "shop_exclusive": 26,
+          "starter": 7
+        },
+        "mutated_frames_hash_checked": 288288,
+        "synergy_causal_npz": {
+          "file": "synergy_causal_IRONCLAD.npz",
+          "bytes": 26630,
+          "sha256": "bcc20c593c5b6846a1bf2efd7827c8002ca7c07bd7e397649922aa5ede0e35bc"
+        },
+        "relic_synergy_causal_npz": {
+          "file": "relic_synergy_causal_IRONCLAD.npz",
+          "bytes": 67832,
+          "sha256": "e46aafd562f2d34b5482d946d42012f9a94fc896752705a9173b34e445cbc15b"
+        },
+        "combined_kib": 92.25,
+        "passes_lt_450kib_gate": true,
+        "top_card_relic_synergies": [
+          {
+            "lift": 7.0134,
+            "card": "NOT_YET",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 5.3521,
+            "card": "NOT_YET",
+            "relic": "VELVET_CHOKER",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.8936,
+            "card": "NOT_YET",
+            "relic": "FIDDLE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.7699,
+            "card": "NOT_YET",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.3125,
+            "card": "CINDER",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.222,
+            "card": "HELLRAISER",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.0848,
+            "card": "EXPECT_A_FIGHT",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.0049,
+            "card": "FLAME_BARRIER",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 3.9876,
+            "card": "SECOND_WIND",
+            "relic": "RUNIC_PYRAMID",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 3.9759,
+            "card": "MANGLE",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 3.9422,
+            "card": "STAMPEDE",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 3.8995,
+            "card": "TEAR_ASUNDER",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          }
+        ],
+        "top_instant_pickup_relics": [
+          {
+            "relic": "PANDORAS_BOX",
+            "source_tag": "ancient_boss",
+            "id_premium": 4.2046,
+            "delta_pwin_logit": 0.6579,
+            "instant_net_gain": 1.9701
+          },
+          {
+            "relic": "CLAWS",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.9394,
+            "delta_pwin_logit": 0.456,
+            "instant_net_gain": 1.6535
+          },
+          {
+            "relic": "ASTROLABE",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.3161,
+            "delta_pwin_logit": 0.4221,
+            "instant_net_gain": 1.1185
+          },
+          {
+            "relic": "KALEIDOSCOPE",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.059,
+            "delta_pwin_logit": 0.2701,
+            "instant_net_gain": 0.7359
+          },
+          {
+            "relic": "HEFTY_TABLET",
+            "source_tag": "ancient_boss",
+            "id_premium": -2.7612,
+            "delta_pwin_logit": 0.2489,
+            "instant_net_gain": 0.7068
+          },
+          {
+            "relic": "MANGO",
+            "source_tag": "regular_drop",
+            "id_premium": -1.0177,
+            "delta_pwin_logit": 0.4191,
+            "instant_net_gain": 0.5977
+          },
+          {
+            "relic": "PUNCH_DAGGER",
+            "source_tag": "shop_exclusive",
+            "id_premium": -1.9422,
+            "delta_pwin_logit": 0.0421,
+            "instant_net_gain": 0.5422
+          },
+          {
+            "relic": "PHIAL_HOLSTER",
+            "source_tag": "ancient_boss",
+            "id_premium": 3.221,
+            "delta_pwin_logit": -0.0269,
+            "instant_net_gain": 0.5417
+          }
+        ],
+        "wall_seconds": 111.22
+      },
+      "SILENT": {
+        "role": "SILENT",
+        "anchor_runs_used": 200,
+        "offer_templates_count": 832,
+        "cards_covered": 80,
+        "relics_covered": 273,
+        "instant_on_pickup_count": 74,
+        "aura_combat_deck_count": 152,
+        "macro_rule_economy_count": 47,
+        "source_tag_counts": {
+          "ancient_boss": 101,
+          "event_special": 43,
+          "regular_drop": 96,
+          "shop_exclusive": 26,
+          "starter": 7
+        },
+        "mutated_frames_hash_checked": 287904,
+        "synergy_causal_npz": {
+          "file": "synergy_causal_SILENT.npz",
+          "bytes": 26725,
+          "sha256": "8ed31a2ffd4e52fa06116318703c7202bf77d36cf72d9734c5e6476334a6e08d"
+        },
+        "relic_synergy_causal_npz": {
+          "file": "relic_synergy_causal_SILENT.npz",
+          "bytes": 67879,
+          "sha256": "ff9a824389ce71667010bb3624193afc9b378af518197f4a70846146d9a9e8e8"
+        },
+        "combined_kib": 92.39,
+        "passes_lt_450kib_gate": true,
+        "top_card_relic_synergies": [
+          {
+            "lift": 5.8147,
+            "card": "SIDESTEP",
+            "relic": "IRON_CLUB",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 5.4565,
+            "card": "MALAISE",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.8259,
+            "card": "MALAISE",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.67,
+            "card": "PIERCING_WAIL",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.5275,
+            "card": "OUTBREAK",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.2059,
+            "card": "LEG_SWEEP",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.1115,
+            "card": "AFTERIMAGE",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.1033,
+            "card": "DODGE_AND_ROLL",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 3.9448,
+            "card": "OUTBREAK",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 3.7835,
+            "card": "LEG_SWEEP",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 3.7268,
+            "card": "AFTERIMAGE",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 3.6582,
+            "card": "FOOTWORK",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          }
+        ],
+        "top_instant_pickup_relics": [
+          {
+            "relic": "PANDORAS_BOX",
+            "source_tag": "ancient_boss",
+            "id_premium": 1.4484,
+            "delta_pwin_logit": 1.1954,
+            "instant_net_gain": 2.7511
+          },
+          {
+            "relic": "CLAWS",
+            "source_tag": "ancient_boss",
+            "id_premium": -1.6705,
+            "delta_pwin_logit": 0.6712,
+            "instant_net_gain": 2.2043
+          },
+          {
+            "relic": "ASTROLABE",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.6752,
+            "delta_pwin_logit": 0.8031,
+            "instant_net_gain": 2.1953
+          },
+          {
+            "relic": "HEFTY_TABLET",
+            "source_tag": "ancient_boss",
+            "id_premium": -4.3419,
+            "delta_pwin_logit": 0.4555,
+            "instant_net_gain": 1.1951
+          },
+          {
+            "relic": "PHIAL_HOLSTER",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.0192,
+            "delta_pwin_logit": 0.1379,
+            "instant_net_gain": 0.979
+          },
+          {
+            "relic": "KALEIDOSCOPE",
+            "source_tag": "ancient_boss",
+            "id_premium": -4.1817,
+            "delta_pwin_logit": 0.3308,
+            "instant_net_gain": 0.9512
+          },
+          {
+            "relic": "ALCHEMICAL_COFFER",
+            "source_tag": "ancient_boss",
+            "id_premium": -1.9785,
+            "delta_pwin_logit": 0.1777,
+            "instant_net_gain": 0.9388
+          },
+          {
+            "relic": "ARCHAIC_TOOTH",
+            "source_tag": "ancient_boss",
+            "id_premium": -0.3638,
+            "delta_pwin_logit": 0.4852,
+            "instant_net_gain": 0.7768
+          }
+        ],
+        "wall_seconds": 111.83
+      },
+      "DEFECT": {
+        "role": "DEFECT",
+        "anchor_runs_used": 200,
+        "offer_templates_count": 832,
+        "cards_covered": 80,
+        "relics_covered": 273,
+        "instant_on_pickup_count": 74,
+        "aura_combat_deck_count": 152,
+        "macro_rule_economy_count": 47,
+        "source_tag_counts": {
+          "ancient_boss": 101,
+          "event_special": 43,
+          "regular_drop": 96,
+          "shop_exclusive": 26,
+          "starter": 7
+        },
+        "mutated_frames_hash_checked": 288168,
+        "synergy_causal_npz": {
+          "file": "synergy_causal_DEFECT.npz",
+          "bytes": 26420,
+          "sha256": "7b718ebf46df823e424425dce3972f95847ee86a46a5422a57375457bfae7955"
+        },
+        "relic_synergy_causal_npz": {
+          "file": "relic_synergy_causal_DEFECT.npz",
+          "bytes": 67705,
+          "sha256": "45dc81284b0622112c9fdcee986055d940e6b4abdb54f8cc9acf4c7d3f0601a6"
+        },
+        "combined_kib": 91.92,
+        "passes_lt_450kib_gate": true,
+        "top_card_relic_synergies": [
+          {
+            "lift": 10.1396,
+            "card": "METEOR_STRIKE",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 8.7718,
+            "card": "METEOR_STRIKE",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 5.5497,
+            "card": "CONSUMING_SHADOW",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 5.2254,
+            "card": "SUNDER",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.914,
+            "card": "ALL_FOR_ONE",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.8656,
+            "card": "SYNTHESIS",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.8381,
+            "card": "SUNDER",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.6768,
+            "card": "REFRACT",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.3816,
+            "card": "BUFFER",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.2751,
+            "card": "UPROAR",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.1797,
+            "card": "NULL",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.1686,
+            "card": "TURBO",
+            "relic": "IRON_CLUB",
+            "source_tag": "ancient_boss"
+          }
+        ],
+        "top_instant_pickup_relics": [
+          {
+            "relic": "ALCHEMICAL_COFFER",
+            "source_tag": "ancient_boss",
+            "id_premium": 1.3916,
+            "delta_pwin_logit": 0.6001,
+            "instant_net_gain": 1.6806
+          },
+          {
+            "relic": "PHIAL_HOLSTER",
+            "source_tag": "ancient_boss",
+            "id_premium": 1.1381,
+            "delta_pwin_logit": 0.3052,
+            "instant_net_gain": 1.4645
+          },
+          {
+            "relic": "ASTROLABE",
+            "source_tag": "ancient_boss",
+            "id_premium": 1.4856,
+            "delta_pwin_logit": 0.1591,
+            "instant_net_gain": 1.2459
+          },
+          {
+            "relic": "CAULDRON",
+            "source_tag": "shop_exclusive",
+            "id_premium": 0.1167,
+            "delta_pwin_logit": 0.1352,
+            "instant_net_gain": 0.9391
+          },
+          {
+            "relic": "KIFUDA",
+            "source_tag": "shop_exclusive",
+            "id_premium": 5.212,
+            "delta_pwin_logit": 0.4824,
+            "instant_net_gain": 0.7291
+          },
+          {
+            "relic": "SAND_CASTLE",
+            "source_tag": "ancient_boss",
+            "id_premium": -1.5239,
+            "delta_pwin_logit": 0.2175,
+            "instant_net_gain": 0.714
+          },
+          {
+            "relic": "MANGO",
+            "source_tag": "regular_drop",
+            "id_premium": 0.1981,
+            "delta_pwin_logit": 0.4616,
+            "instant_net_gain": 0.6903
+          },
+          {
+            "relic": "WAR_PAINT",
+            "source_tag": "regular_drop",
+            "id_premium": 0.3503,
+            "delta_pwin_logit": 0.2489,
+            "instant_net_gain": 0.6773
+          }
+        ],
+        "wall_seconds": 126.25
+      },
+      "REGENT": {
+        "role": "REGENT",
+        "anchor_runs_used": 200,
+        "offer_templates_count": 832,
+        "cards_covered": 80,
+        "relics_covered": 273,
+        "instant_on_pickup_count": 74,
+        "aura_combat_deck_count": 152,
+        "macro_rule_economy_count": 47,
+        "source_tag_counts": {
+          "ancient_boss": 101,
+          "event_special": 43,
+          "regular_drop": 96,
+          "shop_exclusive": 26,
+          "starter": 7
+        },
+        "mutated_frames_hash_checked": 166180,
+        "synergy_causal_npz": {
+          "file": "synergy_causal_REGENT.npz",
+          "bytes": 26952,
+          "sha256": "1a2add9c92b5125ffe9d659e03a1073f983173320722e2efe301d5009c3971df"
+        },
+        "relic_synergy_causal_npz": {
+          "file": "relic_synergy_causal_REGENT.npz",
+          "bytes": 68696,
+          "sha256": "2345ff745b1b384de27ece2d2da8f8e26d1c68f4fa9e356b21a3a68f7d86c19f"
+        },
+        "combined_kib": 93.41,
+        "passes_lt_450kib_gate": true,
+        "top_card_relic_synergies": [
+          {
+            "lift": 7.2039,
+            "card": "VOID_FORM",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 5.9319,
+            "card": "KINGLY_KICK",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 5.883,
+            "card": "VOID_FORM",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.8613,
+            "card": "GLITTERSTREAM",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.7392,
+            "card": "HEGEMONY",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.5131,
+            "card": "HEGEMONY",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.4771,
+            "card": "HEIRLOOM_HAMMER",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.4688,
+            "card": "PILLAR_OF_CREATION",
+            "relic": "MUSIC_BOX",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.443,
+            "card": "KNOCKOUT_BLOW",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.2022,
+            "card": "GLITTERSTREAM",
+            "relic": "VELVET_CHOKER",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.1048,
+            "card": "HEAVENLY_DRILL",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 3.8676,
+            "card": "SUPERMASSIVE",
+            "relic": "MUSIC_BOX",
+            "source_tag": "ancient_boss"
+          }
+        ],
+        "top_instant_pickup_relics": [
+          {
+            "relic": "ALCHEMICAL_COFFER",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.7098,
+            "delta_pwin_logit": 0.5684,
+            "instant_net_gain": 1.9013
+          },
+          {
+            "relic": "PHIAL_HOLSTER",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.2557,
+            "delta_pwin_logit": 0.3171,
+            "instant_net_gain": 1.5993
+          },
+          {
+            "relic": "PANDORAS_BOX",
+            "source_tag": "ancient_boss",
+            "id_premium": 2.492,
+            "delta_pwin_logit": 0.3175,
+            "instant_net_gain": 1.5197
+          },
+          {
+            "relic": "ASTROLABE",
+            "source_tag": "ancient_boss",
+            "id_premium": -0.116,
+            "delta_pwin_logit": 0.0838,
+            "instant_net_gain": 1.37
+          },
+          {
+            "relic": "CAULDRON",
+            "source_tag": "shop_exclusive",
+            "id_premium": -0.1737,
+            "delta_pwin_logit": 0.1628,
+            "instant_net_gain": 1.1201
+          },
+          {
+            "relic": "CLAWS",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.5159,
+            "delta_pwin_logit": -0.3403,
+            "instant_net_gain": 1.0351
+          },
+          {
+            "relic": "KIFUDA",
+            "source_tag": "shop_exclusive",
+            "id_premium": 4.6743,
+            "delta_pwin_logit": 0.4924,
+            "instant_net_gain": 0.7329
+          },
+          {
+            "relic": "KALEIDOSCOPE",
+            "source_tag": "ancient_boss",
+            "id_premium": -4.8832,
+            "delta_pwin_logit": -0.0569,
+            "instant_net_gain": 0.6457
+          }
+        ],
+        "wall_seconds": 111.35
+      },
+      "NECROBINDER": {
+        "role": "NECROBINDER",
+        "anchor_runs_used": 200,
+        "offer_templates_count": 832,
+        "cards_covered": 80,
+        "relics_covered": 273,
+        "instant_on_pickup_count": 74,
+        "aura_combat_deck_count": 152,
+        "macro_rule_economy_count": 47,
+        "source_tag_counts": {
+          "ancient_boss": 101,
+          "event_special": 43,
+          "regular_drop": 96,
+          "shop_exclusive": 26,
+          "starter": 7
+        },
+        "mutated_frames_hash_checked": 166312,
+        "synergy_causal_npz": {
+          "file": "synergy_causal_NECROBINDER.npz",
+          "bytes": 26834,
+          "sha256": "caf10ef46a43309310505460df19cc8db982748cb93269104e8ef68a438ef78d"
+        },
+        "relic_synergy_causal_npz": {
+          "file": "relic_synergy_causal_NECROBINDER.npz",
+          "bytes": 68878,
+          "sha256": "93b4a4e2bc66586c3f746aeb909315726046817545cf93d73a8a10ff920885b2"
+        },
+        "combined_kib": 93.47,
+        "passes_lt_450kib_gate": true,
+        "top_card_relic_synergies": [
+          {
+            "lift": 5.5437,
+            "card": "BURY",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.9337,
+            "card": "PAGESTORM",
+            "relic": "GHOST_SEED",
+            "source_tag": "shop_exclusive"
+          },
+          {
+            "lift": 4.7781,
+            "card": "FRIENDSHIP",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.756,
+            "card": "DANSE_MACABRE",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.5046,
+            "card": "SLEIGHT_OF_FLESH",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.5041,
+            "card": "SLEIGHT_OF_FLESH",
+            "relic": "MUMMIFIED_HAND",
+            "source_tag": "regular_drop"
+          },
+          {
+            "lift": 4.2304,
+            "card": "END_OF_DAYS",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.1501,
+            "card": "DANSE_MACABRE",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.1233,
+            "card": "PULL_FROM_BELOW",
+            "relic": "GHOST_SEED",
+            "source_tag": "shop_exclusive"
+          },
+          {
+            "lift": 4.0323,
+            "card": "DANSE_MACABRE",
+            "relic": "VELVET_CHOKER",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 3.9413,
+            "card": "NECRO_MASTERY",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 3.8721,
+            "card": "PULL_FROM_BELOW",
+            "relic": "MUSIC_BOX",
+            "source_tag": "ancient_boss"
+          }
+        ],
+        "top_instant_pickup_relics": [
+          {
+            "relic": "ALCHEMICAL_COFFER",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.5472,
+            "delta_pwin_logit": 0.3784,
+            "instant_net_gain": 1.8324
+          },
+          {
+            "relic": "PANDORAS_BOX",
+            "source_tag": "ancient_boss",
+            "id_premium": 2.5684,
+            "delta_pwin_logit": 0.6077,
+            "instant_net_gain": 1.526
+          },
+          {
+            "relic": "PHIAL_HOLSTER",
+            "source_tag": "ancient_boss",
+            "id_premium": 2.4768,
+            "delta_pwin_logit": 0.2591,
+            "instant_net_gain": 1.515
+          },
+          {
+            "relic": "CLAWS",
+            "source_tag": "ancient_boss",
+            "id_premium": -1.9964,
+            "delta_pwin_logit": 0.2809,
+            "instant_net_gain": 1.4514
+          },
+          {
+            "relic": "ASTROLABE",
+            "source_tag": "ancient_boss",
+            "id_premium": 1.7187,
+            "delta_pwin_logit": 0.3229,
+            "instant_net_gain": 1.2931
+          },
+          {
+            "relic": "CAULDRON",
+            "source_tag": "shop_exclusive",
+            "id_premium": -0.7329,
+            "delta_pwin_logit": 0.065,
+            "instant_net_gain": 0.9131
+          },
+          {
+            "relic": "SAND_CASTLE",
+            "source_tag": "ancient_boss",
+            "id_premium": -1.4326,
+            "delta_pwin_logit": 0.0828,
+            "instant_net_gain": 0.7196
+          },
+          {
+            "relic": "WAR_PAINT",
+            "source_tag": "regular_drop",
+            "id_premium": 0.3899,
+            "delta_pwin_logit": 0.3203,
+            "instant_net_gain": 0.6893
+          }
+        ],
+        "wall_seconds": 113.8
+      },
+      "FOOL": {
+        "role": "FOOL",
+        "anchor_runs_used": 200,
+        "offer_templates_count": 832,
+        "cards_covered": 80,
+        "relics_covered": 273,
+        "instant_on_pickup_count": 74,
+        "aura_combat_deck_count": 152,
+        "macro_rule_economy_count": 47,
+        "source_tag_counts": {
+          "ancient_boss": 101,
+          "event_special": 43,
+          "regular_drop": 96,
+          "shop_exclusive": 26,
+          "starter": 7
+        },
+        "mutated_frames_hash_checked": 166480,
+        "synergy_causal_npz": {
+          "file": "synergy_causal_FOOL.npz",
+          "bytes": 26497,
+          "sha256": "da91672937e7bc5217561eebbe80ee1ca084b3a3ed90688aa04300b78e584083"
+        },
+        "relic_synergy_causal_npz": {
+          "file": "relic_synergy_causal_FOOL.npz",
+          "bytes": 66560,
+          "sha256": "59ada50114914d6fac15c71d9080ac9e142ffb0dd7dbcd466ecadca85fc9abe8"
+        },
+        "combined_kib": 90.88,
+        "passes_lt_450kib_gate": true,
+        "top_card_relic_synergies": [
+          {
+            "lift": 6.7227,
+            "card": "CODA",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 5.1932,
+            "card": "CODA",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.7583,
+            "card": "WAH_BLAST",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 4.5208,
+            "card": "WAH_BLAST",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 4.0116,
+            "card": "VITRIOL",
+            "relic": "FERTILIZER",
+            "source_tag": "regular_drop"
+          },
+          {
+            "lift": 3.7988,
+            "card": "TWIN_SHOT",
+            "relic": "THUMBSCREW",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 3.5093,
+            "card": "EXPLOSIVE_ARROWS",
+            "relic": "GAME_PIECE",
+            "source_tag": "regular_drop"
+          },
+          {
+            "lift": 3.4925,
+            "card": "EPIC_RETRIEVAL",
+            "relic": "SNECKO_EYE",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 3.1683,
+            "card": "EPIC_RETRIEVAL",
+            "relic": "RUNIC_PYRAMID",
+            "source_tag": "ancient_boss"
+          },
+          {
+            "lift": 3.1484,
+            "card": "EXPLOSIVE_ARROWS",
+            "relic": "RAINBOW_RING",
+            "source_tag": "regular_drop"
+          },
+          {
+            "lift": 2.8504,
+            "card": "WAH_CHO_KI",
+            "relic": "FAKE_SNECKO_EYE",
+            "source_tag": "event_special"
+          },
+          {
+            "lift": 2.8079,
+            "card": "EXPLOSIVE_ARROWS",
+            "relic": "MUMMIFIED_HAND",
+            "source_tag": "regular_drop"
+          }
+        ],
+        "top_instant_pickup_relics": [
+          {
+            "relic": "ALCHEMICAL_COFFER",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.6745,
+            "delta_pwin_logit": 0.5051,
+            "instant_net_gain": 1.9528
+          },
+          {
+            "relic": "PHIAL_HOLSTER",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.3607,
+            "delta_pwin_logit": 0.2724,
+            "instant_net_gain": 1.6451
+          },
+          {
+            "relic": "PANDORAS_BOX",
+            "source_tag": "ancient_boss",
+            "id_premium": 4.0808,
+            "delta_pwin_logit": 0.4343,
+            "instant_net_gain": 1.3457
+          },
+          {
+            "relic": "ASTROLABE",
+            "source_tag": "ancient_boss",
+            "id_premium": -0.262,
+            "delta_pwin_logit": 0.0997,
+            "instant_net_gain": 1.1793
+          },
+          {
+            "relic": "CAULDRON",
+            "source_tag": "shop_exclusive",
+            "id_premium": -0.8459,
+            "delta_pwin_logit": 0.0611,
+            "instant_net_gain": 1.1174
+          },
+          {
+            "relic": "CLAWS",
+            "source_tag": "ancient_boss",
+            "id_premium": 0.5166,
+            "delta_pwin_logit": -0.2237,
+            "instant_net_gain": 0.861
+          },
+          {
+            "relic": "ARCHAIC_TOOTH",
+            "source_tag": "ancient_boss",
+            "id_premium": -0.2231,
+            "delta_pwin_logit": 0.235,
+            "instant_net_gain": 0.6507
+          },
+          {
+            "relic": "KIFUDA",
+            "source_tag": "shop_exclusive",
+            "id_premium": 4.2234,
+            "delta_pwin_logit": 0.3421,
+            "instant_net_gain": 0.627
+          }
+        ],
+        "wall_seconds": 109.63
+      }
+    }
+  },
+  "w206_concepts_v2": {
+    "schema": "spirelens_whitebox_v2_w206_concepts_manifest_v1",
+    "created_at_utc": "2026-12-09T18:55:45Z",
+    "zero_future_leakage": true,
+    "roles_present": [
+      "DEFECT",
+      "FOOL",
+      "IRONCLAD",
+      "NECROBINDER",
+      "REGENT",
+      "SILENT"
+    ],
+    "all_6_roles_complete": true,
+    "per_role": {
+      "IRONCLAD": {
+        "role": "IRONCLAD",
+        "action_pair_rows": 620195,
+        "parquet_written": true,
+        "parquet_file": "macro_concepts_v2_IRONCLAD.parquet",
+        "parquet_bytes": 50193420,
+        "parquet_sha256": "8b2b58d9bba368fd710724539861fb3cec56765264b82da19dc7ac1c585b87e5",
+        "jsonl_gz_file": null,
+        "jsonl_gz_bytes": 0,
+        "jsonl_gz_sha256": null,
+        "relic_choice_pairs_total": 90205,
+        "relic_choice_nonzero_coverage": 1.0,
+        "strategic_6_pairs_total": 478552,
+        "strategic_6_nonzero_coverage": 0.99842,
+        "wall_seconds": 320.09
+      },
+      "SILENT": {
+        "role": "SILENT",
+        "action_pair_rows": 543073,
+        "parquet_written": true,
+        "parquet_file": "macro_concepts_v2_SILENT.parquet",
+        "parquet_bytes": 44875771,
+        "parquet_sha256": "49064db08dd5fb04b839ae3d172a90fd6d5ea77b3cedba4170aa01cb7182775e",
+        "jsonl_gz_file": null,
+        "jsonl_gz_bytes": 0,
+        "jsonl_gz_sha256": null,
+        "relic_choice_pairs_total": 79719,
+        "relic_choice_nonzero_coverage": 1.0,
+        "strategic_6_pairs_total": 447835,
+        "strategic_6_nonzero_coverage": 0.99727,
+        "wall_seconds": 268.27
+      },
+      "DEFECT": {
+        "role": "DEFECT",
+        "action_pair_rows": 584336,
+        "parquet_written": true,
+        "parquet_file": "macro_concepts_v2_DEFECT.parquet",
+        "parquet_bytes": 48100938,
+        "parquet_sha256": "d05d6a0d3461bbab86b4d1d2d70d4651cc8769eb177eba286cc88832add4baba",
+        "jsonl_gz_file": null,
+        "jsonl_gz_bytes": 0,
+        "jsonl_gz_sha256": null,
+        "relic_choice_pairs_total": 90929,
+        "relic_choice_nonzero_coverage": 1.0,
+        "strategic_6_pairs_total": 458195,
+        "strategic_6_nonzero_coverage": 0.99815,
+        "wall_seconds": 301.59
+      },
+      "REGENT": {
+        "role": "REGENT",
+        "action_pair_rows": 565487,
+        "parquet_written": true,
+        "parquet_file": "macro_concepts_v2_REGENT.parquet",
+        "parquet_bytes": 46869979,
+        "parquet_sha256": "81526654dea079af8455f12b5a7bd1e07598b2ec572d5b0ca7db29515906dbc3",
+        "jsonl_gz_file": null,
+        "jsonl_gz_bytes": 0,
+        "jsonl_gz_sha256": null,
+        "relic_choice_pairs_total": 86053,
+        "relic_choice_nonzero_coverage": 1.0,
+        "strategic_6_pairs_total": 449202,
+        "strategic_6_nonzero_coverage": 0.99758,
+        "wall_seconds": 288.48
+      },
+      "NECROBINDER": {
+        "role": "NECROBINDER",
+        "action_pair_rows": 560691,
+        "parquet_written": true,
+        "parquet_file": "macro_concepts_v2_NECROBINDER.parquet",
+        "parquet_bytes": 46855478,
+        "parquet_sha256": "4b8340087826193fc142ef4d25acdff3f524f6d9a10c15a8734e7b7c009a8910",
+        "jsonl_gz_file": null,
+        "jsonl_gz_bytes": 0,
+        "jsonl_gz_sha256": null,
+        "relic_choice_pairs_total": 81450,
+        "relic_choice_nonzero_coverage": 1.0,
+        "strategic_6_pairs_total": 449267,
+        "strategic_6_nonzero_coverage": 0.99891,
+        "wall_seconds": 283.87
+      },
+      "FOOL": {
+        "role": "FOOL",
+        "action_pair_rows": 553314,
+        "parquet_written": true,
+        "parquet_file": "macro_concepts_v2_FOOL.parquet",
+        "parquet_bytes": 46039421,
+        "parquet_sha256": "d3494c73ff16cc297ad264877744a1d3f9bca44b0662d0c6ad234eae71a49737",
+        "jsonl_gz_file": null,
+        "jsonl_gz_bytes": 0,
+        "jsonl_gz_sha256": null,
+        "relic_choice_pairs_total": 83015,
+        "relic_choice_nonzero_coverage": 1.0,
+        "strategic_6_pairs_total": 445437,
+        "strategic_6_nonzero_coverage": 0.99835,
+        "wall_seconds": 271.78
+      }
+    }
+  },
+  "w207_sae_archetypes": {
+    "schema": "spirelens_whitebox_v2_w207_sae_and_archetypes_v1",
+    "created_at_utc": "2026-12-09T23:10:47Z",
+    "roles_present": [
+      "DEFECT",
+      "FOOL",
+      "IRONCLAD",
+      "NECROBINDER",
+      "REGENT",
+      "SILENT"
+    ],
+    "all_6_roles_complete": true,
+    "all_pass_dead_lt_3pct": true,
+    "all_pass_ge_3_archetypes": true,
+    "all_pass_act12_strip_gate": true,
+    "wall_seconds_invocation": 820.51,
+    "per_role": {
+      "IRONCLAD": {
+        "role": "IRONCLAD",
+        "sae_architecture": {
+          "kind": "hybrid_concept_guided_topk_sae",
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms_train_only": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "concept_align_coef": 0.08,
+          "wb_val_supervision": false
+        },
+        "tier12k_sae_metrics": {
+          "train_tokens": 451375,
+          "val_tokens": 80211,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "wb_val_mse": 0.030902,
+          "wb_val_fvu": 0.05945,
+          "wb_val_r2_explained_variance": 0.94055,
+          "wb_val_mean_cosine_sim": 0.98607,
+          "dead_latent_rate_train": 0.014,
+          "dead_latent_rate_val": 0.03939,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "data_scaling_curve": [
+          {
+            "tier_label": "scale_34runs_guided54",
+            "runs_per_role": 34,
+            "train_tokens": 8659,
+            "val_tokens": 80211,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 4.950632,
+            "wb_val_fvu": 9.52435,
+            "wb_val_r2_explained_variance": -8.52435,
+            "wb_val_mean_cosine_sim": 0.78224,
+            "dead_latent_rate_train": 0.00098,
+            "dead_latent_rate_val": 0.00195,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "scale_300runs_guided54",
+            "runs_per_role": 300,
+            "train_tokens": 79025,
+            "val_tokens": 80211,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.084759,
+            "wb_val_fvu": 0.16306,
+            "wb_val_r2_explained_variance": 0.83694,
+            "wb_val_mean_cosine_sim": 0.96228,
+            "dead_latent_rate_train": 0.0,
+            "dead_latent_rate_val": 0.0,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "tier12k_1700runs_guided54",
+            "runs_per_role": 1700,
+            "train_tokens": 451375,
+            "val_tokens": 80211,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.030902,
+            "wb_val_fvu": 0.05945,
+            "wb_val_r2_explained_variance": 0.94055,
+            "wb_val_mean_cosine_sim": 0.98607,
+            "dead_latent_rate_train": 0.014,
+            "dead_latent_rate_val": 0.03939,
+            "passes_dead_lt_3pct_gate": true
+          }
+        ],
+        "unsupervised_300runs_ablation": {
+          "tier_label": "ablation_300runs_unsupervised0",
+          "runs_per_role": 300,
+          "train_tokens": 79025,
+          "val_tokens": 80211,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 0,
+          "unconstrained_unsupervised_atoms": 3072,
+          "wb_val_mse": 0.092469,
+          "wb_val_fvu": 0.1779,
+          "wb_val_r2_explained_variance": 0.8221,
+          "wb_val_mean_cosine_sim": 0.95886,
+          "dead_latent_rate_train": 0.0,
+          "dead_latent_rate_val": 0.0,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "admitted_archetypes_count": 5,
+        "archetypes": [
+          {
+            "archetype_id": "ic_exhaust_engine",
+            "name_zh": "消耗引擎流",
+            "name_en": "Exhaust Engine",
+            "deck_norm_scale": 5.7,
+            "k_latents": 8,
+            "latent_indices": [
+              0,
+              1,
+              2,
+              681,
+              31,
+              14,
+              5,
+              6
+            ],
+            "wb_val_r2": 0.7802,
+            "wb_val_auroc": 0.9619,
+            "admitted": true
+          },
+          {
+            "archetype_id": "ic_block_barricade",
+            "name_zh": "壁垒重甲流",
+            "name_en": "Barricade Block",
+            "deck_norm_scale": 7.25,
+            "k_latents": 8,
+            "latent_indices": [
+              5,
+              3,
+              4,
+              363,
+              1881,
+              2407,
+              7,
+              0
+            ],
+            "wb_val_r2": 0.807,
+            "wb_val_auroc": 0.9604,
+            "admitted": true
+          },
+          {
+            "archetype_id": "ic_strength_multihit",
+            "name_zh": "力量多段流",
+            "name_en": "Strength & Multi-Hit",
+            "deck_norm_scale": 4.95,
+            "k_latents": 8,
+            "latent_indices": [
+              8,
+              6,
+              7,
+              503,
+              11,
+              4,
+              14,
+              760
+            ],
+            "wb_val_r2": 0.6072,
+            "wb_val_auroc": 0.9074,
+            "admitted": true
+          },
+          {
+            "archetype_id": "ic_blood_selfdamage",
+            "name_zh": "燃血自伤流",
+            "name_en": "Blood & Self-Damage",
+            "deck_norm_scale": 3.8,
+            "k_latents": 8,
+            "latent_indices": [
+              10,
+              9,
+              11,
+              1028,
+              5,
+              8,
+              7,
+              0
+            ],
+            "wb_val_r2": 0.6338,
+            "wb_val_auroc": 0.9159,
+            "admitted": true
+          },
+          {
+            "archetype_id": "ic_vulnerable_crush",
+            "name_zh": "易伤重击流",
+            "name_en": "Vulnerable & Crush",
+            "deck_norm_scale": 5.1,
+            "k_latents": 8,
+            "latent_indices": [
+              14,
+              13,
+              12,
+              1730,
+              32,
+              9,
+              5,
+              1785
+            ],
+            "wb_val_r2": 0.585,
+            "wb_val_auroc": 0.9147,
+            "admitted": true
+          }
+        ],
+        "admitted_indicators_count": 17,
+        "admitted_strip_badges_count": 11,
+        "admitted_belief_strip_badges_count": 2,
+        "admitted_archetype_strip_badges_count": 5,
+        "admitted_strip_ids": [
+          "act3_endgame_phase",
+          "high_confidence_cruise",
+          "low_hp_survival_crisis",
+          "rich_gold_reserve",
+          "heavy_deck_scale",
+          "contested_climb_belief",
+          "ic_exhaust_engine",
+          "ic_block_barricade",
+          "ic_strength_multihit",
+          "ic_blood_selfdamage",
+          "ic_vulnerable_crush"
+        ],
+        "wb_val_act12_belief_or_archetype_strip_coverage": 0.9135,
+        "wb_val_act12_archetype_only_strip_coverage": 0.1197,
+        "wb_val_act12_strip_coverage": 0.9379,
+        "selected_latents_count": 44,
+        "sae_mod_dict_bytes": 71839,
+        "sae_mod_dict_sha256": "a33bda7c7e151e37d9202cf882004b061a4858539149f8392c178f49b06e241d",
+        "sae_named_bytes": 44372,
+        "sae_named_sha256": "a77c3fdd2edce365157520eca8d7d19c3ac9aaad962a887a3d32374da919f849",
+        "archetype_subspace_bytes": 8496,
+        "archetype_subspace_sha256": "e0aad5a3e6ef0f920eecac97f2fe1350859c6b91713865e52a9d3edd3b60c416",
+        "passes_dead_lt_3pct": true,
+        "passes_ge_3_archetypes": true,
+        "passes_act12_strip_gate": true,
+        "wall_seconds": 277.05
+      },
+      "SILENT": {
+        "role": "SILENT",
+        "sae_architecture": {
+          "kind": "hybrid_concept_guided_topk_sae",
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms_train_only": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "concept_align_coef": 0.08,
+          "wb_val_supervision": false
+        },
+        "tier12k_sae_metrics": {
+          "train_tokens": 439528,
+          "val_tokens": 77880,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "wb_val_mse": 0.011916,
+          "wb_val_fvu": 0.0395,
+          "wb_val_r2_explained_variance": 0.9605,
+          "wb_val_mean_cosine_sim": 0.99565,
+          "dead_latent_rate_train": 0.00358,
+          "dead_latent_rate_val": 0.06771,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "data_scaling_curve": [
+          {
+            "tier_label": "scale_34runs_guided54",
+            "runs_per_role": 34,
+            "train_tokens": 8480,
+            "val_tokens": 77880,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 4.340627,
+            "wb_val_fvu": 14.39034,
+            "wb_val_r2_explained_variance": -13.39034,
+            "wb_val_mean_cosine_sim": 0.74232,
+            "dead_latent_rate_train": 0.0013,
+            "dead_latent_rate_val": 0.00098,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "scale_300runs_guided54",
+            "runs_per_role": 300,
+            "train_tokens": 77478,
+            "val_tokens": 77880,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.04499,
+            "wb_val_fvu": 0.14915,
+            "wb_val_r2_explained_variance": 0.85085,
+            "wb_val_mean_cosine_sim": 0.98407,
+            "dead_latent_rate_train": 0.00033,
+            "dead_latent_rate_val": 0.00065,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "tier12k_1700runs_guided54",
+            "runs_per_role": 1700,
+            "train_tokens": 439528,
+            "val_tokens": 77880,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.011916,
+            "wb_val_fvu": 0.0395,
+            "wb_val_r2_explained_variance": 0.9605,
+            "wb_val_mean_cosine_sim": 0.99565,
+            "dead_latent_rate_train": 0.00358,
+            "dead_latent_rate_val": 0.06771,
+            "passes_dead_lt_3pct_gate": true
+          }
+        ],
+        "unsupervised_300runs_ablation": {
+          "tier_label": "ablation_300runs_unsupervised0",
+          "runs_per_role": 300,
+          "train_tokens": 77478,
+          "val_tokens": 77880,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 0,
+          "unconstrained_unsupervised_atoms": 3072,
+          "wb_val_mse": 0.04721,
+          "wb_val_fvu": 0.15652,
+          "wb_val_r2_explained_variance": 0.84348,
+          "wb_val_mean_cosine_sim": 0.98316,
+          "dead_latent_rate_train": 0.0,
+          "dead_latent_rate_val": 0.00065,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "admitted_archetypes_count": 4,
+        "archetypes": [
+          {
+            "archetype_id": "sil_shiv_flurry",
+            "name_zh": "小刀连击流",
+            "name_en": "Shiv Flurry",
+            "deck_norm_scale": 3.8,
+            "k_latents": 8,
+            "latent_indices": [
+              2,
+              1,
+              2777,
+              2536,
+              2367,
+              4,
+              2740,
+              602
+            ],
+            "wb_val_r2": 0.6949,
+            "wb_val_auroc": 0.9317,
+            "admitted": true
+          },
+          {
+            "archetype_id": "sil_poison_catalyst",
+            "name_zh": "剧毒催化流",
+            "name_en": "Poison Catalyst",
+            "deck_norm_scale": 7.525,
+            "k_latents": 7,
+            "latent_indices": [
+              3,
+              5,
+              4,
+              277,
+              304,
+              361,
+              2740
+            ],
+            "wb_val_r2": 0.9043,
+            "wb_val_auroc": 0.9671,
+            "admitted": true
+          },
+          {
+            "archetype_id": "sil_discard_cycle",
+            "name_zh": "弃牌轮转流",
+            "name_en": "Discard Cycle",
+            "deck_norm_scale": 5.2,
+            "k_latents": 8,
+            "latent_indices": [
+              7,
+              8,
+              6,
+              1408,
+              2793,
+              1170,
+              10,
+              1687
+            ],
+            "wb_val_r2": 0.8197,
+            "wb_val_auroc": 0.9643,
+            "admitted": true
+          },
+          {
+            "archetype_id": "sil_dex_blur_defense",
+            "name_zh": "敏捷残影防流",
+            "name_en": "Dexterity & Blur",
+            "deck_norm_scale": 8.9,
+            "k_latents": 8,
+            "latent_indices": [
+              9,
+              11,
+              10,
+              2638,
+              1086,
+              0,
+              5,
+              2740
+            ],
+            "wb_val_r2": 0.8902,
+            "wb_val_auroc": 0.9677,
+            "admitted": true
+          },
+          {
+            "archetype_id": "sil_stealth_burst",
+            "name_zh": "潜行爆发流",
+            "name_en": "Stealth & Burst",
+            "deck_norm_scale": 3.8,
+            "k_latents": 8,
+            "latent_indices": [
+              14,
+              12,
+              2239,
+              651,
+              1365,
+              9,
+              7,
+              1102
+            ],
+            "wb_val_r2": 0.3612,
+            "wb_val_auroc": 0.8449,
+            "admitted": false
+          }
+        ],
+        "admitted_indicators_count": 16,
+        "admitted_strip_badges_count": 10,
+        "admitted_belief_strip_badges_count": 2,
+        "admitted_archetype_strip_badges_count": 4,
+        "admitted_strip_ids": [
+          "act3_endgame_phase",
+          "high_confidence_cruise",
+          "low_hp_survival_crisis",
+          "danger_underdog_alert",
+          "rich_gold_reserve",
+          "heavy_deck_scale",
+          "sil_shiv_flurry",
+          "sil_poison_catalyst",
+          "sil_discard_cycle",
+          "sil_dex_blur_defense"
+        ],
+        "wb_val_act12_belief_or_archetype_strip_coverage": 0.6454,
+        "wb_val_act12_archetype_only_strip_coverage": 0.1337,
+        "wb_val_act12_strip_coverage": 0.7237,
+        "selected_latents_count": 45,
+        "sae_mod_dict_bytes": 73421,
+        "sae_mod_dict_sha256": "5490968b693262158d16b8ceb53d0d083611fcdfe9e1f18c05003c8ea1b384b6",
+        "sae_named_bytes": 42449,
+        "sae_named_sha256": "5918fee99f7be0014758c12ea395748b88e725f5b8c5db577d7f072b7674d57a",
+        "archetype_subspace_bytes": 8517,
+        "archetype_subspace_sha256": "02654cc9c13c4375af769f0efacbd6347b9d25c37f7298003458ebcd09e02fca",
+        "passes_dead_lt_3pct": true,
+        "passes_ge_3_archetypes": true,
+        "passes_act12_strip_gate": true,
+        "wall_seconds": 251.25
+      },
+      "DEFECT": {
+        "role": "DEFECT",
+        "sae_architecture": {
+          "kind": "hybrid_concept_guided_topk_sae",
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms_train_only": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "concept_align_coef": 0.08,
+          "wb_val_supervision": false
+        },
+        "tier12k_sae_metrics": {
+          "train_tokens": 449007,
+          "val_tokens": 79385,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "wb_val_mse": 0.031281,
+          "wb_val_fvu": 0.05685,
+          "wb_val_r2_explained_variance": 0.94315,
+          "wb_val_mean_cosine_sim": 0.98541,
+          "dead_latent_rate_train": 0.01497,
+          "dead_latent_rate_val": 0.0306,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "data_scaling_curve": [
+          {
+            "tier_label": "scale_34runs_guided54",
+            "runs_per_role": 34,
+            "train_tokens": 8741,
+            "val_tokens": 79385,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 5.122062,
+            "wb_val_fvu": 9.3082,
+            "wb_val_r2_explained_variance": -8.3082,
+            "wb_val_mean_cosine_sim": 0.79508,
+            "dead_latent_rate_train": 0.00391,
+            "dead_latent_rate_val": 0.00098,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "scale_300runs_guided54",
+            "runs_per_role": 300,
+            "train_tokens": 79360,
+            "val_tokens": 79385,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.084096,
+            "wb_val_fvu": 0.15283,
+            "wb_val_r2_explained_variance": 0.84717,
+            "wb_val_mean_cosine_sim": 0.96123,
+            "dead_latent_rate_train": 0.00033,
+            "dead_latent_rate_val": 0.0,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "tier12k_1700runs_guided54",
+            "runs_per_role": 1700,
+            "train_tokens": 449007,
+            "val_tokens": 79385,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.031281,
+            "wb_val_fvu": 0.05685,
+            "wb_val_r2_explained_variance": 0.94315,
+            "wb_val_mean_cosine_sim": 0.98541,
+            "dead_latent_rate_train": 0.01497,
+            "dead_latent_rate_val": 0.0306,
+            "passes_dead_lt_3pct_gate": true
+          }
+        ],
+        "unsupervised_300runs_ablation": {
+          "tier_label": "ablation_300runs_unsupervised0",
+          "runs_per_role": 300,
+          "train_tokens": 79360,
+          "val_tokens": 79385,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 0,
+          "unconstrained_unsupervised_atoms": 3072,
+          "wb_val_mse": 0.097074,
+          "wb_val_fvu": 0.17641,
+          "wb_val_r2_explained_variance": 0.82359,
+          "wb_val_mean_cosine_sim": 0.95505,
+          "dead_latent_rate_train": 0.0,
+          "dead_latent_rate_val": 0.0,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "admitted_archetypes_count": 4,
+        "archetypes": [
+          {
+            "archetype_id": "def_focus_frost",
+            "name_zh": "聚焦冰球流",
+            "name_en": "Focus & Frost Orbs",
+            "deck_norm_scale": 8.775,
+            "k_latents": 7,
+            "latent_indices": [
+              2,
+              1,
+              0,
+              649,
+              32,
+              49,
+              11
+            ],
+            "wb_val_r2": 0.8745,
+            "wb_val_auroc": 0.9734,
+            "admitted": true
+          },
+          {
+            "archetype_id": "def_zero_cost_claw",
+            "name_zh": "零费爪击流",
+            "name_en": "Zero-Cost & Claw",
+            "deck_norm_scale": 8.3,
+            "k_latents": 8,
+            "latent_indices": [
+              3,
+              5,
+              4,
+              364,
+              1519,
+              10,
+              12,
+              31
+            ],
+            "wb_val_r2": 0.8013,
+            "wb_val_auroc": 0.9422,
+            "admitted": true
+          },
+          {
+            "archetype_id": "def_lightning_storm",
+            "name_zh": "雷暴能力流",
+            "name_en": "Lightning & Power Storm",
+            "deck_norm_scale": 4.6,
+            "k_latents": 8,
+            "latent_indices": [
+              8,
+              6,
+              7,
+              2814,
+              4,
+              9,
+              2,
+              14
+            ],
+            "wb_val_r2": 0.6126,
+            "wb_val_auroc": 0.9093,
+            "admitted": true
+          },
+          {
+            "archetype_id": "def_dark_plasma_energy",
+            "name_zh": "暗球聚能流",
+            "name_en": "Dark & Energy Surge",
+            "deck_norm_scale": 3.8,
+            "k_latents": 7,
+            "latent_indices": [
+              9,
+              10,
+              11,
+              6,
+              0,
+              32,
+              5
+            ],
+            "wb_val_r2": 0.4638,
+            "wb_val_auroc": 0.8946,
+            "admitted": false
+          },
+          {
+            "archetype_id": "def_status_recycle",
+            "name_zh": "废料转化流",
+            "name_en": "Status & Salvage",
+            "deck_norm_scale": 4.7,
+            "k_latents": 8,
+            "latent_indices": [
+              13,
+              12,
+              14,
+              136,
+              2873,
+              6,
+              4,
+              5
+            ],
+            "wb_val_r2": 0.619,
+            "wb_val_auroc": 0.9241,
+            "admitted": true
+          }
+        ],
+        "admitted_indicators_count": 15,
+        "admitted_strip_badges_count": 9,
+        "admitted_belief_strip_badges_count": 1,
+        "admitted_archetype_strip_badges_count": 4,
+        "admitted_strip_ids": [
+          "act3_endgame_phase",
+          "high_confidence_cruise",
+          "heavy_deck_scale",
+          "low_hp_survival_crisis",
+          "rich_gold_reserve",
+          "def_focus_frost",
+          "def_zero_cost_claw",
+          "def_lightning_storm",
+          "def_status_recycle"
+        ],
+        "wb_val_act12_belief_or_archetype_strip_coverage": 0.6842,
+        "wb_val_act12_archetype_only_strip_coverage": 0.1109,
+        "wb_val_act12_strip_coverage": 0.8004,
+        "selected_latents_count": 35,
+        "sae_mod_dict_bytes": 57933,
+        "sae_mod_dict_sha256": "003d666070367179a2e4e83cfffaa16c3c60fd76014e189d9293d8a570e7e1cb",
+        "sae_named_bytes": 41170,
+        "sae_named_sha256": "914e6cd8514f8d76c5c7049afed0d45d4d89015f3e74a948f81296dfff979624",
+        "archetype_subspace_bytes": 8476,
+        "archetype_subspace_sha256": "382a2b093c5a13a46d7c6728edd0fddf9d34a9d396504e52ed48bcdf089cfa84",
+        "passes_dead_lt_3pct": true,
+        "passes_ge_3_archetypes": true,
+        "passes_act12_strip_gate": true,
+        "wall_seconds": 284.15
+      },
+      "REGENT": {
+        "role": "REGENT",
+        "sae_architecture": {
+          "kind": "hybrid_concept_guided_topk_sae",
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms_train_only": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "concept_align_coef": 0.08,
+          "wb_val_supervision": false
+        },
+        "tier12k_sae_metrics": {
+          "train_tokens": 445215,
+          "val_tokens": 79594,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "wb_val_mse": 0.020001,
+          "wb_val_fvu": 0.0414,
+          "wb_val_r2_explained_variance": 0.9586,
+          "wb_val_mean_cosine_sim": 0.99252,
+          "dead_latent_rate_train": 0.00488,
+          "dead_latent_rate_val": 0.06283,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "data_scaling_curve": [
+          {
+            "tier_label": "scale_34runs_guided54",
+            "runs_per_role": 34,
+            "train_tokens": 8684,
+            "val_tokens": 79594,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 6.441855,
+            "wb_val_fvu": 13.3355,
+            "wb_val_r2_explained_variance": -12.3355,
+            "wb_val_mean_cosine_sim": 0.75525,
+            "dead_latent_rate_train": 0.00488,
+            "dead_latent_rate_val": 0.00391,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "scale_300runs_guided54",
+            "runs_per_role": 300,
+            "train_tokens": 78762,
+            "val_tokens": 79594,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.076958,
+            "wb_val_fvu": 0.15931,
+            "wb_val_r2_explained_variance": 0.84069,
+            "wb_val_mean_cosine_sim": 0.97186,
+            "dead_latent_rate_train": 0.0,
+            "dead_latent_rate_val": 0.0,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "tier12k_1700runs_guided54",
+            "runs_per_role": 1700,
+            "train_tokens": 445215,
+            "val_tokens": 79594,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.020001,
+            "wb_val_fvu": 0.0414,
+            "wb_val_r2_explained_variance": 0.9586,
+            "wb_val_mean_cosine_sim": 0.99252,
+            "dead_latent_rate_train": 0.00488,
+            "dead_latent_rate_val": 0.06283,
+            "passes_dead_lt_3pct_gate": true
+          }
+        ],
+        "unsupervised_300runs_ablation": {
+          "tier_label": "ablation_300runs_unsupervised0",
+          "runs_per_role": 300,
+          "train_tokens": 78762,
+          "val_tokens": 79594,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 0,
+          "unconstrained_unsupervised_atoms": 3072,
+          "wb_val_mse": 0.086395,
+          "wb_val_fvu": 0.17885,
+          "wb_val_r2_explained_variance": 0.82115,
+          "wb_val_mean_cosine_sim": 0.96819,
+          "dead_latent_rate_train": 0.0,
+          "dead_latent_rate_val": 0.0,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "admitted_archetypes_count": 4,
+        "archetypes": [
+          {
+            "archetype_id": "reg_star_cosmos",
+            "name_zh": "星辰奇点流",
+            "name_en": "Star & Cosmos",
+            "deck_norm_scale": 6.775,
+            "k_latents": 8,
+            "latent_indices": [
+              1,
+              2,
+              0,
+              1400,
+              1081,
+              2956,
+              31,
+              7
+            ],
+            "wb_val_r2": 0.7705,
+            "wb_val_auroc": 0.9504,
+            "admitted": true
+          },
+          {
+            "archetype_id": "reg_forge_blade",
+            "name_zh": "铸造圣剑流",
+            "name_en": "Forge & Sovereign Blade",
+            "deck_norm_scale": 3.8,
+            "k_latents": 8,
+            "latent_indices": [
+              3,
+              5,
+              1154,
+              4,
+              2792,
+              10,
+              43,
+              2637
+            ],
+            "wb_val_r2": 0.5286,
+            "wb_val_auroc": 0.8922,
+            "admitted": false
+          },
+          {
+            "archetype_id": "reg_authority_create",
+            "name_zh": "威权造物流",
+            "name_en": "Authority & Creation",
+            "deck_norm_scale": 6.55,
+            "k_latents": 8,
+            "latent_indices": [
+              7,
+              6,
+              8,
+              984,
+              2758,
+              186,
+              9,
+              2
+            ],
+            "wb_val_r2": 0.8229,
+            "wb_val_auroc": 0.9627,
+            "admitted": true
+          },
+          {
+            "archetype_id": "reg_bulwark_control",
+            "name_zh": "皇壁压制流",
+            "name_en": "Bulwark & Debuff Control",
+            "deck_norm_scale": 6.975,
+            "k_latents": 8,
+            "latent_indices": [
+              11,
+              9,
+              10,
+              2628,
+              1864,
+              2034,
+              2808,
+              2326
+            ],
+            "wb_val_r2": 0.7285,
+            "wb_val_auroc": 0.9138,
+            "admitted": true
+          },
+          {
+            "archetype_id": "reg_skill_chain_tempo",
+            "name_zh": "技击连携流",
+            "name_en": "Skill-Chain Tempo",
+            "deck_norm_scale": 4.875,
+            "k_latents": 8,
+            "latent_indices": [
+              13,
+              14,
+              12,
+              358,
+              1461,
+              11,
+              597,
+              32
+            ],
+            "wb_val_r2": 0.6736,
+            "wb_val_auroc": 0.9341,
+            "admitted": true
+          }
+        ],
+        "admitted_indicators_count": 15,
+        "admitted_strip_badges_count": 9,
+        "admitted_belief_strip_badges_count": 1,
+        "admitted_archetype_strip_badges_count": 4,
+        "admitted_strip_ids": [
+          "act3_endgame_phase",
+          "high_confidence_cruise",
+          "low_hp_survival_crisis",
+          "rich_gold_reserve",
+          "heavy_deck_scale",
+          "reg_star_cosmos",
+          "reg_authority_create",
+          "reg_bulwark_control",
+          "reg_skill_chain_tempo"
+        ],
+        "wb_val_act12_belief_or_archetype_strip_coverage": 0.6339,
+        "wb_val_act12_archetype_only_strip_coverage": 0.1048,
+        "wb_val_act12_strip_coverage": 0.7203,
+        "selected_latents_count": 39,
+        "sae_mod_dict_bytes": 64141,
+        "sae_mod_dict_sha256": "63d0833c897fe409741559fb6ef5ac1b45d7038fa9706df96e6f0010b4d7dd7b",
+        "sae_named_bytes": 41154,
+        "sae_named_sha256": "00a6c8871a40be4f87b7d82b6695095f77c5d45e0f28033cc071573ff1864b11",
+        "archetype_subspace_bytes": 8582,
+        "archetype_subspace_sha256": "b4458ac7d473a869d537b1ec6f65c3fb0629133f0d8a6382bddf53872bff8257",
+        "passes_dead_lt_3pct": true,
+        "passes_ge_3_archetypes": true,
+        "passes_act12_strip_gate": true,
+        "wall_seconds": 264.05
+      },
+      "NECROBINDER": {
+        "role": "NECROBINDER",
+        "sae_architecture": {
+          "kind": "hybrid_concept_guided_topk_sae",
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms_train_only": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "concept_align_coef": 0.08,
+          "wb_val_supervision": false
+        },
+        "tier12k_sae_metrics": {
+          "train_tokens": 445921,
+          "val_tokens": 77939,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "wb_val_mse": 0.030413,
+          "wb_val_fvu": 0.0596,
+          "wb_val_r2_explained_variance": 0.9404,
+          "wb_val_mean_cosine_sim": 0.98648,
+          "dead_latent_rate_train": 0.02246,
+          "dead_latent_rate_val": 0.0446,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "data_scaling_curve": [
+          {
+            "tier_label": "scale_34runs_guided54",
+            "runs_per_role": 34,
+            "train_tokens": 8280,
+            "val_tokens": 77939,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 5.712724,
+            "wb_val_fvu": 11.195,
+            "wb_val_r2_explained_variance": -10.195,
+            "wb_val_mean_cosine_sim": 0.75813,
+            "dead_latent_rate_train": 0.00423,
+            "dead_latent_rate_val": 0.0013,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "scale_300runs_guided54",
+            "runs_per_role": 300,
+            "train_tokens": 77719,
+            "val_tokens": 77939,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.089301,
+            "wb_val_fvu": 0.175,
+            "wb_val_r2_explained_variance": 0.825,
+            "wb_val_mean_cosine_sim": 0.961,
+            "dead_latent_rate_train": 0.0,
+            "dead_latent_rate_val": 0.0,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "tier12k_1700runs_guided54",
+            "runs_per_role": 1700,
+            "train_tokens": 445921,
+            "val_tokens": 77939,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.030413,
+            "wb_val_fvu": 0.0596,
+            "wb_val_r2_explained_variance": 0.9404,
+            "wb_val_mean_cosine_sim": 0.98648,
+            "dead_latent_rate_train": 0.02246,
+            "dead_latent_rate_val": 0.0446,
+            "passes_dead_lt_3pct_gate": true
+          }
+        ],
+        "unsupervised_300runs_ablation": {
+          "tier_label": "ablation_300runs_unsupervised0",
+          "runs_per_role": 300,
+          "train_tokens": 77719,
+          "val_tokens": 77939,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 0,
+          "unconstrained_unsupervised_atoms": 3072,
+          "wb_val_mse": 0.099571,
+          "wb_val_fvu": 0.19512,
+          "wb_val_r2_explained_variance": 0.80488,
+          "wb_val_mean_cosine_sim": 0.95645,
+          "dead_latent_rate_train": 0.0,
+          "dead_latent_rate_val": 0.0,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "admitted_archetypes_count": 4,
+        "archetypes": [
+          {
+            "archetype_id": "nec_doom_reaper",
+            "name_zh": "灾厄死神流",
+            "name_en": "Doom & Reaper",
+            "deck_norm_scale": 3.8,
+            "k_latents": 8,
+            "latent_indices": [
+              0,
+              1,
+              2,
+              3058,
+              2565,
+              5,
+              8,
+              2729
+            ],
+            "wb_val_r2": 0.6913,
+            "wb_val_auroc": 0.9809,
+            "admitted": true
+          },
+          {
+            "archetype_id": "nec_osty_summon",
+            "name_zh": "骨仆召唤流",
+            "name_en": "Osty Summon",
+            "deck_norm_scale": 6.225,
+            "k_latents": 8,
+            "latent_indices": [
+              3,
+              5,
+              4,
+              2454,
+              443,
+              880,
+              1284,
+              2817
+            ],
+            "wb_val_r2": 0.66,
+            "wb_val_auroc": 0.9228,
+            "admitted": true
+          },
+          {
+            "archetype_id": "nec_soul_harvest",
+            "name_zh": "灵魂收割流",
+            "name_en": "Soul Harvest",
+            "deck_norm_scale": 4.75,
+            "k_latents": 7,
+            "latent_indices": [
+              6,
+              7,
+              8,
+              206,
+              2270,
+              3005,
+              1662
+            ],
+            "wb_val_r2": 0.6897,
+            "wb_val_auroc": 0.8935,
+            "admitted": false
+          },
+          {
+            "archetype_id": "nec_ethereal_pages",
+            "name_zh": "虚无书页流",
+            "name_en": "Ethereal & Pages",
+            "deck_norm_scale": 5.05,
+            "k_latents": 7,
+            "latent_indices": [
+              11,
+              9,
+              10,
+              443,
+              5,
+              6,
+              30
+            ],
+            "wb_val_r2": 0.7709,
+            "wb_val_auroc": 0.9623,
+            "admitted": true
+          },
+          {
+            "archetype_id": "nec_energy_delay",
+            "name_zh": "透支延时流",
+            "name_en": "Borrowed Time & Surge",
+            "deck_norm_scale": 6.05,
+            "k_latents": 8,
+            "latent_indices": [
+              13,
+              12,
+              14,
+              1402,
+              2183,
+              8,
+              10,
+              4
+            ],
+            "wb_val_r2": 0.7725,
+            "wb_val_auroc": 0.9486,
+            "admitted": true
+          }
+        ],
+        "admitted_indicators_count": 16,
+        "admitted_strip_badges_count": 10,
+        "admitted_belief_strip_badges_count": 2,
+        "admitted_archetype_strip_badges_count": 4,
+        "admitted_strip_ids": [
+          "act3_endgame_phase",
+          "high_confidence_cruise",
+          "low_hp_survival_crisis",
+          "heavy_deck_scale",
+          "rich_gold_reserve",
+          "contested_climb_belief",
+          "nec_doom_reaper",
+          "nec_osty_summon",
+          "nec_ethereal_pages",
+          "nec_energy_delay"
+        ],
+        "wb_val_act12_belief_or_archetype_strip_coverage": 0.9254,
+        "wb_val_act12_archetype_only_strip_coverage": 0.1224,
+        "wb_val_act12_strip_coverage": 0.9451,
+        "selected_latents_count": 37,
+        "sae_mod_dict_bytes": 61178,
+        "sae_mod_dict_sha256": "d7633329c1edf42317a1121757188b7c7ec5f2a973d74130b656dc0ec12e7862",
+        "sae_named_bytes": 41908,
+        "sae_named_sha256": "19ea988ad7d85b4f3751513a1ab7ac4a96cc75e21d52779972c4d1fbc60f9c04",
+        "archetype_subspace_bytes": 8357,
+        "archetype_subspace_sha256": "56f661d44f018e23f44d9de8f019a528e596bf331559219e48abb940f9687a35",
+        "passes_dead_lt_3pct": true,
+        "passes_ge_3_archetypes": true,
+        "passes_act12_strip_gate": true,
+        "wall_seconds": 283.01
+      },
+      "FOOL": {
+        "role": "FOOL",
+        "sae_architecture": {
+          "kind": "hybrid_concept_guided_topk_sae",
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms_train_only": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "concept_align_coef": 0.08,
+          "wb_val_supervision": false
+        },
+        "tier12k_sae_metrics": {
+          "train_tokens": 437994,
+          "val_tokens": 78266,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 54,
+          "unconstrained_unsupervised_atoms": 3018,
+          "wb_val_mse": 0.017376,
+          "wb_val_fvu": 0.04786,
+          "wb_val_r2_explained_variance": 0.95214,
+          "wb_val_mean_cosine_sim": 0.99639,
+          "dead_latent_rate_train": 0.02409,
+          "dead_latent_rate_val": 0.10938,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "data_scaling_curve": [
+          {
+            "tier_label": "scale_34runs_guided54",
+            "runs_per_role": 34,
+            "train_tokens": 9072,
+            "val_tokens": 78266,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 7.402664,
+            "wb_val_fvu": 20.38825,
+            "wb_val_r2_explained_variance": -19.38825,
+            "wb_val_mean_cosine_sim": 0.72344,
+            "dead_latent_rate_train": 0.0026,
+            "dead_latent_rate_val": 0.00195,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "scale_300runs_guided54",
+            "runs_per_role": 300,
+            "train_tokens": 79318,
+            "val_tokens": 78266,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.080139,
+            "wb_val_fvu": 0.22072,
+            "wb_val_r2_explained_variance": 0.77928,
+            "wb_val_mean_cosine_sim": 0.98332,
+            "dead_latent_rate_train": 0.0,
+            "dead_latent_rate_val": 0.00033,
+            "passes_dead_lt_3pct_gate": true
+          },
+          {
+            "tier_label": "tier12k_1700runs_guided54",
+            "runs_per_role": 1700,
+            "train_tokens": 437994,
+            "val_tokens": 78266,
+            "d_sae": 3072,
+            "top_k": 32,
+            "reserved_concept_atoms": 54,
+            "unconstrained_unsupervised_atoms": 3018,
+            "wb_val_mse": 0.017376,
+            "wb_val_fvu": 0.04786,
+            "wb_val_r2_explained_variance": 0.95214,
+            "wb_val_mean_cosine_sim": 0.99639,
+            "dead_latent_rate_train": 0.02409,
+            "dead_latent_rate_val": 0.10938,
+            "passes_dead_lt_3pct_gate": true
+          }
+        ],
+        "unsupervised_300runs_ablation": {
+          "tier_label": "ablation_300runs_unsupervised0",
+          "runs_per_role": 300,
+          "train_tokens": 79318,
+          "val_tokens": 78266,
+          "d_sae": 3072,
+          "top_k": 32,
+          "reserved_concept_atoms": 0,
+          "unconstrained_unsupervised_atoms": 3072,
+          "wb_val_mse": 0.085401,
+          "wb_val_fvu": 0.23521,
+          "wb_val_r2_explained_variance": 0.76479,
+          "wb_val_mean_cosine_sim": 0.98233,
+          "dead_latent_rate_train": 0.0,
+          "dead_latent_rate_val": 0.0,
+          "passes_dead_lt_3pct_gate": true
+        },
+        "admitted_archetypes_count": 4,
+        "archetypes": [
+          {
+            "archetype_id": "fool_archery_quiver",
+            "name_zh": "箭袋连射流",
+            "name_en": "Archery & Quiver",
+            "deck_norm_scale": 6.625,
+            "k_latents": 5,
+            "latent_indices": [
+              1,
+              0,
+              2,
+              1703,
+              11
+            ],
+            "wb_val_r2": 0.8356,
+            "wb_val_auroc": 0.9575,
+            "admitted": true
+          },
+          {
+            "archetype_id": "fool_song_chord",
+            "name_zh": "乐章和弦流",
+            "name_en": "Song & Chord",
+            "deck_norm_scale": 3.8,
+            "k_latents": 8,
+            "latent_indices": [
+              3,
+              5,
+              4,
+              2676,
+              2774,
+              14,
+              710,
+              43
+            ],
+            "wb_val_r2": 0.5373,
+            "wb_val_auroc": 0.8956,
+            "admitted": false
+          },
+          {
+            "archetype_id": "fool_wah_cho_ki",
+            "name_zh": "哇焯气连招流",
+            "name_en": "Wah-Cho-Ki Combo",
+            "deck_norm_scale": 12.1,
+            "k_latents": 8,
+            "latent_indices": [
+              7,
+              8,
+              1687,
+              2626,
+              1190,
+              2110,
+              537,
+              3
+            ],
+            "wb_val_r2": 0.9316,
+            "wb_val_auroc": 0.9803,
+            "admitted": true
+          },
+          {
+            "archetype_id": "fool_emotion_ecstasy",
+            "name_zh": "情绪狂喜流",
+            "name_en": "Emotion & Ecstasy",
+            "deck_norm_scale": 3.85,
+            "k_latents": 7,
+            "latent_indices": [
+              9,
+              11,
+              10,
+              2379,
+              626,
+              1,
+              2329
+            ],
+            "wb_val_r2": 0.8325,
+            "wb_val_auroc": 0.9594,
+            "admitted": true
+          },
+          {
+            "archetype_id": "fool_growth_roots",
+            "name_zh": "根脉生长流",
+            "name_en": "Growth & Roots",
+            "deck_norm_scale": 4.5,
+            "k_latents": 8,
+            "latent_indices": [
+              14,
+              13,
+              12,
+              3056,
+              1772,
+              11,
+              266,
+              2548
+            ],
+            "wb_val_r2": 0.685,
+            "wb_val_auroc": 0.907,
+            "admitted": true
+          }
+        ],
+        "admitted_indicators_count": 17,
+        "admitted_strip_badges_count": 11,
+        "admitted_belief_strip_badges_count": 3,
+        "admitted_archetype_strip_badges_count": 4,
+        "admitted_strip_ids": [
+          "act3_endgame_phase",
+          "high_confidence_cruise",
+          "low_hp_survival_crisis",
+          "danger_underdog_alert",
+          "heavy_deck_scale",
+          "contested_climb_belief",
+          "rich_gold_reserve",
+          "fool_archery_quiver",
+          "fool_wah_cho_ki",
+          "fool_emotion_ecstasy",
+          "fool_growth_roots"
+        ],
+        "wb_val_act12_belief_or_archetype_strip_coverage": 0.9177,
+        "wb_val_act12_archetype_only_strip_coverage": 0.1574,
+        "wb_val_act12_strip_coverage": 0.9479,
+        "selected_latents_count": 39,
+        "sae_mod_dict_bytes": 64123,
+        "sae_mod_dict_sha256": "e7f188209fdf4706db21ec7dfa0774e5077ee9a2c1e105784633fa40f2373159",
+        "sae_named_bytes": 42815,
+        "sae_named_sha256": "973357a77b885802b5357d51ab24de29dae42ada92d20ddab5978ca1864743c9",
+        "archetype_subspace_bytes": 8367,
+        "archetype_subspace_sha256": "4964ca3760f315e34214e0713e7bf4d8143c2907a76007977a7eade5b6f7c314",
+        "passes_dead_lt_3pct": true,
+        "passes_ge_3_archetypes": true,
+        "passes_act12_strip_gate": true,
+        "wall_seconds": 246.11
+      }
+    }
+  },
+  "w208_pcbm_personas": {
+    "schema": "spirelens_whitebox_v2_w208_pcbm_and_personas_v1",
+    "created_at_utc": "2026-12-09T20:31:56Z",
+    "roles_present": [
+      "DEFECT",
+      "FOOL",
+      "IRONCLAD",
+      "NECROBINDER",
+      "REGENT",
+      "SILENT"
+    ],
+    "all_6_roles_complete": true,
+    "zero_swap_violations": true,
+    "mean_wb_val_cav_r2": 0.85511,
+    "mean_wb_val_total_r2": 0.98577,
+    "mean_wb_val_residual_share": 0.13022,
+    "wall_seconds_invocation": 802.44,
+    "per_role": {
+      "IRONCLAD": {
+        "role": "IRONCLAD",
+        "total_pairs": 478552,
+        "train_pairs": 407053,
+        "val_pairs": 71499,
+        "swap_antisymmetry_violations": 0,
+        "swap_antisymmetry_max_err": 0.0,
+        "wb_val_obs_r2": 0.68083,
+        "wb_val_obs_acc": 0.86154,
+        "wb_val_cav_quant16_r2": 0.79054,
+        "wb_val_cav_quant16_acc": 0.90266,
+        "wb_val_cav_cont_r2": 0.8475,
+        "wb_val_cav_cont_acc": 0.9265,
+        "wb_val_total_pcbm_r2": 0.98768,
+        "wb_val_total_pcbm_acc": 0.97183,
+        "wb_val_residual_variance_share": 0.14089,
+        "per_kind_wb_val": {
+          "CARD_REWARD": {
+            "val_pairs": 25381,
+            "obs_r2": 0.6702,
+            "cav_q16_r2": 0.79566,
+            "cav_cont_r2": 0.85605,
+            "total_pcbm_r2": 0.98856,
+            "residual_var_share": 0.12864
+          },
+          "SHOP": {
+            "val_pairs": 11269,
+            "obs_r2": 0.60488,
+            "cav_q16_r2": 0.75447,
+            "cav_cont_r2": 0.82975,
+            "total_pcbm_r2": 0.97714,
+            "residual_var_share": 0.14731
+          },
+          "CARD_SELECT": {
+            "val_pairs": 9277,
+            "obs_r2": 0.65541,
+            "cav_q16_r2": 0.77527,
+            "cav_cont_r2": 0.8332,
+            "total_pcbm_r2": 0.98861,
+            "residual_var_share": 0.15995
+          },
+          "MAP": {
+            "val_pairs": 10969,
+            "obs_r2": 0.68117,
+            "cav_q16_r2": 0.80528,
+            "cav_cont_r2": 0.84927,
+            "total_pcbm_r2": 0.99032,
+            "residual_var_share": 0.14367
+          },
+          "EVENT": {
+            "val_pairs": 10173,
+            "obs_r2": 0.76869,
+            "cav_q16_r2": 0.81987,
+            "cav_cont_r2": 0.87822,
+            "total_pcbm_r2": 0.99094,
+            "residual_var_share": 0.11579
+          },
+          "REST": {
+            "val_pairs": 4430,
+            "obs_r2": 0.69287,
+            "cav_q16_r2": 0.7446,
+            "cav_cont_r2": 0.78971,
+            "total_pcbm_r2": 0.97984,
+            "residual_var_share": 0.18376
+          }
+        },
+        "card_reward_survival_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.18,
+          "train_frames": 47824,
+          "train_close_frames": 18726,
+          "train_overall_shift_rate": 0.0885,
+          "train_close_shift_rate": 0.2216,
+          "val_frames": 8460,
+          "close_frames": 3268,
+          "overall_shift_rate": 0.0855,
+          "close_shift_rate": 0.2166,
+          "mean_delta_phi_syn_on_shifts": -2.54612,
+          "mean_delta_phi_short_on_shifts": 3.27912
+        },
+        "card_reward_archetype_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.22,
+          "train_frames": 47824,
+          "train_close_frames": 18726,
+          "train_overall_shift_rate": 0.0958,
+          "train_close_shift_rate": 0.2356,
+          "val_frames": 8460,
+          "close_frames": 3268,
+          "overall_shift_rate": 0.1018,
+          "close_shift_rate": 0.2558,
+          "mean_delta_phi_syn_on_shifts": 2.65836,
+          "mean_delta_phi_short_on_shifts": -3.4326
+        },
+        "pc_head_file": "pc_head_IRONCLAD.pt",
+        "pc_head_bytes": 1164701,
+        "pc_head_sha256": "e51266526a2fcbd023ce6f670f599dbcd9173124937da0e907c0a8946d5ff485",
+        "persona_presets_file": "persona_presets_IRONCLAD.json",
+        "persona_presets_bytes": 7911,
+        "persona_presets_sha256": "a68320bb42f1ed649943d2b566f5c4b027246d4ff0d80c83d4677bbdcb3fce01",
+        "wall_seconds": 420.18
+      },
+      "SILENT": {
+        "role": "SILENT",
+        "total_pairs": 447835,
+        "train_pairs": 379060,
+        "val_pairs": 68775,
+        "swap_antisymmetry_violations": 0,
+        "swap_antisymmetry_max_err": 0.0,
+        "wb_val_obs_r2": 0.69704,
+        "wb_val_obs_acc": 0.85325,
+        "wb_val_cav_quant16_r2": 0.80495,
+        "wb_val_cav_quant16_acc": 0.88867,
+        "wb_val_cav_cont_r2": 0.85977,
+        "wb_val_cav_cont_acc": 0.91645,
+        "wb_val_total_pcbm_r2": 0.98454,
+        "wb_val_total_pcbm_acc": 0.9558,
+        "wb_val_residual_variance_share": 0.1252,
+        "per_kind_wb_val": {
+          "CARD_REWARD": {
+            "val_pairs": 23905,
+            "obs_r2": 0.68904,
+            "cav_q16_r2": 0.81639,
+            "cav_cont_r2": 0.88326,
+            "total_pcbm_r2": 0.9858,
+            "residual_var_share": 0.10133
+          },
+          "SHOP": {
+            "val_pairs": 11160,
+            "obs_r2": 0.60807,
+            "cav_q16_r2": 0.7473,
+            "cav_cont_r2": 0.83052,
+            "total_pcbm_r2": 0.97486,
+            "residual_var_share": 0.14124
+          },
+          "CARD_SELECT": {
+            "val_pairs": 11036,
+            "obs_r2": 0.70389,
+            "cav_q16_r2": 0.81504,
+            "cav_cont_r2": 0.87258,
+            "total_pcbm_r2": 0.98774,
+            "residual_var_share": 0.1167
+          },
+          "MAP": {
+            "val_pairs": 10303,
+            "obs_r2": 0.64198,
+            "cav_q16_r2": 0.76285,
+            "cav_cont_r2": 0.80736,
+            "total_pcbm_r2": 0.98427,
+            "residual_var_share": 0.17554
+          },
+          "EVENT": {
+            "val_pairs": 8466,
+            "obs_r2": 0.81111,
+            "cav_q16_r2": 0.86296,
+            "cav_cont_r2": 0.89247,
+            "total_pcbm_r2": 0.98858,
+            "residual_var_share": 0.0998
+          },
+          "REST": {
+            "val_pairs": 3905,
+            "obs_r2": 0.6377,
+            "cav_q16_r2": 0.74538,
+            "cav_cont_r2": 0.81864,
+            "total_pcbm_r2": 0.96295,
+            "residual_var_share": 0.14965
+          }
+        },
+        "card_reward_survival_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.14,
+          "train_frames": 44198,
+          "train_close_frames": 17881,
+          "train_overall_shift_rate": 0.101,
+          "train_close_shift_rate": 0.2478,
+          "val_frames": 7968,
+          "close_frames": 3358,
+          "overall_shift_rate": 0.1127,
+          "close_shift_rate": 0.2668,
+          "mean_delta_phi_syn_on_shifts": -1.94337,
+          "mean_delta_phi_short_on_shifts": 3.85603
+        },
+        "card_reward_archetype_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.14,
+          "train_frames": 44198,
+          "train_close_frames": 17881,
+          "train_overall_shift_rate": 0.0942,
+          "train_close_shift_rate": 0.2323,
+          "val_frames": 7968,
+          "close_frames": 3358,
+          "overall_shift_rate": 0.1018,
+          "close_shift_rate": 0.2415,
+          "mean_delta_phi_syn_on_shifts": 2.53664,
+          "mean_delta_phi_short_on_shifts": -3.52626
+        },
+        "pc_head_file": "pc_head_SILENT.pt",
+        "pc_head_bytes": 1158501,
+        "pc_head_sha256": "01d9f67ae14cb6207224b0991967c4e3765bde779d5d88a9406c189c5a114c0d",
+        "persona_presets_file": "persona_presets_SILENT.json",
+        "persona_presets_bytes": 7901,
+        "persona_presets_sha256": "b58cd61bb4856d9b6d4d7d46a773352abde644da8929243b49b55e1133244ef6",
+        "wall_seconds": 418.98
+      },
+      "DEFECT": {
+        "role": "DEFECT",
+        "total_pairs": 458195,
+        "train_pairs": 388994,
+        "val_pairs": 69201,
+        "swap_antisymmetry_violations": 0,
+        "swap_antisymmetry_max_err": 0.0,
+        "wb_val_obs_r2": 0.66436,
+        "wb_val_obs_acc": 0.84142,
+        "wb_val_cav_quant16_r2": 0.7719,
+        "wb_val_cav_quant16_acc": 0.87835,
+        "wb_val_cav_cont_r2": 0.82884,
+        "wb_val_cav_cont_acc": 0.90749,
+        "wb_val_total_pcbm_r2": 0.9852,
+        "wb_val_total_pcbm_acc": 0.95923,
+        "wb_val_residual_variance_share": 0.15542,
+        "per_kind_wb_val": {
+          "CARD_REWARD": {
+            "val_pairs": 24070,
+            "obs_r2": 0.64277,
+            "cav_q16_r2": 0.74793,
+            "cav_cont_r2": 0.80672,
+            "total_pcbm_r2": 0.98575,
+            "residual_var_share": 0.17759
+          },
+          "SHOP": {
+            "val_pairs": 12587,
+            "obs_r2": 0.53894,
+            "cav_q16_r2": 0.69604,
+            "cav_cont_r2": 0.78646,
+            "total_pcbm_r2": 0.97879,
+            "residual_var_share": 0.1954
+          },
+          "CARD_SELECT": {
+            "val_pairs": 8948,
+            "obs_r2": 0.65879,
+            "cav_q16_r2": 0.77414,
+            "cav_cont_r2": 0.83961,
+            "total_pcbm_r2": 0.98387,
+            "residual_var_share": 0.14563
+          },
+          "MAP": {
+            "val_pairs": 9774,
+            "obs_r2": 0.68205,
+            "cav_q16_r2": 0.794,
+            "cav_cont_r2": 0.83078,
+            "total_pcbm_r2": 0.98916,
+            "residual_var_share": 0.15273
+          },
+          "EVENT": {
+            "val_pairs": 10067,
+            "obs_r2": 0.76797,
+            "cav_q16_r2": 0.827,
+            "cav_cont_r2": 0.87538,
+            "total_pcbm_r2": 0.98917,
+            "residual_var_share": 0.11189
+          },
+          "REST": {
+            "val_pairs": 3755,
+            "obs_r2": 0.63906,
+            "cav_q16_r2": 0.76555,
+            "cav_cont_r2": 0.8014,
+            "total_pcbm_r2": 0.97223,
+            "residual_var_share": 0.17388
+          }
+        },
+        "card_reward_survival_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.09,
+          "train_frames": 45008,
+          "train_close_frames": 22716,
+          "train_overall_shift_rate": 0.114,
+          "train_close_shift_rate": 0.2257,
+          "val_frames": 8023,
+          "close_frames": 4089,
+          "overall_shift_rate": 0.1215,
+          "close_shift_rate": 0.2384,
+          "mean_delta_phi_syn_on_shifts": -3.76035,
+          "mean_delta_phi_short_on_shifts": 4.72833
+        },
+        "card_reward_archetype_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.14,
+          "train_frames": 45008,
+          "train_close_frames": 22716,
+          "train_overall_shift_rate": 0.1239,
+          "train_close_shift_rate": 0.2449,
+          "val_frames": 8023,
+          "close_frames": 4089,
+          "overall_shift_rate": 0.127,
+          "close_shift_rate": 0.2487,
+          "mean_delta_phi_syn_on_shifts": 4.28878,
+          "mean_delta_phi_short_on_shifts": -4.31766
+        },
+        "pc_head_file": "pc_head_DEFECT.pt",
+        "pc_head_bytes": 1155557,
+        "pc_head_sha256": "331bba37714971b6f1fd40ac21aa5919a28917408aa68ad23af3b2f6d7abb7a7",
+        "persona_presets_file": "persona_presets_DEFECT.json",
+        "persona_presets_bytes": 7914,
+        "persona_presets_sha256": "4da45bb29e53f92688ca178b456987a6783e13c280b532c6cf65924632916789",
+        "wall_seconds": 416.21
+      },
+      "REGENT": {
+        "role": "REGENT",
+        "total_pairs": 449202,
+        "train_pairs": 380547,
+        "val_pairs": 68655,
+        "swap_antisymmetry_violations": 0,
+        "swap_antisymmetry_max_err": 0.0,
+        "wb_val_obs_r2": 0.71408,
+        "wb_val_obs_acc": 0.84855,
+        "wb_val_cav_quant16_r2": 0.80336,
+        "wb_val_cav_quant16_acc": 0.88417,
+        "wb_val_cav_cont_r2": 0.85386,
+        "wb_val_cav_cont_acc": 0.91223,
+        "wb_val_total_pcbm_r2": 0.98744,
+        "wb_val_total_pcbm_acc": 0.96472,
+        "wb_val_residual_variance_share": 0.13312,
+        "per_kind_wb_val": {
+          "CARD_REWARD": {
+            "val_pairs": 24717,
+            "obs_r2": 0.65102,
+            "cav_q16_r2": 0.76533,
+            "cav_cont_r2": 0.83274,
+            "total_pcbm_r2": 0.9879,
+            "residual_var_share": 0.15592
+          },
+          "SHOP": {
+            "val_pairs": 11210,
+            "obs_r2": 0.60601,
+            "cav_q16_r2": 0.75106,
+            "cav_cont_r2": 0.83996,
+            "total_pcbm_r2": 0.9792,
+            "residual_var_share": 0.13896
+          },
+          "CARD_SELECT": {
+            "val_pairs": 8588,
+            "obs_r2": 0.72889,
+            "cav_q16_r2": 0.81259,
+            "cav_cont_r2": 0.86295,
+            "total_pcbm_r2": 0.98895,
+            "residual_var_share": 0.12227
+          },
+          "MAP": {
+            "val_pairs": 10097,
+            "obs_r2": 0.69315,
+            "cav_q16_r2": 0.78631,
+            "cav_cont_r2": 0.82761,
+            "total_pcbm_r2": 0.98893,
+            "residual_var_share": 0.16412
+          },
+          "EVENT": {
+            "val_pairs": 9981,
+            "obs_r2": 0.83513,
+            "cav_q16_r2": 0.88202,
+            "cav_cont_r2": 0.90829,
+            "total_pcbm_r2": 0.99085,
+            "residual_var_share": 0.08118
+          },
+          "REST": {
+            "val_pairs": 4062,
+            "obs_r2": 0.68275,
+            "cav_q16_r2": 0.74652,
+            "cav_cont_r2": 0.79104,
+            "total_pcbm_r2": 0.97639,
+            "residual_var_share": 0.18214
+          }
+        },
+        "card_reward_survival_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.072,
+          "train_frames": 46061,
+          "train_close_frames": 19984,
+          "train_overall_shift_rate": 0.1121,
+          "train_close_shift_rate": 0.2569,
+          "val_frames": 8238,
+          "close_frames": 3553,
+          "overall_shift_rate": 0.1048,
+          "close_shift_rate": 0.2404,
+          "mean_delta_phi_syn_on_shifts": -5.62275,
+          "mean_delta_phi_short_on_shifts": 6.61811
+        },
+        "card_reward_archetype_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.072,
+          "train_frames": 46061,
+          "train_close_frames": 19984,
+          "train_overall_shift_rate": 0.0976,
+          "train_close_shift_rate": 0.2232,
+          "val_frames": 8238,
+          "close_frames": 3553,
+          "overall_shift_rate": 0.0954,
+          "close_shift_rate": 0.2195,
+          "mean_delta_phi_syn_on_shifts": 5.86026,
+          "mean_delta_phi_short_on_shifts": -6.68246
+        },
+        "pc_head_file": "pc_head_REGENT.pt",
+        "pc_head_bytes": 1175205,
+        "pc_head_sha256": "a8dfd9c8b311153cc8973a7ef90df0645ec5693e578ff57fc7dbdd4a7acdf1f2",
+        "persona_presets_file": "persona_presets_REGENT.json",
+        "persona_presets_bytes": 7914,
+        "persona_presets_sha256": "c10d0c55a41d136e3f078943bf7a65793ccb5b42d67b700874f6937f1283e7d3",
+        "wall_seconds": 362.63
+      },
+      "NECROBINDER": {
+        "role": "NECROBINDER",
+        "total_pairs": 449267,
+        "train_pairs": 382804,
+        "val_pairs": 66463,
+        "swap_antisymmetry_violations": 0,
+        "swap_antisymmetry_max_err": 0.0,
+        "wb_val_obs_r2": 0.6997,
+        "wb_val_obs_acc": 0.85184,
+        "wb_val_cav_quant16_r2": 0.8005,
+        "wb_val_cav_quant16_acc": 0.89137,
+        "wb_val_cav_cont_r2": 0.85294,
+        "wb_val_cav_cont_acc": 0.9178,
+        "wb_val_total_pcbm_r2": 0.9847,
+        "wb_val_total_pcbm_acc": 0.96443,
+        "wb_val_residual_variance_share": 0.13004,
+        "per_kind_wb_val": {
+          "CARD_REWARD": {
+            "val_pairs": 23960,
+            "obs_r2": 0.68518,
+            "cav_q16_r2": 0.79285,
+            "cav_cont_r2": 0.85641,
+            "total_pcbm_r2": 0.98563,
+            "residual_var_share": 0.12933
+          },
+          "SHOP": {
+            "val_pairs": 11118,
+            "obs_r2": 0.63013,
+            "cav_q16_r2": 0.75802,
+            "cav_cont_r2": 0.82705,
+            "total_pcbm_r2": 0.97747,
+            "residual_var_share": 0.14661
+          },
+          "CARD_SELECT": {
+            "val_pairs": 10178,
+            "obs_r2": 0.63733,
+            "cav_q16_r2": 0.77281,
+            "cav_cont_r2": 0.83463,
+            "total_pcbm_r2": 0.98541,
+            "residual_var_share": 0.14905
+          },
+          "MAP": {
+            "val_pairs": 8680,
+            "obs_r2": 0.69006,
+            "cav_q16_r2": 0.79898,
+            "cav_cont_r2": 0.84255,
+            "total_pcbm_r2": 0.98611,
+            "residual_var_share": 0.13752
+          },
+          "EVENT": {
+            "val_pairs": 8794,
+            "obs_r2": 0.83366,
+            "cav_q16_r2": 0.87239,
+            "cav_cont_r2": 0.90413,
+            "total_pcbm_r2": 0.98947,
+            "residual_var_share": 0.08256
+          },
+          "REST": {
+            "val_pairs": 3733,
+            "obs_r2": 0.6944,
+            "cav_q16_r2": 0.77074,
+            "cav_cont_r2": 0.79509,
+            "total_pcbm_r2": 0.96968,
+            "residual_var_share": 0.18969
+          }
+        },
+        "card_reward_survival_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.058,
+          "train_frames": 45951,
+          "train_close_frames": 16941,
+          "train_overall_shift_rate": 0.0915,
+          "train_close_shift_rate": 0.2482,
+          "val_frames": 7984,
+          "close_frames": 2933,
+          "overall_shift_rate": 0.0941,
+          "close_shift_rate": 0.2561,
+          "mean_delta_phi_syn_on_shifts": -7.21555,
+          "mean_delta_phi_short_on_shifts": 7.90034
+        },
+        "card_reward_archetype_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.045,
+          "train_frames": 45951,
+          "train_close_frames": 16941,
+          "train_overall_shift_rate": 0.0969,
+          "train_close_shift_rate": 0.2627,
+          "val_frames": 7984,
+          "close_frames": 2933,
+          "overall_shift_rate": 0.1015,
+          "close_shift_rate": 0.2762,
+          "mean_delta_phi_syn_on_shifts": 8.58536,
+          "mean_delta_phi_short_on_shifts": -9.18485
+        },
+        "pc_head_file": "pc_head_NECROBINDER.pt",
+        "pc_head_bytes": 1162993,
+        "pc_head_sha256": "c80f0a50246110a0acb4609bde5d5938c91665bcad5df4411c3a3fa1a87e8916",
+        "persona_presets_file": "persona_presets_NECROBINDER.json",
+        "persona_presets_bytes": 7914,
+        "persona_presets_sha256": "094f978f1a30222bb6638d1cb4d7223dfe3ced093c26be02538d865fe2999160",
+        "wall_seconds": 375.94
+      },
+      "FOOL": {
+        "role": "FOOL",
+        "total_pairs": 445437,
+        "train_pairs": 377501,
+        "val_pairs": 67936,
+        "swap_antisymmetry_violations": 0,
+        "swap_antisymmetry_max_err": 0.0,
+        "wb_val_obs_r2": 0.71698,
+        "wb_val_obs_acc": 0.85394,
+        "wb_val_cav_quant16_r2": 0.82922,
+        "wb_val_cav_quant16_acc": 0.90195,
+        "wb_val_cav_cont_r2": 0.88777,
+        "wb_val_cav_cont_acc": 0.93507,
+        "wb_val_total_pcbm_r2": 0.98508,
+        "wb_val_total_pcbm_acc": 0.96985,
+        "wb_val_residual_variance_share": 0.09667,
+        "per_kind_wb_val": {
+          "CARD_REWARD": {
+            "val_pairs": 26169,
+            "obs_r2": 0.67486,
+            "cav_q16_r2": 0.79466,
+            "cav_cont_r2": 0.87461,
+            "total_pcbm_r2": 0.98496,
+            "residual_var_share": 0.10691
+          },
+          "SHOP": {
+            "val_pairs": 11657,
+            "obs_r2": 0.59986,
+            "cav_q16_r2": 0.77283,
+            "cav_cont_r2": 0.86423,
+            "total_pcbm_r2": 0.9798,
+            "residual_var_share": 0.11901
+          },
+          "CARD_SELECT": {
+            "val_pairs": 8148,
+            "obs_r2": 0.68299,
+            "cav_q16_r2": 0.82695,
+            "cav_cont_r2": 0.89354,
+            "total_pcbm_r2": 0.9845,
+            "residual_var_share": 0.09411
+          },
+          "MAP": {
+            "val_pairs": 9268,
+            "obs_r2": 0.74753,
+            "cav_q16_r2": 0.84425,
+            "cav_cont_r2": 0.88135,
+            "total_pcbm_r2": 0.98641,
+            "residual_var_share": 0.10143
+          },
+          "EVENT": {
+            "val_pairs": 8807,
+            "obs_r2": 0.83425,
+            "cav_q16_r2": 0.88877,
+            "cav_cont_r2": 0.92108,
+            "total_pcbm_r2": 0.98974,
+            "residual_var_share": 0.06648
+          },
+          "REST": {
+            "val_pairs": 3887,
+            "obs_r2": 0.68545,
+            "cav_q16_r2": 0.81979,
+            "cav_cont_r2": 0.86224,
+            "total_pcbm_r2": 0.97461,
+            "residual_var_share": 0.11992
+          }
+        },
+        "card_reward_survival_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.035,
+          "train_frames": 48352,
+          "train_close_frames": 18906,
+          "train_overall_shift_rate": 0.0957,
+          "train_close_shift_rate": 0.2447,
+          "val_frames": 8723,
+          "close_frames": 3301,
+          "overall_shift_rate": 0.0864,
+          "close_shift_rate": 0.2281,
+          "mean_delta_phi_syn_on_shifts": -13.8563,
+          "mean_delta_phi_short_on_shifts": 15.24351
+        },
+        "card_reward_archetype_cal": {
+          "calibration_split": "wb_train",
+          "evaluation_split": "wb_val",
+          "scale_s": 0.035,
+          "train_frames": 48352,
+          "train_close_frames": 18906,
+          "train_overall_shift_rate": 0.0984,
+          "train_close_shift_rate": 0.2513,
+          "val_frames": 8723,
+          "close_frames": 3301,
+          "overall_shift_rate": 0.0964,
+          "close_shift_rate": 0.2542,
+          "mean_delta_phi_syn_on_shifts": 14.4818,
+          "mean_delta_phi_short_on_shifts": -15.74748
+        },
+        "pc_head_file": "pc_head_FOOL.pt",
+        "pc_head_bytes": 1159085,
+        "pc_head_sha256": "e91ce519e11dc152ab03fb489732880175ec4d95d0595cf7546d7bfa2b954ab4",
+        "persona_presets_file": "persona_presets_FOOL.json",
+        "persona_presets_bytes": 7911,
+        "persona_presets_sha256": "6ab3347852306fddb364c999177b00d33f2d84dc22586a1de9ee30951cc3918a",
+        "wall_seconds": 366.04
+      }
+    }
+  },
+  "w209_zero_leak_v23": {
+    "schema": "spirelens_radar_v23_6k_zero_leak_audit_v1",
+    "created_at_utc": "2026-12-09T13:13:00Z",
+    "sources_scanned": 71,
+    "excluded_ints_count": 59006,
+    "excluded_strs_count": 31855,
+    "excluded_xxh64_fps_count": 37199,
+    "new_supplement_seeds_total": 3250,
+    "combined_6char_seeds_total": 6000,
+    "max_overlap_all_4_representations": 0,
+    "cross_character_overlap": 0,
+    "wb_eval_final_untouched_0400": true,
+    "wb_eval_final_sha256": "967507b3f46d92def9a6400c2116cb63196a3daf8ad89f15e6267fc5ab86c5c9",
+    "characters": {
+      "IRONCLAD": {
+        "v21_existing": 400,
+        "v23_supplement": {
+          "n_train": 480,
+          "n_val": 60,
+          "n_test": 60,
+          "n_total": 600
+        },
+        "combined_1000": {
+          "test": 100,
+          "val": 100,
+          "train": 800
+        },
+        "supplement_sha256": "1c096969312129d9af948969ca9d5654b77edc4c4d0d2c225030a709d1e342a9",
+        "combined_sha256": "d718a8ec1e7142a5b2d188cd2b25cb052f151d1e9521c182354d1e82c550c131",
+        "overlap_with_historical_p01_blind": 0
+      },
+      "SILENT": {
+        "v21_existing": 400,
+        "v23_supplement": {
+          "n_train": 480,
+          "n_val": 60,
+          "n_test": 60,
+          "n_total": 600
+        },
+        "combined_1000": {
+          "test": 100,
+          "val": 100,
+          "train": 800
+        },
+        "supplement_sha256": "d250bdce221aca84bd9e3722a17e8789a44bdea701d5474195339c2fa3a26d8b",
+        "combined_sha256": "17af0e97a62d5190049365db9ecc5a17525f7c287a53cbe50aff9a7b817d6cdb",
+        "overlap_with_historical_p01_blind": 0
+      },
+      "DEFECT": {
+        "v21_existing": 450,
+        "v23_supplement": {
+          "n_train": 440,
+          "n_val": 55,
+          "n_test": 55,
+          "n_total": 550
+        },
+        "combined_1000": {
+          "test": 100,
+          "val": 100,
+          "train": 800
+        },
+        "supplement_sha256": "e0c835531b3c84d73814b64cd400cc839b1d7072aeaa4abe32c8cfc3e94e69ec",
+        "combined_sha256": "1b3726616c5c1351c7b7aa4485c2b0971439f51b83699ff0f18bf9767e39fe90",
+        "overlap_with_historical_p01_blind": 0
+      },
+      "REGENT": {
+        "v21_existing": 500,
+        "v23_supplement": {
+          "n_train": 400,
+          "n_val": 50,
+          "n_test": 50,
+          "n_total": 500
+        },
+        "combined_1000": {
+          "test": 100,
+          "val": 100,
+          "train": 800
+        },
+        "supplement_sha256": "a25df095c0a0b9a5e34f8ccee7ade144f07b6ee8c144479aea5974d1b24e911a",
+        "combined_sha256": "a561730ed5f72a948aee79532a22757ff6ee2c9f5a53fa09069626e93e0f827c",
+        "overlap_with_historical_p01_blind": 0
+      },
+      "NECROBINDER": {
+        "v21_existing": 500,
+        "v23_supplement": {
+          "n_train": 400,
+          "n_val": 50,
+          "n_test": 50,
+          "n_total": 500
+        },
+        "combined_1000": {
+          "test": 100,
+          "val": 100,
+          "train": 800
+        },
+        "supplement_sha256": "66e7be1fe3a8dc0a42ca2db6593cfd05a075ce7db86015dbd3792c85a3ab4fa7",
+        "combined_sha256": "b8387d9863926a44609a6949af98a53ce3ee77ac14f1accd59bdfc591be1a4ed",
+        "overlap_with_historical_p01_blind": 0
+      },
+      "FOOL": {
+        "v21_existing": 500,
+        "v23_supplement": {
+          "n_train": 400,
+          "n_val": 50,
+          "n_test": 50,
+          "n_total": 500
+        },
+        "combined_1000": {
+          "test": 100,
+          "val": 100,
+          "train": 800
+        },
+        "supplement_sha256": "a46a2da10ffaa3e3fabffa5732cd6f7b2238ca7945a45784b9b3019fd03914ea",
+        "combined_sha256": "a7ab1b333657fd195f1cba354365069880276aaafa8c296353d0d1dfb6fd7443",
+        "overlap_with_historical_p01_blind": 0
+      }
+    },
+    "scanned_sources": [
+      {
+        "source": "panel/formal.txt",
+        "sha256": "b207a39e99c4f7e964ea1727ee0eae098916d15dccd1e4a673cf5a9d2904dba6",
+        "new_tokens_registered": 3000
+      },
+      {
+        "source": "panel/formal.fingerprints",
+        "sha256": "6bbeb4d27e71df73b7f729eb79b0267e592573c4eb80feed9752d38e3dd30211",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "panel/pilot.txt",
+        "sha256": "1702b6dad91f6b58ad51d0f56cec7dcc9eea86c4cee50894237a8d685ef6279e",
+        "new_tokens_registered": 288
+      },
+      {
+        "source": "panel/pilot.fingerprints",
+        "sha256": "71cceece1f57cbeb2242a6ac6996418d61611dfb5ac9b2548fe53ba18cb57c2f",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "panel/holdout-1204.txt",
+        "sha256": "c1d51de66210b77c174f7192811d1a1252072c0c4900bebc2d2973b1bc5505fa",
+        "new_tokens_registered": 72
+      },
+      {
+        "source": "panel/holdout-1204.fingerprints",
+        "sha256": "69367e44f340ffa99dc01d9dc9ccbdf8b99c67cfb1d9b434b674a5ee8f43ed76",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "opt2-route-b-20261204/panels/pretest200_seeds.txt",
+        "sha256": "9c6840bf896b216c4f7a865c2bab197a82f7ccdbc4a57894dc85fe5974b29c24",
+        "new_tokens_registered": 600
+      },
+      {
+        "source": "opt2-route-b-20261204/panels/blind1000_seeds.txt",
+        "sha256": "d46027cb9ded5f3c22a606dc0df8b64fba148d01b2407ac1e2d62e325ef4bd44",
+        "new_tokens_registered": 3000
+      },
+      {
+        "source": "opt2-v23-20261206/panels/dev500_v23.txt",
+        "sha256": "e0bb2d43a46d94a9efb7ec12be02ea9644de0a17ef754b9d2a6851b91aa0f7c6",
+        "new_tokens_registered": 1500
+      },
+      {
+        "source": "opt2-v23-20261206/panels/blind1000_v23.txt",
+        "sha256": "22f9b1682f96eaa53d29ae535a8bd9fbdd6982843c25a0fa314677e189a21f31",
+        "new_tokens_registered": 3000
+      },
+      {
+        "source": "opt2-v24-20261206/panels/dev1000_v24.txt",
+        "sha256": "36460e445817732d47fccc008cade5004386abbdc9e2c27f1c9bd19ebee8b7d7",
+        "new_tokens_registered": 3000
+      },
+      {
+        "source": "opt2-v24-20261206/panels/blind1000_v24.txt",
+        "sha256": "4522cd72c09173d4974d54f51beab62bf04d4bd0fad280804fdb1cf02b8c2942",
+        "new_tokens_registered": 3000
+      },
+      {
+        "source": "v22-eval-20261205/eval/smoke_2seeds.txt",
+        "sha256": "b3b628a9e39a00ed13ff04f26d1fca39b1022cae1be575c30d2ab408b423c3d0",
+        "new_tokens_registered": 6
+      },
+      {
+        "source": "p1-combat-verify-20261204/splits/blind_seeds.txt",
+        "sha256": "708f0f548e1523a6046db78debe6512464baed43713235f471c647a7f5948621",
+        "new_tokens_registered": 600
+      },
+      {
+        "source": "p1-combat-verify-20261204/splits/train_seeds.txt",
+        "sha256": "9d8a4dbc9ab262e5f86edf251c9ea2a2bb136de349ddb1ab6327b4a7b302afa2",
+        "new_tokens_registered": 360
+      },
+      {
+        "source": "p1-combat-verify-20261204/splits/val_seeds.txt",
+        "sha256": "de63aa6492d998970d3487ba7831272afb9ba50086c6318c5285b098fd3f924c",
+        "new_tokens_registered": 120
+      },
+      {
+        "source": "interp-advisor-20261205/data/active_pot_probe/seed_manifest.json",
+        "sha256": "93e4fbf17557d606c82679ebfe969557416a65feba144de61d9021d5a4c2b39f",
+        "new_tokens_registered": 200
+      },
+      {
+        "source": "interp-advisor-20261205/data/radar_v1/seed_manifest.json",
+        "sha256": "4d1cc0f5a55e355735db86e3e62daba6d64e3b2cf51a6a5f5c9f6dee9095993e",
+        "new_tokens_registered": 7320
+      },
+      {
+        "source": "interp-advisor-20261205/data/v2_truth_defect/seed_manifest.json",
+        "sha256": "54db8637ed14858281b955c6cb334b9c0207bee8984ea42f3a9651fe2c8d5246",
+        "new_tokens_registered": 971
+      },
+      {
+        "source": "interp-advisor-20261205/data/v2_truth_fool/seed_manifest.json",
+        "sha256": "14280eb378fab0e712a96d780bef64d89c13fea4b35d8714b0bd88f97544f8da",
+        "new_tokens_registered": 502
+      },
+      {
+        "source": "interp-advisor-20261205/data/v2_truth_ironclad/seed_manifest.json",
+        "sha256": "0639740b1a32725d693c6544d84154099ef93d882cc2b407d6e550f9d3473e19",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "interp-advisor-20261205/data/v2_truth_ironclad_vt/seed_manifest.json",
+        "sha256": "ce2e8247fb86a1c655e869cae8ce7c52398bc748ec3b57de4dcf3c40912dbd76",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "interp-advisor-20261205/data/v2_truth_necrobinder/seed_manifest.json",
+        "sha256": "0d4dbc816f08301e6d82d7133f90615427a27eb4ed59b5af029faf1f221dcc6f",
+        "new_tokens_registered": 520
+      },
+      {
+        "source": "interp-advisor-20261205/data/v2_truth_regent/seed_manifest.json",
+        "sha256": "9d2d6d7615813b687fbf147de4a81ad951e5bb406046056ed30ec580499d9d0b",
+        "new_tokens_registered": 522
+      },
+      {
+        "source": "interp-advisor-20261205/data/v2_truth_silent/seed_manifest.json",
+        "sha256": "c97f88d5d3b3900e7c42217dc7040c617094484e6103861146eced087738f166",
+        "new_tokens_registered": 1425
+      },
+      {
+        "source": "interp-advisor-20261205/v21/data/manifests/DEFECT_v21_manifest.json",
+        "sha256": "d4221209e2beeb9449f256c169dfe4c5bdb48e0a9a473263d495adc4f147a14f",
+        "new_tokens_registered": 1590
+      },
+      {
+        "source": "interp-advisor-20261205/v21/data/manifests/FOOL_v21_manifest.json",
+        "sha256": "aedefcbdc343c6206d5509adf75e7406a997619e7b14f9611cfc0443f8f40967",
+        "new_tokens_registered": 1789
+      },
+      {
+        "source": "interp-advisor-20261205/v21/data/manifests/IRONCLAD_v21_manifest.json",
+        "sha256": "1ce00375bf1c2c05ff3902241c0bd55e86a64902578e775dcf77e8f31b46c120",
+        "new_tokens_registered": 1427
+      },
+      {
+        "source": "interp-advisor-20261205/v21/data/manifests/NECROBINDER_v21_manifest.json",
+        "sha256": "97af1564e9f8869071784dc77923b39785541f6ebbe0add9ca2f2f4f3cc46792",
+        "new_tokens_registered": 1776
+      },
+      {
+        "source": "interp-advisor-20261205/v21/data/manifests/REGENT_v21_manifest.json",
+        "sha256": "f3b5b9e577c4534a997341edefd56c8b740d8fc6125be1fbee71180207103b58",
+        "new_tokens_registered": 1770
+      },
+      {
+        "source": "interp-advisor-20261205/v21/data/manifests/SILENT_v21_manifest.json",
+        "sha256": "49cf66f1ec803a641f531e3569d304f6ffb29b4f49771c3dcb162eda22a7ce1d",
+        "new_tokens_registered": 1444
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_eval_fast.fingerprints",
+        "sha256": "d0509641818b280deda0033c2a8112b6f6438f527edf9a9d3c73ff65cb62f16f",
+        "new_tokens_registered": 300
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_eval_final.fingerprints",
+        "sha256": "9b416e70693f99e324660d67e7454e22423cce2ea277084ef17094c924eabea2",
+        "new_tokens_registered": 6500
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_DEFECT.fingerprints",
+        "sha256": "011309e38dba6ae7651421d99fe9db0987ed9c6357c8d24c8b353dba8e3bc631",
+        "new_tokens_registered": 1700
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_FOOL.fingerprints",
+        "sha256": "fc2dfa45c65434bbe97f83a1e598861f3545d782d39734a397a0290488b46809",
+        "new_tokens_registered": 1700
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_IRONCLAD.fingerprints",
+        "sha256": "6ed85cf1bc18e56db195c97ae5870a529070f782ae42f9c17f33f02adbb7c249",
+        "new_tokens_registered": 1700
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_NECROBINDER.fingerprints",
+        "sha256": "77df958301cfe7c4a6fcc78d8ef72dc1e476daab8648957f8293138908af6019",
+        "new_tokens_registered": 1700
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_REGENT.fingerprints",
+        "sha256": "47dfecaf94d5a1775c92dadda0699667aac984b2f75e59149fa0f523f1a98774",
+        "new_tokens_registered": 1700
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_SILENT.fingerprints",
+        "sha256": "6d70eca624e9dee22ecfaf3d98c751fbf4650d288df7cb1a6c752ba62bb23236",
+        "new_tokens_registered": 1700
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_DEFECT.fingerprints",
+        "sha256": "38737ec77e13fd41e7f44c6e813cc47b1218d228740c952731e18d16f37f129d",
+        "new_tokens_registered": 300
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_FOOL.fingerprints",
+        "sha256": "a7bff09343a51b6917f7b8b2f51ac8f519e1a5ad800bc17bd94690f5015fe5e4",
+        "new_tokens_registered": 300
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_IRONCLAD.fingerprints",
+        "sha256": "604647251e246c8be2341871b22e3544456b33d906b85787704f27d7df2c70e1",
+        "new_tokens_registered": 300
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_NECROBINDER.fingerprints",
+        "sha256": "b4b177dc4e4bc50f52954fc2638915b66d91df3c536b080e70c96cca2b6d22b4",
+        "new_tokens_registered": 300
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_REGENT.fingerprints",
+        "sha256": "de587a37f3d1326696bfd75064de03280b4dfc1c0f49a9d701c93ea5af697dbf",
+        "new_tokens_registered": 300
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_SILENT.fingerprints",
+        "sha256": "dd2bb16a59ffe24b832141a75534c14edcb9b53da5b69374f5ce0dda6ef72945",
+        "new_tokens_registered": 300
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_eval_fast.txt",
+        "sha256": "cb2e7475e095ff34c9f54ba650904a917da8b486d121aa98262c4f9485db2377",
+        "new_tokens_registered": 600
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_eval_final.txt",
+        "sha256": "967507b3f46d92def9a6400c2116cb63196a3daf8ad89f15e6267fc5ab86c5c9",
+        "new_tokens_registered": 13000
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_DEFECT.txt",
+        "sha256": "1f88a208ec9868e06053f298c2d91886ea1946931add0cb740663b7c98aafa70",
+        "new_tokens_registered": 3400
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_DEFECT_tier2k.txt",
+        "sha256": "ce5a762875a27b9df77fdaa79094767bf9ab6130256729097e0160641b836292",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_FOOL.txt",
+        "sha256": "cfa22c193a04c771cd98f084d276b3a351c6046fd3c513de77ce6c6eda7cf82d",
+        "new_tokens_registered": 3400
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_FOOL_tier2k.txt",
+        "sha256": "74eb34ff9fedb497c5be320a7fb869aa0ceb466d7c61b8fa5f46784cfde1514c",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_IRONCLAD.txt",
+        "sha256": "071289413d165475bf3649dffd3306a4d41467aca66a8c9d8a4a7a39d3f02e70",
+        "new_tokens_registered": 3400
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_IRONCLAD_tier2k.txt",
+        "sha256": "c650e2e71a7be5638e335ac30d10857c82547c129d2d0035ae2e44d453e95c2e",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_NECROBINDER.txt",
+        "sha256": "32b1ab606727fa23c6bd4e7adb722ecbd8dc7026bbf8d018ea0fce8bf3dd0c6c",
+        "new_tokens_registered": 3400
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_NECROBINDER_tier2k.txt",
+        "sha256": "8332ac0b09067c8fe341c840085f4d6fdbfd37507e9431897276d48cce7aa740",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_REGENT.txt",
+        "sha256": "192bf2a0505462287f2b21a3813264cb2266ab694665652fe4fcc68c5186e30e",
+        "new_tokens_registered": 3400
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_REGENT_tier2k.txt",
+        "sha256": "e737882ef7965d4f01028308095553c226fe52f2bb25af688b59094612e0c9ea",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_SILENT.txt",
+        "sha256": "f8d892dde492bc5044d637a389416725660b76fa640ef37eaa1b133f9a5e791f",
+        "new_tokens_registered": 3400
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_train_SILENT_tier2k.txt",
+        "sha256": "d81184234c143342ac5971645ba7e73c6137902178a078d560392dfb072b418c",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_DEFECT.txt",
+        "sha256": "be3e3a626b4fa23279a8a62fc6924c05e59fdfb0a5559d99157245900d34e977",
+        "new_tokens_registered": 600
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_DEFECT_tier2k.txt",
+        "sha256": "cbc55f97c245645e8150198b53e2b19cc5f8c8e71569ef7fbb5a466ec7d7f5a5",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_FOOL.txt",
+        "sha256": "90a21e55da4a3ee7ab080e84734a79c0e63000c76ae2bb2757214adf6b08e579",
+        "new_tokens_registered": 600
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_FOOL_tier2k.txt",
+        "sha256": "bbb07b1046e26bf3cc60de3992545f2723dba82f67a46f157cf23b4407a4ecca",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_IRONCLAD.txt",
+        "sha256": "af2ee01318db64976b52a50cc604eb8d51917c7691b4dd008b9034a77d659eb3",
+        "new_tokens_registered": 600
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_IRONCLAD_tier2k.txt",
+        "sha256": "70b534cecd10baab6642748809ed2f1f832da6aaf832039c46b7f81491bac248",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_NECROBINDER.txt",
+        "sha256": "3d61912e9e57fb0b20fd16a7826051a9ebff97d0d906ba24b41c85cc10493839",
+        "new_tokens_registered": 600
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_NECROBINDER_tier2k.txt",
+        "sha256": "85c73c24e6c880951e50ed4a8639ec5d6c90fc1367bb82d4455695b36cf9501c",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_REGENT.txt",
+        "sha256": "bdc909eb869cb52dbb85f89bec929d819ff9b78078331b0335c0fcf97f8844ed",
+        "new_tokens_registered": 600
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_REGENT_tier2k.txt",
+        "sha256": "c3888f685b3d27bcad9de772078dd720aa2085efd3f8156563698b94068b7d79",
+        "new_tokens_registered": 0
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_SILENT.txt",
+        "sha256": "4b9a5dfd388de34b8d8ae9be91efd32b0997aecd5ee2548aaf0d429a5a49a581",
+        "new_tokens_registered": 600
+      },
+      {
+        "source": "whitebox-prep-20261208/seeds/wb_val_SILENT_tier2k.txt",
+        "sha256": "a4bb5477fadaddd10cdae888135037af52ccf3d3429cdaea3d765526f719d377",
+        "new_tokens_registered": 0
+      }
+    ]
+  },
+  "w209_v23_6k_verified": {
+    "schema": "spirelens_radar_v23_6k_verified_v1",
+    "verified_at_utc": "2026-12-09T17:26:46Z",
+    "ok": true,
+    "combined_unique_seeds": 6000,
+    "zero_core_dumps": true,
+    "wb_eval_final_mode_octal": "0o400",
+    "wb_eval_final_sha256_unchanged": true,
+    "min_combined_relic_pairs_per_char": 4248,
+    "characters": {
+      "IRONCLAD": {
+        "character": "IRONCLAD",
+        "v21_seeds": 400,
+        "v23_supplement_seeds": 600,
+        "combined_seeds": 1000,
+        "combined_splits": {
+          "train": 800,
+          "val": 100,
+          "test": 100
+        },
+        "v23_records": 17113,
+        "v23_records_by_split": {
+          "test": 1727,
+          "val": 1735,
+          "train": 13651
+        },
+        "v21_relic_crn_pairs": 771,
+        "v23_new_relic_crn_pairs": 3540,
+        "combined_relic_crn_pairs": 4311,
+        "v23_k16_target_evals": 22429,
+        "v23_arrival_rows": 53837,
+        "v23_arrival_sha256": "5b2c33055ab2419316d9177f9b7fdc902085b62268988069f3af11a712e88809",
+        "shard_count": 600,
+        "shards_merkle_sha256": "e61f90474aebba0c3fd29f5a9509bead9e575b8cea211d8ae6d99d61bfefdbc2"
+      },
+      "SILENT": {
+        "character": "SILENT",
+        "v21_seeds": 400,
+        "v23_supplement_seeds": 600,
+        "combined_seeds": 1000,
+        "combined_splits": {
+          "train": 800,
+          "val": 100,
+          "test": 100
+        },
+        "v23_records": 16960,
+        "v23_records_by_split": {
+          "test": 1679,
+          "val": 1694,
+          "train": 13587
+        },
+        "v21_relic_crn_pairs": 1308,
+        "v23_new_relic_crn_pairs": 3518,
+        "combined_relic_crn_pairs": 4826,
+        "v23_k16_target_evals": 22292,
+        "v23_arrival_rows": 52908,
+        "v23_arrival_sha256": "4f3d30ae0d01adfe67078f5269f0560d81e3e42144abc8eafad66813550c0d14",
+        "shard_count": 600,
+        "shards_merkle_sha256": "607fa66e17e7b66403e041af22a6688c814b6eff03c7e1d4940bf9dd58d94d39"
+      },
+      "DEFECT": {
+        "character": "DEFECT",
+        "v21_seeds": 450,
+        "v23_supplement_seeds": 550,
+        "combined_seeds": 1000,
+        "combined_splits": {
+          "train": 800,
+          "val": 100,
+          "test": 100
+        },
+        "v23_records": 15650,
+        "v23_records_by_split": {
+          "test": 1590,
+          "val": 1545,
+          "train": 12515
+        },
+        "v21_relic_crn_pairs": 1337,
+        "v23_new_relic_crn_pairs": 3246,
+        "combined_relic_crn_pairs": 4583,
+        "v23_k16_target_evals": 20566,
+        "v23_arrival_rows": 49543,
+        "v23_arrival_sha256": "2881f111daec3b89e25e4a465b9bfeed17aa9d039741f5d420306974011548e3",
+        "shard_count": 550,
+        "shards_merkle_sha256": "3daa5396f734474abc2b6b1bda369ff34248f2bbb5375146738dfe89444f5c2f"
+      },
+      "REGENT": {
+        "character": "REGENT",
+        "v21_seeds": 500,
+        "v23_supplement_seeds": 500,
+        "combined_seeds": 1000,
+        "combined_splits": {
+          "train": 800,
+          "val": 100,
+          "test": 100
+        },
+        "v23_records": 14010,
+        "v23_records_by_split": {
+          "test": 1436,
+          "val": 1353,
+          "train": 11221
+        },
+        "v21_relic_crn_pairs": 1455,
+        "v23_new_relic_crn_pairs": 2934,
+        "combined_relic_crn_pairs": 4389,
+        "v23_k16_target_evals": 18594,
+        "v23_arrival_rows": 44784,
+        "v23_arrival_sha256": "099ca1ccb8750cb6e528917bd60ffd44072f46e82574e289c8cb583caca7e49d",
+        "shard_count": 500,
+        "shards_merkle_sha256": "18ac0df354707f0c4c9f0698835f6ff7a66e25f095db83f8111aebe1a3d87353"
+      },
+      "NECROBINDER": {
+        "character": "NECROBINDER",
+        "v21_seeds": 500,
+        "v23_supplement_seeds": 500,
+        "combined_seeds": 1000,
+        "combined_splits": {
+          "train": 800,
+          "val": 100,
+          "test": 100
+        },
+        "v23_records": 13855,
+        "v23_records_by_split": {
+          "test": 1452,
+          "val": 1381,
+          "train": 11022
+        },
+        "v21_relic_crn_pairs": 1443,
+        "v23_new_relic_crn_pairs": 2890,
+        "combined_relic_crn_pairs": 4333,
+        "v23_k16_target_evals": 18319,
+        "v23_arrival_rows": 44189,
+        "v23_arrival_sha256": "5f54ff082ee1745398ef165661d9d404ef65d57eb503d3cca8d76915ca93ebaa",
+        "shard_count": 500,
+        "shards_merkle_sha256": "1f76114a59b36ebb3c0811a03a3951ebc4603e3363d92810ae5c18e4536c8cfc"
+      },
+      "FOOL": {
+        "character": "FOOL",
+        "v21_seeds": 500,
+        "v23_supplement_seeds": 500,
+        "combined_seeds": 1000,
+        "combined_splits": {
+          "train": 800,
+          "val": 100,
+          "test": 100
+        },
+        "v23_records": 13676,
+        "v23_records_by_split": {
+          "test": 1315,
+          "val": 1447,
+          "train": 10914
+        },
+        "v21_relic_crn_pairs": 1414,
+        "v23_new_relic_crn_pairs": 2834,
+        "combined_relic_crn_pairs": 4248,
+        "v23_k16_target_evals": 17972,
+        "v23_arrival_rows": 43005,
+        "v23_arrival_sha256": "3b2e6ff58f055eb0f660564d6966f51a21b11b80694c8d838a8762be3dbcfaca",
+        "shard_count": 500,
+        "shards_merkle_sha256": "ae8b79f58f1fab2e0810f080e3bc9ee47cee66baecab4e309b32255fad902ecd"
+      }
+    }
+  }
+}

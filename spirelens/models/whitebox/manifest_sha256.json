@@ -1,10 +1,10 @@
 {
   "schema": "spirelens_slot3_manifest_v1",
-  "created_at_utc": "2026-12-09T02:45:57Z",
+  "created_at_utc": "2026-12-09T23:11:28Z",
   "contains_third_party_spirenet_weights": false,
   "affects_gameplay": false,
-  "total_asset_files": 42,
-  "total_bundle_bytes": 8620817,
+  "total_asset_files": 54,
+  "total_bundle_bytes": 8542089,
   "max_bundle_bytes_cap": 15728640,
   "by_role": {
     "IRONCLAD": {
@@ -12,6 +12,8 @@
       "target_slot1_sha256": "c79ee4cafc1fa5939378eabb4855670184c4fb885fea640bbd6e367475a60222",
       "assets": {
         "synergy_causal": "synergy_causal_IRONCLAD.npz",
+        "relic_synergy_causal": "relic_synergy_causal_IRONCLAD.npz",
+        "archetype_subspace": "archetype_subspace_IRONCLAD.npz",
         "pc_head": "pc_head_IRONCLAD.pt",
         "sae_mod_dict": "sae_mod_dict_IRONCLAD.pt",
         "sae_named": "sae_named_IRONCLAD.json",
@@ -25,6 +27,8 @@
       "target_slot1_sha256": "a9637cc156e593df3516bb838cb0419f587d638efc31b201f68efeeb9175c96c",
       "assets": {
         "synergy_causal": "synergy_causal_SILENT.npz",
+        "relic_synergy_causal": "relic_synergy_causal_SILENT.npz",
+        "archetype_subspace": "archetype_subspace_SILENT.npz",
         "pc_head": "pc_head_SILENT.pt",
         "sae_mod_dict": "sae_mod_dict_SILENT.pt",
         "sae_named": "sae_named_SILENT.json",
@@ -38,6 +42,8 @@
       "target_slot1_sha256": "7ccd0b179b1835032d69410c169a5781e6501cc06481e1cb747172b28cf1225f",
       "assets": {
         "synergy_causal": "synergy_causal_DEFECT.npz",
+        "relic_synergy_causal": "relic_synergy_causal_DEFECT.npz",
+        "archetype_subspace": "archetype_subspace_DEFECT.npz",
         "pc_head": "pc_head_DEFECT.pt",
         "sae_mod_dict": "sae_mod_dict_DEFECT.pt",
         "sae_named": "sae_named_DEFECT.json",
@@ -51,6 +57,8 @@
       "target_slot1_sha256": "d8a02d6ed8370731739ac248924414367459fa8af1c27417aafcd4839eafd2b7",
       "assets": {
         "synergy_causal": "synergy_causal_REGENT.npz",
+        "relic_synergy_causal": "relic_synergy_causal_REGENT.npz",
+        "archetype_subspace": "archetype_subspace_REGENT.npz",
         "pc_head": "pc_head_REGENT.pt",
         "sae_mod_dict": "sae_mod_dict_REGENT.pt",
         "sae_named": "sae_named_REGENT.json",
@@ -64,6 +72,8 @@
       "target_slot1_sha256": "db5b4ef330d0ef63f8ec53ec2eb7ad482ee8f5698b85a9b84c4bf5827fd02b6b",
       "assets": {
         "synergy_causal": "synergy_causal_NECROBINDER.npz",
+        "relic_synergy_causal": "relic_synergy_causal_NECROBINDER.npz",
+        "archetype_subspace": "archetype_subspace_NECROBINDER.npz",
         "pc_head": "pc_head_NECROBINDER.pt",
         "sae_mod_dict": "sae_mod_dict_NECROBINDER.pt",
         "sae_named": "sae_named_NECROBINDER.json",
@@ -77,6 +87,8 @@
       "target_slot1_sha256": "579f2cad5bc2076ba39a35d7050fe924ad33d67e2e74370f56037322ac9d52c0",
       "assets": {
         "synergy_causal": "synergy_causal_FOOL.npz",
+        "relic_synergy_causal": "relic_synergy_causal_FOOL.npz",
+        "archetype_subspace": "archetype_subspace_FOOL.npz",
         "pc_head": "pc_head_FOOL.pt",
         "sae_mod_dict": "sae_mod_dict_FOOL.pt",
         "sae_named": "sae_named_FOOL.json",
@@ -98,26 +110,38 @@
     "synergy_causal_IRONCLAD.npz": {
       "role": "IRONCLAD",
       "component": "synergy_causal",
-      "bytes": 28817,
-      "sha256": "2013ab4f66d43d4d07ecb1588c68f0ea312cbf50ff737efe9e52b91fa0dca696"
+      "bytes": 26630,
+      "sha256": "bcc20c593c5b6846a1bf2efd7827c8002ca7c07bd7e397649922aa5ede0e35bc"
+    },
+    "relic_synergy_causal_IRONCLAD.npz": {
+      "role": "IRONCLAD",
+      "component": "relic_synergy_causal",
+      "bytes": 67832,
+      "sha256": "e46aafd562f2d34b5482d946d42012f9a94fc896752705a9173b34e445cbc15b"
+    },
+    "archetype_subspace_IRONCLAD.npz": {
+      "role": "IRONCLAD",
+      "component": "archetype_subspace",
+      "bytes": 8496,
+      "sha256": "e0aad5a3e6ef0f920eecac97f2fe1350859c6b91713865e52a9d3edd3b60c416"
     },
     "pc_head_IRONCLAD.pt": {
       "role": "IRONCLAD",
       "component": "pc_head",
-      "bytes": 1308705,
-      "sha256": "afe92c1a2718fdd94eb682c839cdb27ebabcf780753b979aaf6682bc5d14e15b"
+      "bytes": 1164701,
+      "sha256": "e51266526a2fcbd023ce6f670f599dbcd9173124937da0e907c0a8946d5ff485"
     },
     "sae_mod_dict_IRONCLAD.pt": {
       "role": "IRONCLAD",
       "component": "sae_mod_dict",
-      "bytes": 25833,
-      "sha256": "e6a321fba38b127207c233adb428fe787e7b6378aa4ef4d7122808f0c2bd348c"
+      "bytes": 71839,
+      "sha256": "a33bda7c7e151e37d9202cf882004b061a4858539149f8392c178f49b06e241d"
     },
     "sae_named_IRONCLAD.json": {
       "role": "IRONCLAD",
       "component": "sae_named",
-      "bytes": 11895,
-      "sha256": "438f3fbc53fefdb1bccf2c3f3de00ea4032ee0987d7a482e0f5963e6df7b886e"
+      "bytes": 44372,
+      "sha256": "a77c3fdd2edce365157520eca8d7d19c3ac9aaad962a887a3d32374da919f849"
     },
     "map_pmno_lora_IRONCLAD.pt": {
       "role": "IRONCLAD",
@@ -134,32 +158,44 @@
     "persona_presets_IRONCLAD.json": {
       "role": "IRONCLAD",
       "component": "persona_presets",
-      "bytes": 19093,
-      "sha256": "2a1e804e9abe67e9883f523681d8a273c76432e57279af760be3e8604e1bf326"
+      "bytes": 7911,
+      "sha256": "a68320bb42f1ed649943d2b566f5c4b027246d4ff0d80c83d4677bbdcb3fce01"
     },
     "synergy_causal_SILENT.npz": {
       "role": "SILENT",
       "component": "synergy_causal",
-      "bytes": 29092,
-      "sha256": "7bc28125cec4bacc3b31ccb85ef660968c9d66e0c8bb51464d5a9102543f3b0b"
+      "bytes": 26725,
+      "sha256": "8ed31a2ffd4e52fa06116318703c7202bf77d36cf72d9734c5e6476334a6e08d"
+    },
+    "relic_synergy_causal_SILENT.npz": {
+      "role": "SILENT",
+      "component": "relic_synergy_causal",
+      "bytes": 67879,
+      "sha256": "ff9a824389ce71667010bb3624193afc9b378af518197f4a70846146d9a9e8e8"
+    },
+    "archetype_subspace_SILENT.npz": {
+      "role": "SILENT",
+      "component": "archetype_subspace",
+      "bytes": 8517,
+      "sha256": "02654cc9c13c4375af769f0efacbd6347b9d25c37f7298003458ebcd09e02fca"
     },
     "pc_head_SILENT.pt": {
       "role": "SILENT",
       "component": "pc_head",
-      "bytes": 1302141,
-      "sha256": "2f3a29babe7c6c197f57d5596928b0de866638cbebd442e00d12cfc1773ac185"
+      "bytes": 1158501,
+      "sha256": "01d9f67ae14cb6207224b0991967c4e3765bde779d5d88a9406c189c5a114c0d"
     },
     "sae_mod_dict_SILENT.pt": {
       "role": "SILENT",
       "component": "sae_mod_dict",
-      "bytes": 28885,
-      "sha256": "4e1a419537f4bd847d3e226cb2980fd008cf4d51fd3df0c7fb88b9434f97f4bf"
+      "bytes": 73421,
+      "sha256": "5490968b693262158d16b8ceb53d0d083611fcdfe9e1f18c05003c8ea1b384b6"
     },
     "sae_named_SILENT.json": {
       "role": "SILENT",
       "component": "sae_named",
-      "bytes": 12665,
-      "sha256": "baa3e06cf61f195b507b97f471c44308c2086da5638f8806348acbda340e82a1"
+      "bytes": 42449,
+      "sha256": "5918fee99f7be0014758c12ea395748b88e725f5b8c5db577d7f072b7674d57a"
     },
     "map_pmno_lora_SILENT.pt": {
       "role": "SILENT",
@@ -176,32 +212,44 @@
     "persona_presets_SILENT.json": {
       "role": "SILENT",
       "component": "persona_presets",
-      "bytes": 19117,
-      "sha256": "069d44f23b49f24339ebb28bbcea227d6fed9406f387fe209108923345cde710"
+      "bytes": 7901,
+      "sha256": "b58cd61bb4856d9b6d4d7d46a773352abde644da8929243b49b55e1133244ef6"
     },
     "synergy_causal_DEFECT.npz": {
       "role": "DEFECT",
       "component": "synergy_causal",
-      "bytes": 29056,
-      "sha256": "d5c7df9e11d324dd6cdd467307e5d3a33e3ed1043b8bd5be8e1ca3a1647ffdfb"
+      "bytes": 26420,
+      "sha256": "7b718ebf46df823e424425dce3972f95847ee86a46a5422a57375457bfae7955"
+    },
+    "relic_synergy_causal_DEFECT.npz": {
+      "role": "DEFECT",
+      "component": "relic_synergy_causal",
+      "bytes": 67705,
+      "sha256": "45dc81284b0622112c9fdcee986055d940e6b4abdb54f8cc9acf4c7d3f0601a6"
+    },
+    "archetype_subspace_DEFECT.npz": {
+      "role": "DEFECT",
+      "component": "archetype_subspace",
+      "bytes": 8476,
+      "sha256": "382a2b093c5a13a46d7c6728edd0fddf9d34a9d396504e52ed48bcdf089cfa84"
     },
     "pc_head_DEFECT.pt": {
       "role": "DEFECT",
       "component": "pc_head",
-      "bytes": 1301437,
-      "sha256": "14d4eb9566571d5a17d06a1a836c6e55fe73811c6820a804e01eb802dee72f76"
+      "bytes": 1155557,
+      "sha256": "331bba37714971b6f1fd40ac21aa5919a28917408aa68ad23af3b2f6d7abb7a7"
     },
     "sae_mod_dict_DEFECT.pt": {
       "role": "DEFECT",
       "component": "sae_mod_dict",
-      "bytes": 28885,
-      "sha256": "c0654826cde9311a59c400ff578f7321c777fa13c738f6b7411ce7ff61b6a90a"
+      "bytes": 57933,
+      "sha256": "003d666070367179a2e4e83cfffaa16c3c60fd76014e189d9293d8a570e7e1cb"
     },
     "sae_named_DEFECT.json": {
       "role": "DEFECT",
       "component": "sae_named",
-      "bytes": 12663,
-      "sha256": "090f190ffc5a215e37d178cde60059f283455510cf13f1bd63f6e9ecef1a61d5"
+      "bytes": 41170,
+      "sha256": "914e6cd8514f8d76c5c7049afed0d45d4d89015f3e74a948f81296dfff979624"
     },
     "map_pmno_lora_DEFECT.pt": {
       "role": "DEFECT",
@@ -218,32 +266,44 @@
     "persona_presets_DEFECT.json": {
       "role": "DEFECT",
       "component": "persona_presets",
-      "bytes": 19077,
-      "sha256": "a4a8921c4711057d748a6624e59906b209371068ad46d4b777e047cca8149b8f"
+      "bytes": 7914,
+      "sha256": "4da45bb29e53f92688ca178b456987a6783e13c280b532c6cf65924632916789"
     },
     "synergy_causal_REGENT.npz": {
       "role": "REGENT",
       "component": "synergy_causal",
-      "bytes": 29220,
-      "sha256": "7418677b9f387236f0ad7eafc91d898b07b7f49752ed416659685d20a64c4b87"
+      "bytes": 26952,
+      "sha256": "1a2add9c92b5125ffe9d659e03a1073f983173320722e2efe301d5009c3971df"
+    },
+    "relic_synergy_causal_REGENT.npz": {
+      "role": "REGENT",
+      "component": "relic_synergy_causal",
+      "bytes": 68696,
+      "sha256": "2345ff745b1b384de27ece2d2da8f8e26d1c68f4fa9e356b21a3a68f7d86c19f"
+    },
+    "archetype_subspace_REGENT.npz": {
+      "role": "REGENT",
+      "component": "archetype_subspace",
+      "bytes": 8582,
+      "sha256": "b4458ac7d473a869d537b1ec6f65c3fb0629133f0d8a6382bddf53872bff8257"
     },
     "pc_head_REGENT.pt": {
       "role": "REGENT",
       "component": "pc_head",
-      "bytes": 1310909,
-      "sha256": "8632104772ca7bf72de3cccf570387b40e04c267549e43b89dbbb83feda7f35a"
+      "bytes": 1175205,
+      "sha256": "a8dfd9c8b311153cc8973a7ef90df0645ec5693e578ff57fc7dbdd4a7acdf1f2"
     },
     "sae_mod_dict_REGENT.pt": {
       "role": "REGENT",
       "component": "sae_mod_dict",
-      "bytes": 28885,
-      "sha256": "713d69dfdfd0aae5a6b09ddc83bf4f6f9df96f70c5ac2540e4661d8e57bd3983"
+      "bytes": 64141,
+      "sha256": "63d0833c897fe409741559fb6ef5ac1b45d7038fa9706df96e6f0010b4d7dd7b"
     },
     "sae_named_REGENT.json": {
       "role": "REGENT",
       "component": "sae_named",
-      "bytes": 12653,
-      "sha256": "4b7a5bb670f2ff3cc426e5ee01f945431875d1093185af634be1aa17f9cfe4d3"
+      "bytes": 41154,
+      "sha256": "00a6c8871a40be4f87b7d82b6695095f77c5d45e0f28033cc071573ff1864b11"
     },
     "map_pmno_lora_REGENT.pt": {
       "role": "REGENT",
@@ -260,32 +320,44 @@
     "persona_presets_REGENT.json": {
       "role": "REGENT",
       "component": "persona_presets",
-      "bytes": 19101,
-      "sha256": "c1bc6dc482201a919b0f941b3a22ae6309904b418b781f5c7d16c35ad542c5d5"
+      "bytes": 7914,
+      "sha256": "c10d0c55a41d136e3f078943bf7a65793ccb5b42d67b700874f6937f1283e7d3"
     },
     "synergy_causal_NECROBINDER.npz": {
       "role": "NECROBINDER",
       "component": "synergy_causal",
-      "bytes": 29030,
-      "sha256": "4e0cc536f264a53b3aaaadcf0824e9d2002b3b850d7f06a31af7d17cfd4a670c"
+      "bytes": 26834,
+      "sha256": "caf10ef46a43309310505460df19cc8db982748cb93269104e8ef68a438ef78d"
+    },
+    "relic_synergy_causal_NECROBINDER.npz": {
+      "role": "NECROBINDER",
+      "component": "relic_synergy_causal",
+      "bytes": 68878,
+      "sha256": "93b4a4e2bc66586c3f746aeb909315726046817545cf93d73a8a10ff920885b2"
+    },
+    "archetype_subspace_NECROBINDER.npz": {
+      "role": "NECROBINDER",
+      "component": "archetype_subspace",
+      "bytes": 8357,
+      "sha256": "56f661d44f018e23f44d9de8f019a528e596bf331559219e48abb940f9687a35"
     },
     "pc_head_NECROBINDER.pt": {
       "role": "NECROBINDER",
       "component": "pc_head",
-      "bytes": 1307127,
-      "sha256": "da280aefedfcc10b5293b0fe268fb10799f4ba269131515da8e9760e0e3a384b"
+      "bytes": 1162993,
+      "sha256": "c80f0a50246110a0acb4609bde5d5938c91665bcad5df4411c3a3fa1a87e8916"
     },
     "sae_mod_dict_NECROBINDER.pt": {
       "role": "NECROBINDER",
       "component": "sae_mod_dict",
-      "bytes": 28999,
-      "sha256": "4331955bd98c5c376b77f3e26f78c14dde884752bfdc6e6f02c11391d7cc9633"
+      "bytes": 61178,
+      "sha256": "d7633329c1edf42317a1121757188b7c7ec5f2a973d74130b656dc0ec12e7862"
     },
     "sae_named_NECROBINDER.json": {
       "role": "NECROBINDER",
       "component": "sae_named",
-      "bytes": 12665,
-      "sha256": "76ebd9e1cb1d6b7ac1c654395b3419739bd32bc22931608baef98e1e51d5f952"
+      "bytes": 41908,
+      "sha256": "19ea988ad7d85b4f3751513a1ab7ac4a96cc75e21d52779972c4d1fbc60f9c04"
     },
     "map_pmno_lora_NECROBINDER.pt": {
       "role": "NECROBINDER",
@@ -302,32 +374,44 @@
     "persona_presets_NECROBINDER.json": {
       "role": "NECROBINDER",
       "component": "persona_presets",
-      "bytes": 19093,
-      "sha256": "e8798b3f12956ca8ff7f3912b883cb6308c629c832b4f8c5ed7127739d6fb6e3"
+      "bytes": 7914,
+      "sha256": "094f978f1a30222bb6638d1cb4d7223dfe3ced093c26be02538d865fe2999160"
     },
     "synergy_causal_FOOL.npz": {
       "role": "FOOL",
       "component": "synergy_causal",
-      "bytes": 29019,
-      "sha256": "239a639fc4525e1276544a094eadd3268742e716cdccce5c1d8e134279d09335"
+      "bytes": 26497,
+      "sha256": "da91672937e7bc5217561eebbe80ee1ca084b3a3ed90688aa04300b78e584083"
+    },
+    "relic_synergy_causal_FOOL.npz": {
+      "role": "FOOL",
+      "component": "relic_synergy_causal",
+      "bytes": 66560,
+      "sha256": "59ada50114914d6fac15c71d9080ac9e142ffb0dd7dbcd466ecadca85fc9abe8"
+    },
+    "archetype_subspace_FOOL.npz": {
+      "role": "FOOL",
+      "component": "archetype_subspace",
+      "bytes": 8367,
+      "sha256": "4964ca3760f315e34214e0713e7bf4d8143c2907a76007977a7eade5b6f7c314"
     },
     "pc_head_FOOL.pt": {
       "role": "FOOL",
       "component": "pc_head",
-      "bytes": 1306265,
-      "sha256": "1228485c91996f4e37cc748e73a482a119dafbac9379a39acf1113d4d50ae738"
+      "bytes": 1159085,
+      "sha256": "e91ce519e11dc152ab03fb489732880175ec4d95d0595cf7546d7bfa2b954ab4"
     },
     "sae_mod_dict_FOOL.pt": {
       "role": "FOOL",
       "component": "sae_mod_dict",
-      "bytes": 25793,
-      "sha256": "8122c91e0440876b676e377e59baa5b550cc845a2e3f3bc2d2621133bc1263c6"
+      "bytes": 64123,
+      "sha256": "e7f188209fdf4706db21ec7dfa0774e5077ee9a2c1e105784633fa40f2373159"
     },
     "sae_named_FOOL.json": {
       "role": "FOOL",
       "component": "sae_named",
-      "bytes": 11885,
-      "sha256": "6397c960a2fceb812738c27b1daffe85e5b7e380c3f37793e19e026cdb0ea405"
+      "bytes": 42815,
+      "sha256": "973357a77b885802b5357d51ab24de29dae42ada92d20ddab5978ca1864743c9"
     },
     "map_pmno_lora_FOOL.pt": {
       "role": "FOOL",
@@ -344,8 +428,8 @@
     "persona_presets_FOOL.json": {
       "role": "FOOL",
       "component": "persona_presets",
-      "bytes": 19136,
-      "sha256": "6b1de7f39ee04aa5fd1eaf00183e4ada7fa9cd78f9328dac73cd077ff4f0390e"
+      "bytes": 7911,
+      "sha256": "6ab3347852306fddb364c999177b00d33f2d84dc22586a1de9ee30951cc3918a"
     }
   }
 }

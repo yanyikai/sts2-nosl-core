@@ -19,9 +19,18 @@ public sealed partial class LensHud
 
         string actDisp = Field(resp["radar"], "act_display");
         int? floor = OptInt(resp["radar"]?["act_floor"]);
+        string radarVer = "v2.2";
+        if (resp["slots"]?["radar_versions"] is JsonArray rvArr && rvArr.Count > 0 && rvArr[0] is JsonValue rvv
+            && rvv.TryGetValue<string>(out string? rvStr) && !string.IsNullOrWhiteSpace(rvStr))
+        {
+            string cleanRv = rvStr.Trim();
+            if (cleanRv.StartsWith("radarnet_", StringComparison.OrdinalIgnoreCase))
+                cleanRv = cleanRv.Substring("radarnet_".Length);
+            radarVer = cleanRv.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? cleanRv : $"v{cleanRv}";
+        }
         string meta = !string.IsNullOrEmpty(actDisp) && floor.HasValue
-            ? $"{actDisp} F{floor.Value} · RadarNet v2.2"
-            : $"SpireLens {Entry.Version} · RadarNet v2.2";
+            ? $"{actDisp} F{floor.Value} · RadarNet {radarVer}"
+            : $"SpireLens {Entry.Version} · RadarNet {radarVer}";
         _footerMetaLbl.Text = meta;
     }
 
@@ -41,8 +50,11 @@ public sealed partial class LensHud
             RenderPolicyRankingCard(policy, cands, preview);
         }
 
-        // 1b. Slot-3 White-Box 3-Bar Additive Decision Ledger & Read-Only Coach Personas (T16)
+        // 1b. Slot-3 White-Box 3-Bar Additive Decision Ledger & Read-Only Coach Personas (T16 / W2-01)
         RenderWhiteboxLedgerAndPersonasCard(resp, policy, preview);
+
+        // 1c. Slot-3 White-Box Archetype Evaluation & Candidate Relic Bi-Directional Resonance (W2-02)
+        RenderWhiteboxArchetypeAndRelicCards(resp);
 
         // 2. Unified Auto-Ablation Visual Card (Boundaries + Probes + Combo + Shop Chain)
         if (rationale?["ablation"] is JsonObject abl)
@@ -1161,7 +1173,7 @@ public sealed partial class LensHud
             Color doorCol = doorHp >= maxHp * 0.55 ? Good : (doorHp >= maxHp * 0.30 ? Mid : Bad);
             HBoxContainer dLine = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             dLine.AddThemeConstantOverride("separation", 5);
-            dLine.AddChild(MakeDynLabel(T("🚪 门前血量（按当前上限）", "🚪 Door HP (current cap)"), Muted, MicroFs, bold: false, wrap: true));
+            dLine.AddChild(MakeDynLabel(T("🚪 门前血量（对照当前上限）", "🚪 Door HP (vs current max)"), Muted, MicroFs, bold: false, wrap: true));
             dLine.AddChild(MakeDynLabel($"{doorHp:F0}/{maxHp}", doorCol, SubFs, bold: true, wrap: false));
             dLine.AddChild(MakeBadge(T($"途中暴毙 {wipe * 100:F0}%", $"Wipe {wipe * 100:F0}%"), DeathColorVal(wipe)));
             vb.AddChild(dLine);

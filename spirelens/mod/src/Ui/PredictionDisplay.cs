@@ -178,4 +178,102 @@ internal static class PredictionDisplay
         float y = Math.Clamp(desiredY, 0f, maxY);
         return (x, y);
     }
+
+    internal readonly record struct MinimalWhiteboxDot(
+        string ConceptId,
+        string Label,
+        string TargetSource,
+        string Tooltip);
+
+    internal static string RelicSourceTagBadge(string? sourceTag, bool isClassExclusive, bool chinese) =>
+        (sourceTag ?? "") switch
+        {
+            "ancient_boss" => chinese ? "先古/Boss" : "Ancient/Boss",
+            "shop_exclusive" => chinese ? "商店专属" : "Shop",
+            "event_special" => chinese ? "事件专属" : "Event",
+            "starter" => chinese ? "初始衍生" : "Starter",
+            _ => isClassExclusive
+                ? (chinese ? "常规·本职" : "Regular·Class")
+                : (chinese ? "常规掉落" : "Regular"),
+        };
+
+    internal static string FormatSaeLatentGroupTooltip(JsonObject badge, bool chinese)
+    {
+        string latText;
+        if (badge["latent_indices"] is JsonArray lats && lats.Count > 1)
+        {
+            var ids = new System.Collections.Generic.List<string>(lats.Count);
+            foreach (JsonNode? ln in lats)
+            {
+                if (Number(ln) is double ld)
+                    ids.Add($"#{(int)ld}");
+            }
+            latText = ids.Count > 1
+                ? (chinese ? $"潜变量组 [{string.Join(",", ids)}]" : $"Latents [{string.Join(",", ids)}]")
+                : (ids.Count == 1 ? (chinese ? $"指示灯 {ids[0]}" : $"Latent {ids[0]}") : "#0");
+        }
+        else
+        {
+            int latIdx = (int)(Number(badge["latent_idx"]) ?? 0);
+            latText = chinese ? $"指示灯 #{latIdx}" : $"Latent #{latIdx}";
+        }
+
+        double conf = Number(badge["confidence_ratio"]) ?? 1.0;
+        double r2 = Number(badge["wb_val_r2"]) ?? 0.0;
+        double auc = Number(badge["wb_val_auroc"]) ?? 0.0;
+        double f1 = Number(badge["wb_val_f1"]) ?? 0.80;
+        string metricKind = badge["metric_kind"]?.ToString() ?? "f1";
+        string gateTxt = (metricKind != "f1" && r2 >= 0.70)
+            ? $"R²={r2:F2}"
+            : ((metricKind != "f1" && auc >= 0.90) ? $"AUC={auc:F2}" : $"F1={f1:F2}");
+        return chinese
+            ? $"Slot-3 SAE {latText} · 激活 {conf:F2}× 阈值 · 留出集 {gateTxt}"
+            : $"Slot-3 SAE {latText} · {conf:F2}x threshold · wb_val {gateTxt}";
+    }
+
+    internal static MinimalWhiteboxDot[] ExtractMinimalWhiteboxDots(JsonObject? resp, bool chinese, int maxDots = 2)
+    {
+        if (maxDots <= 0 || resp?["whitebox"] is not JsonObject wb)
+            return Array.Empty<MinimalWhiteboxDot>();
+        if (wb["active"] is not JsonValue av || !av.TryGetValue<bool>(out bool active) || !active)
+            return Array.Empty<MinimalWhiteboxDot>();
+        if (wb["sae_indicators"] is not JsonObject sae
+            || sae["available"] is not JsonValue sv
+            || !sv.TryGetValue<bool>(out bool saeOk)
+            || !saeOk)
+            return Array.Empty<MinimalWhiteboxDot>();
+        if (sae["strip_badges"] is not JsonArray badges || badges.Count == 0)
+            return Array.Empty<MinimalWhiteboxDot>();
+
+        string archSuffix = "";
+        if (wb["archetype_eval"] is JsonObject ae
+            && ae["available"] is JsonValue aev && aev.TryGetValue<bool>(out bool aeOk) && aeOk
+            && !(ae["is_undetermined_starter"] is JsonValue uv && uv.TryGetValue<bool>(out bool undet) && undet)
+            && ae["top_archetypes"] is JsonArray tops && tops.Count > 0 && tops[0] is JsonObject t0)
+        {
+            string aLbl = t0["label"]?.ToString() ?? "";
+            double aPct = Number(t0["completion_pct"]) ?? 0.0;
+            if (!string.IsNullOrWhiteSpace(aLbl) && aPct > 0.0)
+            {
+                archSuffix = chinese
+                    ? $"\n当前构筑：{aLbl} ({aPct:F0}%)"
+                    : $"\nArchetype: {aLbl} ({aPct:F0}%)";
+            }
+        }
+
+        int cap = Math.Min(2, maxDots);
+        var list = new System.Collections.Generic.List<MinimalWhiteboxDot>(cap);
+        foreach (JsonNode? bn in badges)
+        {
+            if (bn is not JsonObject b) continue;
+            string lbl = b["label"]?.ToString() ?? "";
+            if (string.IsNullOrWhiteSpace(lbl)) continue;
+            string cid = b["concept_id"]?.ToString() ?? "";
+            string tsrc = b["target_source"]?.ToString() ?? "";
+            string tip = FormatSaeLatentGroupTooltip(b, chinese) + archSuffix;
+            list.Add(new MinimalWhiteboxDot(cid, lbl, tsrc, tip));
+            if (list.Count >= cap) break;
+        }
+        return list.Count == 0 ? Array.Empty<MinimalWhiteboxDot>() : list.ToArray();
+    }
 }

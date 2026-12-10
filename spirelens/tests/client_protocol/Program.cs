@@ -155,6 +155,59 @@ internal static class Program
         var overflowClamp = PredictionDisplay.ClampPanelPosition(2400f, 1400f, 444f, 300f, 1920f, 1080f);
         Check(overflowClamp.X == 1476f && overflowClamp.Y == 780f, "bottom-right overflow clamps to viewport");
 
+        // W2-02 contracts: 268px Minimal whitebox status dots (0 height when dormant/untriggered, <=2 cap, Group-L1 tooltip, relic tags)
+        Check(PredictionDisplay.ExtractMinimalWhiteboxDots(null, true).Length == 0, "null reply -> 0 minimal dots");
+        var dormantWb = JsonNode.Parse("""{"whitebox":{"active":false,"status":"dormant"}}""")!.AsObject();
+        Check(PredictionDisplay.ExtractMinimalWhiteboxDots(dormantWb, true).Length == 0, "dormant Slot 3 -> 0 minimal dots");
+        var untriggeredWb = JsonNode.Parse("""{"whitebox":{"active":true,"sae_indicators":{"available":true,"strip_badges":[]}}}""")!.AsObject();
+        Check(PredictionDisplay.ExtractMinimalWhiteboxDots(untriggeredWb, true).Length == 0, "untriggered SAE -> 0 minimal dots (0 height)");
+        var triggeredWb = JsonNode.Parse("""
+            {
+              "whitebox": {
+                "active": true,
+                "archetype_eval": {
+                  "available": true,
+                  "is_undetermined_starter": false,
+                  "top_archetypes": [{"archetype_id": "exhaust_engine", "label": "消耗体系", "completion_pct": 68.5}]
+                },
+                "sae_indicators": {
+                  "available": true,
+                  "strip_badges": [
+                    {"concept_id": "underdog_pressure", "label": "逆风承压", "target_source": "internal_model_belief", "latent_indices": [12, 47, 108], "confidence_ratio": 1.65, "metric_kind": "f1", "wb_val_f1": 0.86},
+                    {"concept_id": "exhaust_subspace", "label": "消耗成型", "target_source": "archetype_subspace", "latent_indices": [5, 19], "confidence_ratio": 1.40, "metric_kind": "r2", "wb_val_r2": 0.78},
+                    {"concept_id": "extra_third", "label": "超上限第3枚", "target_source": "external_game_state", "latent_idx": 9, "confidence_ratio": 1.10, "wb_val_f1": 0.82}
+                  ]
+                }
+              }
+            }
+            """)!.AsObject();
+        var dotsZh = PredictionDisplay.ExtractMinimalWhiteboxDots(triggeredWb, true);
+        var dotsEn = PredictionDisplay.ExtractMinimalWhiteboxDots(triggeredWb, false);
+        Check(dotsZh.Length == 2 && dotsEn.Length == 2, "minimal whitebox dots strictly capped at <= 2");
+        Check(dotsZh[0].Tooltip.Contains("[#12,#47,#108]") && dotsZh[0].Tooltip.Contains("F1=0.86") && dotsZh[0].Tooltip.Contains("消耗体系 (68%)") || dotsZh[0].Tooltip.Contains("消耗体系 (69%)"), "multi-latent Group-L1 tooltip + archetype %");
+        Check(dotsZh[1].Tooltip.Contains("R²=0.78") && dotsEn[1].Tooltip.Contains("R²=0.78"), "continuous R^2 tooltip gate display");
+        JsonObject aucOnlyWb = JsonNode.Parse("""
+            {
+              "whitebox": {
+                "active": true,
+                "sae_indicators": {
+                  "available": true,
+                  "strip_badges": [
+                    {"concept_id": "ic_strength_multihit", "label": "力量多段流成型", "target_source": "archetype_subspace", "latent_indices": [2, 14], "confidence_ratio": 1.32, "metric_kind": "continuous", "wb_val_f1": 0.50, "wb_val_r2": 0.58, "wb_val_auroc": 0.91}
+                  ]
+                }
+              }
+            }
+            """)!.AsObject();
+        var dotsAucZh = PredictionDisplay.ExtractMinimalWhiteboxDots(aucOnlyWb, true);
+        var dotsAucEn = PredictionDisplay.ExtractMinimalWhiteboxDots(aucOnlyWb, false);
+        Check(dotsAucZh.Length == 1 && dotsAucZh[0].Tooltip.Contains("AUC=0.91") && !dotsAucZh[0].Tooltip.Contains("F1=")
+            && dotsAucEn[0].Tooltip.Contains("AUC=0.91") && !dotsAucEn[0].Tooltip.Contains("F1="),
+            "continuous AUROC>=0.90 (R^2<0.70) tooltip displays AUC= without spoofing F1=");
+        Check(PredictionDisplay.RelicSourceTagBadge("ancient_boss", false, true) == "先古/Boss"
+            && PredictionDisplay.RelicSourceTagBadge("shop_exclusive", false, false) == "Shop"
+            && PredictionDisplay.RelicSourceTagBadge("regular_drop", true, true) == "常规·本职", "relic source_tag ZH/EN badge parity");
+
         // Modifier-aware hotkey parsing & legacy Advisor-colliding config migration
         var bareF2 = PredictionDisplay.HotkeySpec.Parse("F2");
         Check(!bareF2.IsNone && bareF2.KeyName == "F2" && bareF2.ModifiersMatch(false, false, false), "parse bare F2");

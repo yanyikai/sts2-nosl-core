@@ -596,6 +596,7 @@ def evaluate_map_routes(
     precomputed_base_sweep: dict[str, np.ndarray] | None = None,
     precomputed_nopot_preds: dict[str, np.ndarray] | None = None,
     return_hp_sweep: bool = False,
+    h_final_0: np.ndarray | None = None,
 ) -> dict[str, Any] | None:
     """Whole-Act DAG reachability (Safe-Floor + Growth-Ceiling + Timing Diagnostics), verifiable 4-term HP ledger,
     unified ArrivalHPHead (belt vs no-potion), and Top-1 vs Runner-up comparative teaching rationale.
@@ -933,15 +934,25 @@ def evaluate_map_routes(
                 st_nopot = dict(state)
                 st_nopot["potions"] = []
                 if isinstance(precomputed_base_sweep, HpSweep) and isinstance(precomputed_nopot_preds, HpSweep):
-                    arr_belt_list = engine.predict_arrival_hp_batch(state, dag_feats_list, precomputed_preds=precomputed_base_sweep.raw, pred_row=0)
-                    arr_nopot_list = engine.predict_arrival_hp_batch(st_nopot, dag_feats_list, precomputed_preds=precomputed_nopot_preds.raw, pred_row=0)
+                    arr_belt_list = engine.predict_arrival_hp_batch(
+                        state, dag_feats_list, precomputed_preds=precomputed_base_sweep.raw, pred_row=0, h_final_0=h_final_0
+                    )
+                    arr_nopot_list = engine.predict_arrival_hp_batch(
+                        st_nopot, dag_feats_list, precomputed_preds=precomputed_nopot_preds.raw, pred_row=0, h_final_0=None
+                    )
                 else:
                     arr_rad_preds = engine.predict_states([state, st_nopot])
-                    arr_belt_list = engine.predict_arrival_hp_batch(state, dag_feats_list, precomputed_preds=arr_rad_preds, pred_row=0)
-                    arr_nopot_list = engine.predict_arrival_hp_batch(st_nopot, dag_feats_list, precomputed_preds=arr_rad_preds, pred_row=1)
+                    arr_belt_list = engine.predict_arrival_hp_batch(
+                        state, dag_feats_list, precomputed_preds=arr_rad_preds, pred_row=0, h_final_0=h_final_0
+                    )
+                    arr_nopot_list = engine.predict_arrival_hp_batch(
+                        st_nopot, dag_feats_list, precomputed_preds=arr_rad_preds, pred_row=1, h_final_0=None
+                    )
             else:
                 base_pred = precomputed_base_sweep.raw if isinstance(precomputed_base_sweep, HpSweep) else engine.predict_states([state])
-                arr_belt_list = engine.predict_arrival_hp_batch(state, dag_feats_list, precomputed_preds=base_pred, pred_row=0)
+                arr_belt_list = engine.predict_arrival_hp_batch(
+                    state, dag_feats_list, precomputed_preds=base_pred, pred_row=0, h_final_0=h_final_0
+                )
                 arr_nopot_list = arr_belt_list
         except Exception:
             arr_belt_list = None

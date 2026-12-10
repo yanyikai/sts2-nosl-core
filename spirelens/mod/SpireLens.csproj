@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- SpireLens: Standalone Interpretable Teaching Advisor Mod for Slay the Spire 2 v0.114.0.
        Independent dual-slot architecture:
-         - Slot 2 (independent): RadarNet v2.2 (6-character 36-encounter 7-head weights + ArrivalHPHead v2.2, zero coupling to any main policy)
+         - Slot 2 (independent): RadarNet v2.3 (6-character 36-encounter 7-head weights + dual-mode ArrivalHPHead v2.3, zero coupling to any main policy)
          - Slot 1 (optional / hot-swappable): SpireNet v2.2 / future v2.3 / fine-tuned weights / empty (Pure-Coach)
          - Layer 0 (zero weights): exact hypergeometric draw math + Option-A combat dominance alerts
        Read-only observation only; never modifies saves, rules, or RNG. -->
@@ -10,7 +10,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <AssemblyName>SpireLens</AssemblyName>
-    <Version>4.5.0</Version>
+    <Version>4.6.0</Version>
     <RootNamespace>SpireLens</RootNamespace>
     <ImplicitUsings>disable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

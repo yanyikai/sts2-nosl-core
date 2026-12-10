@@ -7,6 +7,8 @@ Supports:
                     + full empirical audit of old out_norm hook error & float16 vs float32 act_score error.
   --mode tier2k   : 300 wb_train_tier2k + 60 wb_val_tier2k = 360 runs/char x 6 chars = 2,160 runs.
   --mode tier10k  : 1,700 wb_train + 300 wb_val = 2,000 runs/char x 6 chars = 12,000 runs.
+  --mode tier12k  : 1,700 wb_train + 300 wb_val = 2,000 runs/char x 6 chars = 12,000 runs
+                    (supports --macro-and-floor-h0-only and multi-node --distributed-shards).
 
 Zero intrusion on SpireLens mod/server files; runs strictly in float32 deterministic eval mode.
 """
@@ -18,8 +20,11 @@ import json
 import math
 import multiprocessing as mp
 import os
+from collections import defaultdict
 from pathlib import Path
 import resource
+import socket
+import stat
 import struct
 import sys
 import time
@@ -112,19 +117,36 @@ def _materialize_full_payload(fr: Any, N_TABLES: int, N_COLS: Any, DIR_STRIDE: i
 
 
 def _worker_run(args_tuple: tuple[Any, ...]) -> dict[str, Any]:
-    (
-        worker_id,
-        base_str,
-        adv_str,
-        host_str,
-        weights_str,
-        role,
-        job_items,  # list of (run_idx, split_tag, seed_str, seed_fp)
-        envs_per_worker,
-        threads_per_worker,
-        run_hook_audit,
-        max_fork_cands_per_worker,
-    ) = args_tuple
+    if len(args_tuple) >= 12:
+        (
+            worker_id,
+            base_str,
+            adv_str,
+            host_str,
+            weights_str,
+            role,
+            job_items,  # list of (run_idx, split_tag, seed_str, seed_fp)
+            envs_per_worker,
+            threads_per_worker,
+            run_hook_audit,
+            max_fork_cands_per_worker,
+            macro_and_floor_h0_only,
+        ) = args_tuple[:12]
+    else:
+        (
+            worker_id,
+            base_str,
+            adv_str,
+            host_str,
+            weights_str,
+            role,
+            job_items,
+            envs_per_worker,
+            threads_per_worker,
+            run_hook_audit,
+            max_fork_cands_per_worker,
+        ) = args_tuple
+        macro_and_floor_h0_only = False
 
     tpw = str(max(1, int(threads_per_worker)))
     os.environ["OMP_NUM_THREADS"] = tpw
@@ -145,6 +167,9 @@ def _worker_run(args_tuple: tuple[Any, ...]) -> dict[str, Any]:
     host_spire = f"{host_str}/py/spire"
     if host_spire not in spire.__path__:
         spire.__path__.append(host_spire)
+    v22_spire = f"{base_str}/v22-eval-20261205/spirenet-v2.2/py/spire"
+    if os.path.isdir(v22_spire) and v22_spire not in spire.__path__:
+        spire.__path__.append(v22_spire)
 
     import infer
     from spire.actor import EpisodeJob, parse_lineup
@@ -152,27 +177,36 @@ def _worker_run(args_tuple: tuple[Any, ...]) -> dict[str, Any]:
     from spire.history import PublicHistory
     from spire.host import HostConfig, HostProcess
     from spire.proto import fnv1a32, parse_frame
+    import spire.schema as _sp_schema
     from spire.schema import (
         DATA_OFFSET,
         DIR_STRIDE,
-         ActionCol,
+        ActionCol,
         CardCol,
         CreatureCol,
         G,
         H,
         IntentCol,
+        ItemZone,
         Kind,
+        MapEdgeCol,
+        MapNodeCol,
+        MapNodeFlag,
         N_COLS,
         N_TABLES,
+        PotionCol,
         PowerCol,
         PubMapNodeOddsCol,
+        RelicCol,
         Result,
         RouteCol,
         SeatCol,
         Table,
         Verb,
         WORD,
+        Zone,
     )
+    PubRunCol = getattr(_sp_schema, "PubRunCol", None)
 
     m = infer.load_model(
         weights_str,
@@ -286,6 +320,187 @@ def _worker_run(args_tuple: tuple[Any, ...]) -> dict[str, Any]:
             max_el = min(1.0, float(rt[:, int(RouteCol.ELITES_TO_BOSS)].max()) / 5.0)
         return max_pmno, max_el
 
+    macro_arrival_kinds = {
+        int(Kind.MAP),
+        int(Kind.CARD_REWARD),
+        int(Kind.SHOP),
+        int(Kind.REST),
+        int(Kind.EVENT),
+    }
+    has_map_pt_vocab = "enum:MapPointType" in m.vocab
+    last_elite_col = int(PubRunCol.LAST_ELITE_ENCOUNTER) if (PubRunCol is not None and hasattr(PubRunCol, "LAST_ELITE_ENCOUNTER")) else 11
+
+    def compute_map_dag_8(fr: Any) -> dict[str, Any]:
+        mnodes = fr.table(Table.MAP_NODES)
+        medges = fr.table(Table.MAP_EDGES)
+        n_nodes = len(mnodes)
+        if n_nodes == 0:
+            rem = max(0, 15 - int(fr.gvals[G.ACT_FLOOR]))
+            return {
+                "e_elites": round(rem * 0.16, 2),
+                "e_rests": round(rem * 0.16, 2),
+                "e_shops": round(rem * 0.10, 2),
+                "e_combats": round(rem * 0.48, 2),
+                "forced_elites": 0,
+                "dist_rest": 4,
+                "dist_shop": 4,
+                "unk_monster": 0.25,
+            }
+        adj: list[list[int]] = [[] for _ in range(n_nodes)]
+        for row in medges:
+            u, v = int(row[MapEdgeCol.FROM_NODE_ROW]), int(row[MapEdgeCol.TO_NODE_ROW])
+            if 0 <= u < n_nodes and 0 <= v < n_nodes:
+                adj[u].append(v)
+        nt = [
+            m.vocab.name("enum:MapPointType", int(mnodes[idx_n, MapNodeCol.POINT_TYPE])).upper() if has_map_pt_vocab else ""
+            for idx_n in range(n_nodes)
+        ]
+        nr = [int(mnodes[idx_n, MapNodeCol.ROW]) for idx_n in range(n_nodes)]
+        nc = [int(mnodes[idx_n, MapNodeCol.COL]) for idx_n in range(n_nodes)]
+        nf_flags = [int(mnodes[idx_n, MapNodeCol.FLAGS]) for idx_n in range(n_nodes)]
+        unk_mon, unk_shop = 0.25, 0.08
+        try:
+            pr = fr.pub_run
+            if pr is not None and len(pr) > 0 and pr.shape[1] >= 12:
+                unk_mon = max(0.0, min(1.0, int(pr[0, 7]) / 10000.0))
+                unk_shop = max(0.0, min(1.0, int(pr[0, 10]) / 10000.0))
+        except Exception:
+            pass
+
+        def _cat_pt(pt: str) -> str:
+            if "ELITE" in pt:
+                return "ELITE"
+            if "REST" in pt:
+                return "REST"
+            if "SHOP" in pt or "MERCHANT" in pt:
+                return "SHOP"
+            if "UNKNOWN" in pt or "EVENT" in pt:
+                return "UNKNOWN"
+            if "MONSTER" in pt:
+                return "MONSTER"
+            return ""
+
+        order = sorted(range(n_nodes), key=lambda idx_n: (nr[idx_n], nc[idx_n]), reverse=True)
+        keys = ("ELITE", "REST", "SHOP", "MONSTER", "UNKNOWN")
+        avg_c = [{k: 0.0 for k in keys} for _ in range(n_nodes)]
+        min_el = [0] * n_nodes
+        d_rest = [99] * n_nodes
+        d_shop = [99] * n_nodes
+        bmask = int(MapNodeFlag.BOSS) | int(MapNodeFlag.SECOND_BOSS)
+        sbmask = int(MapNodeFlag.SECOND_BOSS)
+        for u in order:
+            is_b = bool(nf_flags[u] & bmask) or ("BOSS" in nt[u])
+            kids = [v for v in adj[u] if not (nf_flags[v] & sbmask)]
+            cs = "" if is_b else _cat_pt(nt[u])
+            if is_b or not kids:
+                for k in keys:
+                    avg_c[u][k] = 1.0 if cs == k else 0.0
+                min_el[u] = 1 if cs == "ELITE" else 0
+                d_rest[u] = 0 if cs == "REST" else 99
+                d_shop[u] = 0 if cs == "SHOP" else 99
+            else:
+                for k in keys:
+                    avg_c[u][k] = (1.0 if cs == k else 0.0) + float(np.mean([avg_c[v][k] for v in kids]))
+                min_el[u] = (1 if cs == "ELITE" else 0) + min(min_el[v] for v in kids)
+                d_rest[u] = 0 if cs == "REST" else min(99, 1 + min(d_rest[v] for v in kids))
+                d_shop[u] = 0 if cs == "SHOP" else min(99, 1 + min(d_shop[v] for v in kids))
+        cur_r, cur_c = int(fr.gvals[G.CUR_ROW]), int(fr.gvals[G.CUR_COL])
+        cur_u = next((idx_n for idx_n in range(n_nodes) if nr[idx_n] == cur_r and nc[idx_n] == cur_c), -1)
+        starts = adj[cur_u] if (cur_u >= 0 and adj[cur_u]) else [idx_n for idx_n in range(n_nodes) if nr[idx_n] == 0]
+        if not starts:
+            starts = [0]
+        return {
+            "e_elites": round(float(np.mean([avg_c[s]["ELITE"] for s in starts])), 2),
+            "e_rests": round(float(np.mean([avg_c[s]["REST"] for s in starts])), 2),
+            "e_shops": round(float(np.mean([avg_c[s]["SHOP"] + avg_c[s]["UNKNOWN"] * unk_shop for s in starts])), 2),
+            "e_combats": round(float(np.mean([avg_c[s]["MONSTER"] + avg_c[s]["UNKNOWN"] * unk_mon for s in starts])), 2),
+            "forced_elites": int(min(min_el[s] for s in starts)),
+            "dist_rest": int(min(15, min(d_rest[s] for s in starts))),
+            "dist_shop": int(min(15, min(d_shop[s] for s in starts))),
+            "unk_monster": round(unk_mon, 3),
+        }
+
+    def extract_public_snapshot(
+        fr: Any,
+        deck_cache: list[list[Any]],
+        compact_cache: list[list[int]],
+    ) -> tuple[dict[str, Any], list[list[Any]], list[list[int]], list[int]]:
+        gv = fr.gvals
+        seat = fr.table(Table.SEATS)
+        hp_v = int(seat[0, SeatCol.HP]) if len(seat) else 80
+        max_hp_v = int(seat[0, SeatCol.MAX_HP]) if len(seat) else 80
+        gold_v = int(seat[0, SeatCol.GOLD]) if len(seat) else 0
+        pot_slots_v = int(seat[0, SeatCol.POTION_SLOTS]) if len(seat) else 2
+        max_energy_v = max(1, int(seat[0, SeatCol.MAX_ENERGY])) if len(seat) else 3
+        act_nm = m.vocab.name("act", int(gv[G.ACT_ID]))
+        boss_nm = m.vocab.name("encounter", int(gv[G.BOSS_ENCOUNTER])) if int(gv[G.BOSS_ENCOUNTER]) > 1 else ""
+        boss2_nm = m.vocab.name("encounter", int(gv[G.SECOND_BOSS_ENCOUNTER])) if int(gv[G.SECOND_BOSS_ENCOUNTER]) > 1 else ""
+
+        last_elite = ""
+        pr = fr.pub_run
+        if pr is not None and len(pr) > 0 and pr.shape[1] > last_elite_col:
+            el_id = int(pr[0, last_elite_col])
+            if el_id > 1:
+                last_elite = m.vocab.name("encounter", el_id)
+
+        z_deck = int(Zone.DECK)
+        agg: dict[tuple[str, int, str], int] = defaultdict(int)
+        c_agg: dict[tuple[int, int], int] = defaultdict(int)
+        for row in fr.table(Table.CARDS):
+            if int(row[CardCol.ZONE]) == z_deck and int(row[CardCol.SEAT]) == 0 and int(row[CardCol.COUNT]) > 0:
+                cid = int(row[CardCol.CARD_ID])
+                cname = m.vocab.name("card", cid)
+                upg = int(row[CardCol.UPGRADE_LEVEL])
+                eid = int(row[CardCol.ENCHANT_ID])
+                ename = m.vocab.name("enchantment", eid) if eid > 1 else ""
+                cnt = int(row[CardCol.COUNT])
+                agg[(cname, upg, ename)] += cnt
+                c_agg[(cid, upg)] += cnt
+        deck = [[c, u, e, n] for (c, u, e), n in sorted(agg.items())]
+        compact_deck = [[cid, upg, n] for (cid, upg), n in sorted(c_agg.items())]
+        if not deck and deck_cache:
+            deck = [list(x) for x in deck_cache]
+            compact_deck = [list(x) for x in compact_cache]
+
+        relics_pairs: list[list[Any]] = []
+        relic_ids_out: list[int] = []
+        for r in fr.table(Table.RELICS):
+            if int(r[RelicCol.ZONE]) == int(ItemZone.OWNED) and int(r[RelicCol.SEAT]) == 0:
+                rid = int(r[RelicCol.RELIC_ID])
+                relic_ids_out.append(rid)
+                relics_pairs.append([m.vocab.name("relic", rid), int(r[RelicCol.COUNTER])])
+        relics_pairs.sort(key=lambda x: x[0])
+        relic_ids_out.sort()
+
+        potions_out = sorted(
+            m.vocab.name("potion", int(r[PotionCol.POTION_ID]))
+            for r in fr.table(Table.POTIONS)
+            if int(r[PotionCol.ZONE]) == int(ItemZone.OWNED) and int(r[PotionCol.SEAT]) == 0
+        )
+        snap = {
+            "character": role,
+            "ascension": int(gv[G.ASCENSION]),
+            "act_name": act_nm,
+            "act_index": int(gv[G.ACT_INDEX]),
+            "act_floor": int(gv[G.ACT_FLOOR]),
+            "total_floor": int(gv[G.TOTAL_FLOOR]),
+            "boss_encounter": boss_nm,
+            "second_boss_encounter": boss2_nm,
+            "last_elite_encounter": last_elite,
+            "hp": hp_v,
+            "max_hp": max_hp_v,
+            "gold": gold_v,
+            "potion_slots": pot_slots_v,
+            "max_energy": max_energy_v,
+            "combats_won": int(gv[G.COMBATS_WON]),
+            "elites_won": int(gv[G.ELITES_WON]),
+            "bosses_won": int(gv[G.BOSSES_WON]),
+            "deck": deck,
+            "relics": relics_pairs,
+            "potions": potions_out,
+        }
+        return snap, deck, compact_deck, relic_ids_out
+
     profile = base / "original/veteran-profile.json"
     if not profile.exists():
         profile = base / "fixed-hosts-1204/veteran-profile.json"
@@ -353,6 +568,8 @@ def _worker_run(args_tuple: tuple[Any, ...]) -> dict[str, Any]:
     macro_records: list[dict[str, Any]] = []
     combat_records: list[dict[str, Any]] = []
     fork_candidates: list[dict[str, Any]] = []
+    floor_h0_records: list[dict[str, Any]] = []
+    arrival_records: list[dict[str, Any]] = []
     run_summaries: list[dict[str, Any]] = []
 
     # Hook & precision empirical audit accumulators
@@ -396,9 +613,15 @@ def _worker_run(args_tuple: tuple[Any, ...]) -> dict[str, Any]:
             "fork_saved_in_fight": False,
             "fight_samples": {},  # tag -> captured dict
             "fights_meta": [],    # list of finished fight outcomes
-            "boss_door_hp_by_act": {},  # act(1..3) -> hp at first Boss combat frame
+            "boss_door_hp_by_act": {},  # act(1..3) -> unclipped hp at first Boss combat frame
+            "act_won_map": {},          # act_index(0..2) -> 1 if act boss cleared
+            "seen_floors": set(),       # total_floor ints already captured in floor_h0
+            "deck_cache": [],
+            "compact_deck_cache": [],
             "ep_macros": [],      # buffered macro frames for end-of-episode label backfill
             "ep_combats": [],     # buffered sampled combat frames for backfill
+            "ep_floor_h0": [],    # buffered first frame of every floor 1..50+
+            "ep_arrival_by_act": defaultdict(list),  # act_index(0..2) -> pre-boss arrival snapshots + h_final_0
             "t0": time.perf_counter(),
         }
 
@@ -507,6 +730,91 @@ def _worker_run(args_tuple: tuple[Any, ...]) -> dict[str, Any]:
 
                 a_fin_i = a_final_b[i, :n_act].clone()  # (n_act, 384) float32
                 h_fin_g = h_final_b[i, 0].clone()       # (384,) float32
+                act_idx_0 = act_num - 1
+                act_fl_num = int(fr.gvals[G.ACT_FLOOR])
+                if act_idx_0 > 0:
+                    for pk in range(act_idx_0):
+                        ep["act_won_map"][pk] = 1
+
+                st_pub: dict[str, Any] | None = None
+                relic_ids_cur: list[int] = []
+                need_floor_h0 = fl_num not in ep["seen_floors"]
+                need_arrival_check = (
+                    (not in_combat_flag)
+                    and (kind_int in macro_arrival_kinds)
+                    and (act_num not in ep["boss_door_hp_by_act"])
+                    and (act_fl_num <= 15)
+                )
+                if need_floor_h0 or (not in_combat_flag):
+                    st_pub, ep["deck_cache"], ep["compact_deck_cache"], relic_ids_cur = extract_public_snapshot(
+                        fr, ep["deck_cache"], ep["compact_deck_cache"]
+                    )
+                if need_floor_h0:
+                    ep["seen_floors"].add(fl_num)
+                    ep["ep_floor_h0"].append({
+                        "run_idx": ep["run_idx"],
+                        "seed_fp": ep["seed_fp"],
+                        "split": ep["split"],
+                        "seq": ep["seq"],
+                        "act": act_num,
+                        "act_floor": act_fl_num,
+                        "floor": fl_num,
+                        "kind": kind_int,
+                        "in_combat": 1 if in_combat_flag else 0,
+                        "hp": cur_hp,
+                        "max_hp": max_hp,
+                        "gold": cur_gold,
+                        "h_final_0": h_fin_g.numpy(),
+                        "model_value": float(val_b[i]),
+                        "model_pwin_logit": pwin_logit_val,
+                        "model_floors_pred": float(floors_b[i]),
+                        "model_hp_pred": float(hp_pred_b[i]),
+                        "deck_tuples": [list(x) for x in ep["compact_deck_cache"]],
+                        "relic_ids": list(relic_ids_cur),
+                    })
+                if need_arrival_check and st_pub is not None:
+                    act_arr_list = ep["ep_arrival_by_act"][act_idx_0]
+                    if kind_int in (int(Kind.MAP), int(Kind.REST), int(Kind.SHOP)) or (len(act_arr_list) % 2 == 0):
+                        dag_8 = compute_map_dag_8(fr)
+                        rel_names_set = {r_it[0] for r_it in st_pub["relics"]}
+                        snap_idx = len(act_arr_list)
+                        act_arr_list.append({
+                            "row": {
+                                "state_id": f"arr12k_{role}_{ep['run_idx']}_{act_idx_0}_{snap_idx}",
+                                "split": ep["split"],
+                                "seed_fp": ep["seed_fp"],
+                                "run_idx": ep["run_idx"],
+                                "character": role,
+                                "ascension": st_pub["ascension"],
+                                "act_index": act_idx_0,
+                                "act_name": st_pub["act_name"],
+                                "act_floor": act_fl_num,
+                                "total_floor": fl_num,
+                                "hp": st_pub["hp"],
+                                "max_hp": st_pub["max_hp"],
+                                "gold": st_pub["gold"],
+                                "n_potions": len(st_pub["potions"]),
+                                "potion_slots": st_pub["potion_slots"],
+                                "max_energy": st_pub["max_energy"],
+                                "combats_won": st_pub["combats_won"],
+                                "elites_won": st_pub["elites_won"],
+                                "bosses_won": st_pub["bosses_won"],
+                                "deck_size": sum(int(c[3]) for c in st_pub["deck"]),
+                                "n_relics": len(st_pub["relics"]),
+                                "has_burning_blood": int("BURNING_BLOOD" in rel_names_set),
+                                "has_meal_ticket": int("MEAL_TICKET" in rel_names_set),
+                                "has_regal_pillow": int("REGAL_PILLOW" in rel_names_set),
+                                "boss_encounter": st_pub["boss_encounter"],
+                                "second_boss_encounter": st_pub["second_boss_encounter"],
+                                "last_elite_encounter": st_pub["last_elite_encounter"],
+                                **dag_8,
+                                "deck": st_pub["deck"],
+                                "relics": st_pub["relics"],
+                                "potions": st_pub["potions"],
+                            },
+                            "h_final_0": h_fin_g.numpy(),
+                            "model_pwin_logit": pwin_logit_val,
+                        })
 
                 # --- NON-COMBAT MACRO DECISION CAPTURE (100% of non-combat steps) ---
                 if not in_combat_flag:
@@ -605,6 +913,7 @@ def _worker_run(args_tuple: tuple[Any, ...]) -> dict[str, Any]:
                 # --- COMBAT REPRESENTATIVE & DIVERGENCE SAMPLING ---
                 elif kind_int == int(Kind.COMBAT):
                     ep["combat_decs"] += 1
+                if in_combat_flag and kind_int == int(Kind.COMBAT) and (not macro_and_floor_h0_only):
                     n_unbanned = int(legal_mask.sum())
                     zm = np.where(legal_mask, ml_row, -np.inf)
                     z_max = float(np.max(zm))
@@ -811,13 +1120,42 @@ def _worker_run(args_tuple: tuple[Any, ...]) -> dict[str, Any]:
                             b_map["sum_yy"] += yy_i
                         macro_records.append(mrec)
 
-                    for crec in ep["ep_combats"]:
-                        fm = fight_lookup.get(crec["fight_idx"], {})
-                        crec["run_won"] = 1 if won else 0
-                        crec["fight_net_hp_loss"] = int(fm.get("net_hp_loss", 0))
-                        crec["fight_potions_used"] = int(fm.get("pots_used", 0))
-                        crec["fight_survived"] = 1 if fm.get("survived", False) else 0
-                        combat_records.append(crec)
+                    if won:
+                        for pk in range(3):
+                            ep["act_won_map"][pk] = 1
+                    elif term_act > 1:
+                        for pk in range(term_act - 1):
+                            ep["act_won_map"][pk] = 1
+
+                    for fh_rec in ep["ep_floor_h0"]:
+                        f_act = int(fh_rec["act"])
+                        fh_rec["run_won"] = 1 if won else 0
+                        fh_rec["act_boss_reached"] = 1 if f_act in ep["boss_door_hp_by_act"] else 0
+                        fh_rec["act_boss_door_hp"] = int(ep["boss_door_hp_by_act"].get(f_act, 0))
+                        floor_h0_records.append(fh_rec)
+
+                    for ai_0, arr_snaps in sorted(ep["ep_arrival_by_act"].items()):
+                        act_1 = ai_0 + 1
+                        door_hp_raw = int(ep["boss_door_hp_by_act"].get(act_1, 0))
+                        reached_b = 1 if (act_1 in ep["boss_door_hp_by_act"] and door_hp_raw > 0) else 0
+                        if not reached_b:
+                            door_hp_raw = 0
+                        awon_b = int(ep["act_won_map"].get(ai_0, 0)) if reached_b else 0
+                        for sn_item in arr_snaps:
+                            sn_item["row"]["reached_boss"] = reached_b
+                            sn_item["row"]["boss_door_hp"] = door_hp_raw
+                            sn_item["row"]["act_won"] = awon_b
+                            sn_item["row"]["run_won"] = 1 if won else 0
+                            arrival_records.append(sn_item)
+
+                    if not macro_and_floor_h0_only:
+                        for crec in ep["ep_combats"]:
+                            fm = fight_lookup.get(crec["fight_idx"], {})
+                            crec["run_won"] = 1 if won else 0
+                            crec["fight_net_hp_loss"] = int(fm.get("net_hp_loss", 0))
+                            crec["fight_potions_used"] = int(fm.get("pots_used", 0))
+                            crec["fight_survived"] = 1 if fm.get("survived", False) else 0
+                            combat_records.append(crec)
 
                     run_summaries.append({
                         "run_idx": ep["run_idx"],
@@ -854,6 +1192,8 @@ def _worker_run(args_tuple: tuple[Any, ...]) -> dict[str, Any]:
         "macro_records": macro_records,
         "combat_records": combat_records,
         "fork_candidates": fork_candidates,
+        "floor_h0_records": floor_h0_records,
+        "arrival_records": arrival_records,
         "ct_buckets": ct_buckets,
         "audit": {
             "frames": audit_frames,
@@ -1041,10 +1381,11 @@ def _pack_pt_bundle(records: list[dict[str, Any]], is_combat: bool) -> dict[str,
     }
     if not is_combat:
         bundle["kind"] = torch.tensor([r["kind"] for r in records], dtype=torch.int16)
+        bundle["kind_names"] = [r["kind_name"] for r in records]
         bundle["gold"] = torch.tensor([r["gold"] for r in records], dtype=torch.int32)
         bundle["model_floors_pred"] = torch.tensor([r["model_floors_pred"] for r in records], dtype=torch.float32)
         bundle["act_boss_reached"] = torch.tensor([r["act_boss_reached"] for r in records], dtype=torch.int8)
-        bundle["act_boss_door_hp"] = torch.tensor([r["act_boss_door_hp"] for r in records], dtype=torch.int16)
+        bundle["act_boss_door_hp"] = torch.tensor([r["act_boss_door_hp"] for r in records], dtype=torch.int32)
         bundle["next_combat_net_hp_loss"] = torch.tensor([r["next_combat_net_hp_loss"] for r in records], dtype=torch.int16)
     else:
         bundle["sample_tags"] = [r["sample_tag"] for r in records]
@@ -1057,6 +1398,143 @@ def _pack_pt_bundle(records: list[dict[str, Any]], is_combat: bool) -> dict[str,
     return bundle
 
 
+def _pack_floor_h0_bundle(records: list[dict[str, Any]]) -> dict[str, Any]:
+    if not records:
+        return {"h_final_0": torch.zeros((0, 384), dtype=torch.float32)}
+    return {
+        "h_final_0": torch.from_numpy(np.stack([r["h_final_0"] for r in records]).astype(np.float32)),
+        "run_idx": torch.tensor([r["run_idx"] for r in records], dtype=torch.int32),
+        "seq": torch.tensor([r["seq"] for r in records], dtype=torch.int32),
+        "act": torch.tensor([r["act"] for r in records], dtype=torch.int16),
+        "act_floor": torch.tensor([r["act_floor"] for r in records], dtype=torch.int16),
+        "floor": torch.tensor([r["floor"] for r in records], dtype=torch.int16),
+        "kind": torch.tensor([r["kind"] for r in records], dtype=torch.int16),
+        "in_combat": torch.tensor([r["in_combat"] for r in records], dtype=torch.int8),
+        "hp": torch.tensor([r["hp"] for r in records], dtype=torch.int16),
+        "max_hp": torch.tensor([r["max_hp"] for r in records], dtype=torch.int16),
+        "gold": torch.tensor([r["gold"] for r in records], dtype=torch.int32),
+        "run_won": torch.tensor([r["run_won"] for r in records], dtype=torch.int8),
+        "act_boss_reached": torch.tensor([r["act_boss_reached"] for r in records], dtype=torch.int8),
+        "act_boss_door_hp": torch.tensor([r["act_boss_door_hp"] for r in records], dtype=torch.int32),
+        "model_value": torch.tensor([r["model_value"] for r in records], dtype=torch.float32),
+        "model_pwin_logit": torch.tensor([r["model_pwin_logit"] for r in records], dtype=torch.float32),
+        "model_floors_pred": torch.tensor([r["model_floors_pred"] for r in records], dtype=torch.float32),
+        "model_hp_pred": torch.tensor([r["model_hp_pred"] for r in records], dtype=torch.float32),
+        "splits": [r["split"] for r in records],
+        "seed_fps": [r["seed_fp"] for r in records],
+        "deck_tuples": [r["deck_tuples"] for r in records],
+        "relic_ids": [r["relic_ids"] for r in records],
+    }
+
+
+def _pack_arrival_bundle(records: list[dict[str, Any]]) -> dict[str, Any]:
+    if not records:
+        return {
+            "rows": [],
+            "h_final_0": torch.zeros((0, 384), dtype=torch.float32),
+            "model_pwin_logit": torch.zeros((0,), dtype=torch.float32),
+            "splits": [],
+        }
+    return {
+        "rows": [r["row"] for r in records],
+        "h_final_0": torch.from_numpy(np.stack([r["h_final_0"] for r in records]).astype(np.float32)),
+        "model_pwin_logit": torch.tensor([r["model_pwin_logit"] for r in records], dtype=torch.float32),
+        "splits": [r["row"]["split"] for r in records],
+    }
+
+
+def _atomic_torch_save(obj: Any, path: Path) -> str:
+    tmp = path.parent / f".{path.name}.{os.getpid()}.tmp"
+    torch.save(obj, tmp)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    return sha256_file(path)
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> str:
+    tmp = path.parent / f".{path.name}.{os.getpid()}.tmp"
+    tmp.write_bytes(data)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    return hashlib.sha256(data).hexdigest()
+
+
+def _build_jobs_for_role(
+    seeds_root: Path,
+    role: str,
+    mode: str,
+    hasher: Any,
+    load_seed_split_fn: Any,
+) -> list[tuple[int, str, str, str]]:
+    jobs: list[tuple[int, str, str, str]] = []
+    if mode == "pilot200":
+        full_tr = load_seed_split_fn(seeds_root, f"wb_train_{role}", slice_tier2k=False)
+        pilot_seeds = full_tr[-34:]
+        for idx, s in enumerate(pilot_seeds):
+            jobs.append((idx, "pilot", s, hasher.fingerprint(s)))
+    elif mode == "tier2k":
+        tr_s = load_seed_split_fn(seeds_root, f"wb_train_{role}", slice_tier2k=True)
+        va_s = load_seed_split_fn(seeds_root, f"wb_val_{role}", slice_tier2k=True)
+        for idx, s in enumerate(tr_s):
+            jobs.append((idx, "train", s, hasher.fingerprint(s)))
+        for idx, s in enumerate(va_s, start=len(tr_s)):
+            jobs.append((idx, "val", s, hasher.fingerprint(s)))
+    else:
+        tr_s = load_seed_split_fn(seeds_root, f"wb_train_{role}", slice_tier2k=False)
+        va_s = load_seed_split_fn(seeds_root, f"wb_val_{role}", slice_tier2k=False)
+        for idx, s in enumerate(tr_s):
+            jobs.append((idx, "train", s, hasher.fingerprint(s)))
+        for idx, s in enumerate(va_s, start=len(tr_s)):
+            jobs.append((idx, "val", s, hasher.fingerprint(s)))
+    return jobs
+
+
+def _audit_zero_leakage_active_jobs(
+    base_dir: Path,
+    seeds_root: Path,
+    jobs_by_role: dict[str, list[tuple[int, str, str, str]]],
+    hasher: Any,
+) -> dict[str, Any]:
+    from p01_seed_manifest import collect_historical_sources
+
+    banned_hist_fps, hist_records = collect_historical_sources(base_dir, hasher)
+    eval_fast_fp_p = seeds_root / "seeds/wb_eval_fast.fingerprints"
+    eval_final_fp_p = seeds_root / "seeds/wb_eval_final.fingerprints"
+    eval_final_txt_p = seeds_root / "seeds/wb_eval_final.txt"
+    if not eval_final_txt_p.exists():
+        raise FileNotFoundError(f"Missing sealed wb_eval_final.txt at {eval_final_txt_p}")
+    ef_mode = stat.S_IMODE(eval_final_txt_p.stat().st_mode)
+    if ef_mode not in (0o400, 0o444):
+        raise PermissionError(f"wb_eval_final.txt must stay read-only (0400/0444), got {oct(ef_mode)}")
+
+    efast_fps = {ln.strip().upper() for ln in eval_fast_fp_p.read_text(encoding="ascii").splitlines() if ln.strip()}
+    efinal_fps = {ln.strip().upper() for ln in eval_final_fp_p.read_text(encoding="ascii").splitlines() if ln.strip()}
+
+    active_fps: set[str] = set()
+    for r_jobs in jobs_by_role.values():
+        for _idx, _sp, _s, fp in r_jobs:
+            if fp in active_fps:
+                raise AssertionError("Duplicate seed fingerprint across active whitebox jobs!")
+            active_fps.add(fp)
+
+    ov_hist = len(active_fps & banned_hist_fps)
+    ov_fast = len(active_fps & efast_fps)
+    ov_final = len(active_fps & efinal_fps)
+    if ov_hist != 0 or ov_fast != 0 or ov_final != 0:
+        raise AssertionError(
+            f"ZERO-LEAKAGE GATE VIOLATION: hist={ov_hist}, eval_fast={ov_fast}, eval_final={ov_final}"
+        )
+    return {
+        "active_unique_seeds": len(active_fps),
+        "historical_sources_checked": len(hist_records),
+        "historical_identities_checked": len(banned_hist_fps),
+        "overlap_with_historical_and_blind1000": ov_hist,
+        "overlap_with_wb_eval_fast": ov_fast,
+        "overlap_with_wb_eval_final": ov_final,
+        "wb_eval_final_mode_octal": oct(ef_mode),
+    }
+
+
 def run_collection(
     base_dir: Path,
     out_dir: Path,
@@ -1066,6 +1544,8 @@ def run_collection(
     threads_per_worker: int = 2,
     resume: bool = False,
     roles: tuple[str, ...] = CHARACTERS,
+    seeds_root: Path | None = None,
+    macro_and_floor_h0_only: bool = False,
 ) -> dict[str, Any]:
     os.umask(0o077)
     here = Path(__file__).resolve().parent
@@ -1074,11 +1554,21 @@ def run_collection(
     from load_whitebox_data import load_seed_split, write_raw_frames_archive
     from p01_seed_manifest import XXH64Hasher
 
+    eff_seeds_root = seeds_root if seeds_root is not None else out_dir
     hasher = XXH64Hasher()
-    sub_name = {"pilot200": "pilot200", "tier2k": "tier2k", "tier10k": "tier10k"}[mode]
+    sub_name = {"pilot200": "pilot200", "tier2k": "tier2k", "tier10k": "tier10k", "tier12k": "tier12k"}[mode]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(out_dir, 0o700)
     stage_dir = out_dir / sub_name
     stage_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(stage_dir, 0o700)
     run_hook_audit = (mode == "pilot200")
+
+    jobs_by_role_all = {
+        role: _build_jobs_for_role(eff_seeds_root, role, mode, hasher, load_seed_split)
+        for role in roles
+    }
+    zero_leak_info = _audit_zero_leakage_active_jobs(base_dir, eff_seeds_root, jobs_by_role_all, hasher)
 
     adv_str = str(base_dir / "v22-eval-20261205/spire-advisor-v1.7.4")
     host_str = str(base_dir / "fixed-hosts-1204/spirenet-fool")
@@ -1092,6 +1582,8 @@ def run_collection(
     global_runs = 0
     global_macro_frames = 0
     global_combat_frames = 0
+    global_floor_h0_frames = 0
+    global_arrival_rows = 0
 
     ctx = mp.get_context("spawn")
 
@@ -1106,7 +1598,9 @@ def run_collection(
                 global_decs += int(cached["total_decisions"])
                 global_runs += int(cached["runs_completed"])
                 global_macro_frames += int(cached["macro_frames"])
-                global_combat_frames += int(cached["combat_sampled_frames"])
+                global_combat_frames += int(cached.get("combat_sampled_frames", 0))
+                global_floor_h0_frames += int(cached.get("floor_h0_frames", 0))
+                global_arrival_rows += int(cached.get("arrival_tier12k_rows", 0))
                 global_max_fp32_err = max(global_max_fp32_err, float(cached["max_float32_logit_recompute_err"]))
                 print(f"[{mode} {r_i}/{len(roles)} {role} RESUMED] {cached['runs_completed']} runs already verified on disk.", flush=True)
                 continue
@@ -1117,34 +1611,14 @@ def run_collection(
         if sha256_file(w_path) != w_sha:
             raise ValueError(f"Weight SHA-256 mismatch on {w_path}")
 
-        # Select disjoint seeds strictly from P01 manifest
-        jobs: list[tuple[int, str, str, str]] = []
-        if mode == "pilot200":
-            full_tr = load_seed_split(out_dir, f"wb_train_{role}", slice_tier2k=False)
-            pilot_seeds = full_tr[-34:]  # indices [1666:1700], 100% disjoint from tier2k [0:300]!
-            for idx, s in enumerate(pilot_seeds):
-                jobs.append((idx, "pilot", s, hasher.fingerprint(s)))
-        elif mode == "tier2k":
-            tr_s = load_seed_split(out_dir, f"wb_train_{role}", slice_tier2k=True)
-            va_s = load_seed_split(out_dir, f"wb_val_{role}", slice_tier2k=True)
-            for idx, s in enumerate(tr_s):
-                jobs.append((idx, "train", s, hasher.fingerprint(s)))
-            for idx, s in enumerate(va_s, start=len(tr_s)):
-                jobs.append((idx, "val", s, hasher.fingerprint(s)))
-        else:
-            tr_s = load_seed_split(out_dir, f"wb_train_{role}", slice_tier2k=False)
-            va_s = load_seed_split(out_dir, f"wb_val_{role}", slice_tier2k=False)
-            for idx, s in enumerate(tr_s):
-                jobs.append((idx, "train", s, hasher.fingerprint(s)))
-            for idx, s in enumerate(va_s, start=len(tr_s)):
-                jobs.append((idx, "val", s, hasher.fingerprint(s)))
+        jobs = jobs_by_role_all[role]
 
         eff_workers = min(workers, len(jobs))
         chunks: list[list[tuple[int, str, str, str]]] = [[] for _ in range(eff_workers)]
         for j_i, item in enumerate(jobs):
             chunks[j_i % eff_workers].append(item)
 
-        max_fork_per_w = max(4, 140 // max(1, eff_workers))
+        max_fork_per_w = 0 if macro_and_floor_h0_only else max(4, 140 // max(1, eff_workers))
         worker_args = [
             (
                 wi,
@@ -1158,6 +1632,7 @@ def run_collection(
                 threads_per_worker,
                 run_hook_audit,
                 max_fork_per_w,
+                macro_and_floor_h0_only,
             )
             for wi in range(eff_workers)
             if chunks[wi]
@@ -1165,7 +1640,7 @@ def run_collection(
 
         print(
             f"[{mode} {r_i}/{len(roles)} {role}] launching {len(worker_args)} workers x {envs_per_worker} envs "
-            f"for {len(jobs)} runs...",
+            f"for {len(jobs)} runs (macro_and_floor_h0_only={macro_and_floor_h0_only})...",
             flush=True,
         )
         with ctx.Pool(processes=len(worker_args)) as pool:
@@ -1180,6 +1655,10 @@ def run_collection(
         all_combats.sort(key=lambda r: (r["run_idx"], r["seq"], r["sample_tag"]))
         all_forks = [r for wo in w_outs for r in wo["fork_candidates"]]
         all_forks.sort(key=lambda r: (r["run_idx"], r["seq"]))
+        all_floor_h0 = [r for wo in w_outs for r in wo["floor_h0_records"]]
+        all_floor_h0.sort(key=lambda r: (r["run_idx"], r["seq"]))
+        all_arrival = [r for wo in w_outs for r in wo["arrival_records"]]
+        all_arrival.sort(key=lambda r: (r["row"]["run_idx"], r["row"]["act_index"], r["row"]["state_id"]))
 
         role_decs = sum(wo["total_decs"] for wo in w_outs)
         role_wins = sum(1 for r in all_runs if r["won"])
@@ -1229,15 +1708,27 @@ def run_collection(
 
         # Write 2: Macro float32 activations (.pt)
         macro_pt_path = stage_dir / f"macro_acts_{role}.pt"
-        torch.save(_pack_pt_bundle(all_macros, is_combat=False), macro_pt_path)
-        macro_pt_sha = sha256_file(macro_pt_path)
+        macro_pt_sha = _atomic_torch_save(_pack_pt_bundle(all_macros, is_combat=False), macro_pt_path)
 
-        # Write 3: Combat sampled float32 activations (.pt) + fork candidates (.bin.zst)
-        combat_pt_path = stage_dir / f"combat_acts_{role}.pt"
-        torch.save(_pack_pt_bundle(all_combats, is_combat=True), combat_pt_path)
-        combat_pt_sha = sha256_file(combat_pt_path)
+        # Write 2b: Floor-first h_final[:, 0] timeline (.pt) + unclipped Arrival trajectory (.pt)
+        floor_h0_path = stage_dir / f"floor_h0_{role}.pt"
+        floor_h0_sha = _atomic_torch_save(_pack_floor_h0_bundle(all_floor_h0), floor_h0_path)
 
-        fork_meta = write_raw_frames_archive(stage_dir / f"combat_fork_candidates_{role}.bin.zst", all_forks)
+        arr_12k_path = stage_dir / f"arrival_tier12k_{role}.pt"
+        arr_12k_sha = _atomic_torch_save(_pack_arrival_bundle(all_arrival), arr_12k_path)
+
+        # Write 3: Combat sampled float32 activations (.pt) + fork candidates (.bin.zst) (unless --macro-and-floor-h0-only)
+        combat_pt_info: dict[str, Any] = {"skipped": True}
+        fork_meta: dict[str, Any] = {"skipped": True}
+        if not macro_and_floor_h0_only:
+            combat_pt_path = stage_dir / f"combat_acts_{role}.pt"
+            combat_pt_sha = _atomic_torch_save(_pack_pt_bundle(all_combats, is_combat=True), combat_pt_path)
+            combat_pt_info = {
+                "file": combat_pt_path.name,
+                "bytes": combat_pt_path.stat().st_size,
+                "sha256": combat_pt_sha,
+            }
+            fork_meta = write_raw_frames_archive(stage_dir / f"combat_fork_candidates_{role}.bin.zst", all_forks)
 
         # Write 4: Split-isolated Layer Brain-CT covariance (.npz)
         ct_path = stage_dir / f"layer_ct_cov_{role}.npz"
@@ -1293,6 +1784,8 @@ def run_collection(
         global_runs += len(all_runs)
         global_macro_frames += len(all_macros)
         global_combat_frames += len(all_combats)
+        global_floor_h0_frames += len(all_floor_h0)
+        global_arrival_rows += len(all_arrival)
         elapsed_total = time.perf_counter() - t_global0
         rem_roles = len(roles) - r_i
         eta_s = (elapsed_total / r_i) * rem_roles
@@ -1315,7 +1808,10 @@ def run_collection(
             "wall_seconds": round(role_wall, 2),
             "macro_frames": len(all_macros),
             "macro_frames_by_kind": kind_counts,
+            "floor_h0_frames": len(all_floor_h0),
+            "arrival_tier12k_rows": len(all_arrival),
             "combat_sampled_frames": len(all_combats),
+            "macro_and_floor_h0_only": macro_and_floor_h0_only,
             "max_float32_logit_recompute_err": round(role_max_fp32, 9),
             "raw_archive": raw_meta,
             "macro_acts_pt": {
@@ -1323,24 +1819,33 @@ def run_collection(
                 "bytes": macro_pt_path.stat().st_size,
                 "sha256": macro_pt_sha,
             },
-            "combat_acts_pt": {
-                "file": combat_pt_path.name,
-                "bytes": combat_pt_path.stat().st_size,
-                "sha256": combat_pt_sha,
+            "floor_h0_pt": {
+                "file": floor_h0_path.name,
+                "records": len(all_floor_h0),
+                "bytes": floor_h0_path.stat().st_size,
+                "sha256": floor_h0_sha,
             },
+            "arrival_tier12k_pt": {
+                "file": arr_12k_path.name,
+                "records": len(all_arrival),
+                "bytes": arr_12k_path.stat().st_size,
+                "sha256": arr_12k_sha,
+            },
+            "combat_acts_pt": combat_pt_info,
             "combat_fork_candidates": fork_meta,
             "layer_ct_cov_npz": {
                 "file": ct_path.name,
                 "bytes": ct_path.stat().st_size,
                 "sha256": ct_sha,
                 "n_sites": len(site_names),
+                "split_isolated": True,
                 "ridge_r2_preview": r2_curves,
             },
         }
-        role_ckpt_p.write_text(json.dumps(per_role_manifest[role], indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        _atomic_write_bytes(role_ckpt_p, (json.dumps(per_role_manifest[role], indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
         print(
             f"[{mode} {r_i}/{len(roles)} {role} DONE] wins={role_wins}/{len(all_runs)} ({role_wins/len(all_runs):.1%}) | "
-            f"decs={role_decs} ({role_decs/role_wall:.1f} dec/s) | macro={len(all_macros)} combat={len(all_combats)} | "
+            f"decs={role_decs} ({role_decs/role_wall:.1f} dec/s) | macro={len(all_macros)} floor_h0={len(all_floor_h0)} arr={len(all_arrival)} | "
             f"fp32_err={role_max_fp32:.2e} | role_s={role_wall:.1f}s | ETA={eta_s:.1f}s",
             flush=True,
         )
@@ -1350,19 +1855,24 @@ def run_collection(
         p.stat().st_size for p in stage_dir.iterdir() if p.is_file()
     )
     manifest = {
-        "schema": "spirelens_whitebox_collection_v1",
+        "schema": "spirelens_whitebox_collection_v2",
         "mode": mode,
+        "macro_and_floor_h0_only": macro_and_floor_h0_only,
+        "seeds_root": str(eff_seeds_root),
         "created_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "precision": "float32_deterministic",
         "reset_flags": 134216475,
         "rules_mode": "free",
         "ux_guard": False,
+        "zero_leakage_audit": zero_leak_info,
         "total_runs": global_runs,
         "total_wins": sum(per_role_manifest[r]["wins"] for r in roles),
         "overall_win_rate": round(sum(per_role_manifest[r]["wins"] for r in roles) / max(1, global_runs), 4),
         "total_decisions": global_decs,
         "overall_decisions_per_sec": round(global_decs / max(total_wall, 1e-6), 1),
         "total_macro_frames": global_macro_frames,
+        "total_floor_h0_frames": global_floor_h0_frames,
+        "total_arrival_rows": global_arrival_rows,
         "total_combat_sampled_frames": global_combat_frames,
         "max_float32_logit_recompute_err": round(global_max_fp32_err, 9),
         "total_disk_bytes": total_disk_bytes,
@@ -1548,7 +2058,7 @@ def recompute_split_ct_only(
         sys.path.insert(0, str(here))
     from load_whitebox_data import iter_raw_frames_archive
 
-    sub_name = {"pilot200": "pilot200", "tier2k": "tier2k", "tier10k": "tier10k"}[mode]
+    sub_name = {"pilot200": "pilot200", "tier2k": "tier2k", "tier10k": "tier10k", "tier12k": "tier12k"}[mode]
     stage_dir = out_dir / sub_name
     m_path = stage_dir / "collection_manifest.json"
     manifest = json.loads(m_path.read_text(encoding="utf-8"))
@@ -1625,19 +2135,522 @@ def recompute_split_ct_only(
     return manifest
 
 
+def _try_acquire_lock(lock_path: Path, stale_sec: float = 2700.0) -> bool:
+    for _attempt in range(2):
+        try:
+            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            payload = json.dumps({
+                "host": socket.gethostname(),
+                "pid": os.getpid(),
+                "ts": time.time(),
+            }).encode("utf-8")
+            os.write(fd, payload)
+            os.close(fd)
+            return True
+        except FileExistsError:
+            try:
+                age = time.time() - lock_path.stat().st_mtime
+                if age > stale_sec:
+                    lock_path.unlink()
+                    continue
+            except OSError:
+                pass
+            return False
+    return False
+
+
+def _try_finalize_role_from_shards(
+    stage_dir: Path,
+    role: str,
+    n_shards: int,
+    planned_runs: int,
+    macro_and_floor_h0_only: bool,
+) -> dict[str, Any] | None:
+    from load_whitebox_data import iter_raw_frames_archive, write_raw_frames_archive
+
+    role_ckpt_p = stage_dir / f"role_summary_{role}.json"
+    if role_ckpt_p.is_file():
+        return json.loads(role_ckpt_p.read_text(encoding="utf-8"))
+
+    r_shard_dir = stage_dir / "_shards" / role
+    done_files = [r_shard_dir / f"shard_{sid:03d}.done.json" for sid in range(n_shards)]
+    if not all(p.is_file() for p in done_files):
+        return None
+
+    merge_lock = stage_dir / f".merge_{role}.lock"
+    if not _try_acquire_lock(merge_lock, stale_sec=1800.0):
+        return None
+
+    try:
+        if role_ckpt_p.is_file():
+            return json.loads(role_ckpt_p.read_text(encoding="utf-8"))
+
+        print(f"[MERGE-ROLE {role}] All {n_shards} shards complete; merging {planned_runs} runs...", flush=True)
+        t_m0 = time.perf_counter()
+        all_runs: list[dict[str, Any]] = []
+        all_macros_no_raw: list[dict[str, Any]] = []
+        all_floor_h0: list[dict[str, Any]] = []
+        all_arrival: list[dict[str, Any]] = []
+        raw_archive_entries: list[dict[str, Any]] = []
+        merged_ct: dict[str, dict[str, Any]] | None = None
+        role_decs = 0
+        role_wall_sum = 0.0
+        role_max_fp32 = 0.0
+
+        shard_pts: list[Path] = []
+        shard_raws: list[Path] = []
+        for sid in range(n_shards):
+            pt_p = r_shard_dir / f"shard_{sid:03d}.pt"
+            rw_p = r_shard_dir / f"shard_{sid:03d}_raw.bin.zst"
+            shard_pts.append(pt_p)
+            shard_raws.append(rw_p)
+            sd = torch.load(pt_p, map_location="cpu", weights_only=False)
+            all_runs.extend(sd["run_summaries"])
+            all_macros_no_raw.extend(sd["macros_no_raw"])
+            all_floor_h0.extend(sd["floor_h0_records"])
+            all_arrival.extend(sd["arrival_records"])
+            role_decs += int(sd["total_decs"])
+            role_wall_sum += float(sd["wall_seconds"])
+            role_max_fp32 = max(role_max_fp32, float(sd["max_fp32_logit_err"]))
+            ct_b = sd["ct_buckets"]
+            if merged_ct is None:
+                merged_ct = {k: {kk: (vv.copy() if isinstance(vv, np.ndarray) else int(vv)) for kk, vv in v.items()} for k, v in ct_b.items()}
+            else:
+                for bkey in ("train", "val", "map_unk_train", "map_unk_val"):
+                    merged_ct[bkey]["n"] += int(ct_b[bkey]["n"])
+                    for skey in ("sum_x", "sum_xx", "sum_xy", "sum_y", "sum_yy"):
+                        merged_ct[bkey][skey] += ct_b[bkey][skey]
+            raw_archive_entries.extend(iter_raw_frames_archive(rw_p))
+
+        all_runs.sort(key=lambda r: r["run_idx"])
+        run_ids = [int(r["run_idx"]) for r in all_runs]
+        if len(all_runs) != planned_runs or run_ids != list(range(planned_runs)):
+            raise ValueError(f"{role}: merged runs mismatch ({len(all_runs)} vs {planned_runs})")
+
+        all_macros_no_raw.sort(key=lambda r: (r["run_idx"], r["seq"]))
+        raw_archive_entries.sort(key=lambda r: (r["run_idx"], r["seq"]))
+        if len(all_macros_no_raw) != len(raw_archive_entries):
+            raise ValueError(f"{role}: macro_acts vs raw_frames count mismatch ({len(all_macros_no_raw)} vs {len(raw_archive_entries)})")
+        all_floor_h0.sort(key=lambda r: (r["run_idx"], r["seq"]))
+        all_arrival.sort(key=lambda r: (r["row"]["run_idx"], r["row"]["act_index"], r["row"]["state_id"]))
+
+        raw_out_p = stage_dir / f"macro_raw_frames_{role}.bin.zst"
+        raw_tmp_p = stage_dir / f".macro_raw_frames_{role}.{os.getpid()}.tmp.zst"
+        raw_meta = write_raw_frames_archive(raw_tmp_p, raw_archive_entries)
+        os.chmod(raw_tmp_p, 0o600)
+        os.replace(raw_tmp_p, raw_out_p)
+        raw_meta["file"] = raw_out_p.name
+
+        macro_pt_path = stage_dir / f"macro_acts_{role}.pt"
+        macro_pt_sha = _atomic_torch_save(_pack_pt_bundle(all_macros_no_raw, is_combat=False), macro_pt_path)
+
+        floor_h0_path = stage_dir / f"floor_h0_{role}.pt"
+        floor_h0_sha = _atomic_torch_save(_pack_floor_h0_bundle(all_floor_h0), floor_h0_path)
+
+        arr_12k_path = stage_dir / f"arrival_tier12k_{role}.pt"
+        arr_12k_sha = _atomic_torch_save(_pack_arrival_bundle(all_arrival), arr_12k_path)
+
+        n_layers_role = 12 if role == "DEFECT" else 8
+        site_names = ["block_0_in", *[f"block_{li}_out" for li in range(n_layers_role)], "out_norm_only", "h_final"]
+        assert merged_ct is not None
+        ct_path = stage_dir / f"layer_ct_cov_{role}.npz"
+        ct_tmp = stage_dir / f".layer_ct_cov_{role}.{os.getpid()}.tmp.npz"
+        ct_sha, r2_curves = _pack_split_ct_npz_and_preview(ct_tmp, merged_ct, site_names)
+        os.chmod(ct_tmp, 0o600)
+        os.replace(ct_tmp, ct_path)
+
+        w_fname, w_sha = EXPECTED_V22[role]
+        role_wins = sum(1 for r in all_runs if r["won"])
+        kind_counts: dict[str, int] = {}
+        for mr in all_macros_no_raw:
+            kn = mr["kind_name"]
+            kind_counts[kn] = kind_counts.get(kn, 0) + 1
+
+        role_info = {
+            "weight_file": w_fname,
+            "weight_sha256": w_sha,
+            "n_layers": n_layers_role,
+            "runs_planned": planned_runs,
+            "runs_completed": len(all_runs),
+            "wins": role_wins,
+            "win_rate": round(role_wins / max(1, len(all_runs)), 4),
+            "total_decisions": role_decs,
+            "decisions_per_sec": round(role_decs / max(role_wall_sum, 1e-6), 1),
+            "shard_sum_wall_seconds": round(role_wall_sum, 2),
+            "merge_wall_seconds": round(time.perf_counter() - t_m0, 2),
+            "macro_frames": len(all_macros_no_raw),
+            "macro_frames_by_kind": kind_counts,
+            "floor_h0_frames": len(all_floor_h0),
+            "arrival_tier12k_rows": len(all_arrival),
+            "combat_sampled_frames": 0,
+            "macro_and_floor_h0_only": macro_and_floor_h0_only,
+            "max_float32_logit_recompute_err": round(role_max_fp32, 9),
+            "raw_archive": raw_meta,
+            "macro_acts_pt": {
+                "file": macro_pt_path.name,
+                "bytes": macro_pt_path.stat().st_size,
+                "sha256": macro_pt_sha,
+            },
+            "floor_h0_pt": {
+                "file": floor_h0_path.name,
+                "records": len(all_floor_h0),
+                "bytes": floor_h0_path.stat().st_size,
+                "sha256": floor_h0_sha,
+            },
+            "arrival_tier12k_pt": {
+                "file": arr_12k_path.name,
+                "records": len(all_arrival),
+                "bytes": arr_12k_path.stat().st_size,
+                "sha256": arr_12k_sha,
+            },
+            "combat_acts_pt": {"skipped": True},
+            "combat_fork_candidates": {"skipped": True},
+            "layer_ct_cov_npz": {
+                "file": ct_path.name,
+                "bytes": ct_path.stat().st_size,
+                "sha256": ct_sha,
+                "n_sites": len(site_names),
+                "split_isolated": True,
+                "ridge_r2_preview": r2_curves,
+            },
+        }
+        if sha256_file(raw_out_p) != raw_meta["sha256"] or sha256_file(macro_pt_path) != macro_pt_sha:
+            raise RuntimeError(f"{role}: post-merge SHA-256 verification failed!")
+        _atomic_write_bytes(role_ckpt_p, (json.dumps(role_info, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+
+        # Remove duplicate temporary shard payloads now that canonical role artifacts are verified
+        for p_tmp in (*shard_pts, *shard_raws):
+            try:
+                p_tmp.unlink()
+            except OSError:
+                pass
+        print(
+            f"[MERGE-ROLE {role} DONE] runs={len(all_runs)} wins={role_wins} ({role_wins/len(all_runs):.1%}) "
+            f"| macro={len(all_macros_no_raw)} floor_h0={len(all_floor_h0)} arr={len(all_arrival)} | fp32_err={role_max_fp32:.2e}",
+            flush=True,
+        )
+        return role_info
+    finally:
+        try:
+            merge_lock.unlink()
+        except OSError:
+            pass
+
+
+def run_distributed_shards(
+    base_dir: Path,
+    out_dir: Path,
+    mode: str,
+    workers: int = 16,
+    envs_per_worker: int = 2,
+    threads_per_worker: int = 1,
+    roles: tuple[str, ...] = CHARACTERS,
+    seeds_root: Path | None = None,
+    macro_and_floor_h0_only: bool = True,
+    shard_runs: int = 100,
+    finalize_only: bool = False,
+) -> dict[str, Any]:
+    """Multi-node atomic shard queue for tier12k across arbitrary concurrent Inspire CPU nodes."""
+    os.umask(0o077)
+    here = Path(__file__).resolve().parent
+    if str(here) not in sys.path:
+        sys.path.insert(0, str(here))
+    from load_whitebox_data import load_seed_split, write_raw_frames_archive
+    from p01_seed_manifest import XXH64Hasher
+
+    eff_seeds_root = seeds_root if seeds_root is not None else out_dir
+    hasher = XXH64Hasher()
+    sub_name = {"pilot200": "pilot200", "tier2k": "tier2k", "tier10k": "tier10k", "tier12k": "tier12k"}[mode]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(out_dir, 0o700)
+    stage_dir = out_dir / sub_name
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(stage_dir, 0o700)
+
+    adv_str = str(base_dir / "v22-eval-20261205/spire-advisor-v1.7.4")
+    host_str = str(base_dir / "fixed-hosts-1204/spirenet-fool")
+    weights_dir = base_dir / "v22-eval-20261205/weights"
+
+    jobs_by_role: dict[str, list[tuple[int, str, str, str]]] = {}
+    shards_by_role: dict[str, list[list[tuple[int, str, str, str]]]] = {}
+    for role in roles:
+        w_fname, w_sha = EXPECTED_V22[role]
+        w_path = weights_dir / w_fname
+        if sha256_file(w_path) != w_sha:
+            raise ValueError(f"Weight SHA-256 mismatch on {w_path}")
+        r_jobs = _build_jobs_for_role(eff_seeds_root, role, mode, hasher, load_seed_split)
+        jobs_by_role[role] = r_jobs
+        n_sh = math.ceil(len(r_jobs) / shard_runs)
+        shards_by_role[role] = [r_jobs[s * shard_runs : (s + 1) * shard_runs] for s in range(n_sh)]
+        (stage_dir / "_shards" / role).mkdir(parents=True, exist_ok=True)
+
+    zero_leak_info = _audit_zero_leakage_active_jobs(base_dir, eff_seeds_root, jobs_by_role, hasher)
+    host_tag = socket.gethostname()
+    print(
+        f"[DIST-{mode} {host_tag}] zero-leakage verified ({zero_leak_info['active_unique_seeds']} seeds, 0 overlap) | "
+        f"roles={roles} | shard_runs={shard_runs} | workers={workers}x{envs_per_worker}",
+        flush=True,
+    )
+
+    ordered_roles = tuple(sorted(roles, key=lambda r: (0 if r == "DEFECT" else 1, CHARACTERS.index(r))))
+    max_sh = max(len(v) for v in shards_by_role.values())
+    all_shard_keys: list[tuple[str, int]] = []
+    for sid in range(max_sh):
+        for role in ordered_roles:
+            if sid < len(shards_by_role[role]):
+                all_shard_keys.append((role, sid))
+
+    ctx = mp.get_context("spawn")
+    t_node0 = time.perf_counter()
+    claimed_done = 0
+
+    if not finalize_only:
+        for role, sid in all_shard_keys:
+            if (stage_dir / f"role_summary_{role}.json").is_file():
+                continue
+            r_shard_dir = stage_dir / "_shards" / role
+            done_p = r_shard_dir / f"shard_{sid:03d}.done.json"
+            if done_p.is_file():
+                continue
+            claim_p = r_shard_dir / f"shard_{sid:03d}.claim"
+            if not _try_acquire_lock(claim_p, stale_sec=2700.0):
+                continue
+            try:
+                if done_p.is_file() or (stage_dir / f"role_summary_{role}.json").is_file():
+                    continue
+                sh_jobs = shards_by_role[role][sid]
+                t_sh0 = time.perf_counter()
+                w_fname, _ = EXPECTED_V22[role]
+                w_path = weights_dir / w_fname
+                eff_w = min(workers, len(sh_jobs))
+                chunks: list[list[tuple[int, str, str, str]]] = [[] for _ in range(eff_w)]
+                for j_i, item in enumerate(sh_jobs):
+                    chunks[j_i % eff_w].append(item)
+                w_args = [
+                    (
+                        wi,
+                        str(base_dir),
+                        adv_str,
+                        host_str,
+                        str(w_path),
+                        role,
+                        chunks[wi],
+                        envs_per_worker,
+                        threads_per_worker,
+                        False,
+                        0,
+                        macro_and_floor_h0_only,
+                    )
+                    for wi in range(eff_w)
+                    if chunks[wi]
+                ]
+                print(
+                    f"[SHARD-START {host_tag}] {role} shard {sid:03d}/{len(shards_by_role[role])} "
+                    f"({len(sh_jobs)} runs on {len(w_args)}w x {envs_per_worker}e)...",
+                    flush=True,
+                )
+                with ctx.Pool(processes=len(w_args)) as pool:
+                    w_outs = pool.map(_worker_run, w_args)
+
+                w_outs.sort(key=lambda x: x["worker_id"])
+                sh_runs = sorted([r for wo in w_outs for r in wo["run_summaries"]], key=lambda r: r["run_idx"])
+                sh_macros = sorted([r for wo in w_outs for r in wo["macro_records"]], key=lambda r: (r["run_idx"], r["seq"]))
+                sh_floor_h0 = sorted([r for wo in w_outs for r in wo["floor_h0_records"]], key=lambda r: (r["run_idx"], r["seq"]))
+                sh_arrival = sorted([r for wo in w_outs for r in wo["arrival_records"]], key=lambda r: (r["row"]["run_idx"], r["row"]["act_index"], r["row"]["state_id"]))
+                sh_decs = sum(wo["total_decs"] for wo in w_outs)
+                sh_max_fp32 = max((wo["audit"]["max_fp32_logit_err"] for wo in w_outs), default=0.0)
+
+                sh_ct: dict[str, dict[str, Any]] = {}
+                for bkey in ("train", "val", "map_unk_train", "map_unk_val"):
+                    sh_ct[bkey] = {
+                        "n": sum(wo["ct_buckets"][bkey]["n"] for wo in w_outs),
+                        "sum_x": sum(wo["ct_buckets"][bkey]["sum_x"] for wo in w_outs),
+                        "sum_xx": sum(wo["ct_buckets"][bkey]["sum_xx"] for wo in w_outs),
+                        "sum_xy": sum(wo["ct_buckets"][bkey]["sum_xy"] for wo in w_outs),
+                        "sum_y": sum(wo["ct_buckets"][bkey]["sum_y"] for wo in w_outs),
+                        "sum_yy": sum(wo["ct_buckets"][bkey]["sum_yy"] for wo in w_outs),
+                    }
+
+                raw_entries = [
+                    {
+                        "run_idx": r["run_idx"],
+                        "seed_fp": r["seed_fp"],
+                        "split": r["split"],
+                        "seq": r["seq"],
+                        "act": r["act"],
+                        "floor": r["floor"],
+                        "kind": r["kind"],
+                        "kind_name": r["kind_name"],
+                        "hp": r["hp"],
+                        "max_hp": r["max_hp"],
+                        "gold": r["gold"],
+                        "n_actions": r["n_actions"],
+                        "chosen_row": r["chosen_row"],
+                        "banned_rows": r["banned_rows"],
+                        "history_vec": r["history_vec"],
+                        "run_won": r["run_won"],
+                        "terminal_act": r["terminal_act"],
+                        "terminal_floor": r["terminal_floor"],
+                        "act_boss_reached": r["act_boss_reached"],
+                        "act_boss_door_hp": r["act_boss_door_hp"],
+                        "next_combat_net_hp_loss": r["next_combat_net_hp_loss"],
+                        "raw_frame": r["raw_frame"],
+                    }
+                    for r in sh_macros
+                ]
+                macros_no_raw = [{k: v for k, v in r.items() if k != "raw_frame"} for r in sh_macros]
+
+                rw_p = r_shard_dir / f"shard_{sid:03d}_raw.bin.zst"
+                rw_tmp = r_shard_dir / f".shard_{sid:03d}_raw.{os.getpid()}.tmp.zst"
+                rw_meta = write_raw_frames_archive(rw_tmp, raw_entries)
+                os.chmod(rw_tmp, 0o600)
+                os.replace(rw_tmp, rw_p)
+
+                sh_wall = time.perf_counter() - t_sh0
+                pt_p = r_shard_dir / f"shard_{sid:03d}.pt"
+                pt_sha = _atomic_torch_save({
+                    "role": role,
+                    "shard_id": sid,
+                    "run_summaries": sh_runs,
+                    "macros_no_raw": macros_no_raw,
+                    "floor_h0_records": sh_floor_h0,
+                    "arrival_records": sh_arrival,
+                    "ct_buckets": sh_ct,
+                    "total_decs": sh_decs,
+                    "max_fp32_logit_err": sh_max_fp32,
+                    "wall_seconds": sh_wall,
+                }, pt_p)
+
+                done_meta = {
+                    "role": role,
+                    "shard_id": sid,
+                    "host": host_tag,
+                    "runs": len(sh_runs),
+                    "wins": sum(1 for r in sh_runs if r["won"]),
+                    "total_decs": sh_decs,
+                    "dec_per_s": round(sh_decs / max(sh_wall, 1e-6), 1),
+                    "macro_frames": len(macros_no_raw),
+                    "floor_h0_frames": len(sh_floor_h0),
+                    "arrival_rows": len(sh_arrival),
+                    "max_fp32_logit_err": round(sh_max_fp32, 9),
+                    "wall_seconds": round(sh_wall, 2),
+                    "pt_sha256": pt_sha,
+                    "raw_sha256": rw_meta["sha256"],
+                }
+                _atomic_write_bytes(done_p, (json.dumps(done_meta, indent=2) + "\n").encode("utf-8"))
+                claimed_done += 1
+                print(
+                    f"[SHARD-DONE {host_tag}] {role} s{sid:03d} | decs={sh_decs} ({sh_decs/sh_wall:.1f} dec/s) | "
+                    f"macro={len(macros_no_raw)} arr={len(sh_arrival)} | fp32_err={sh_max_fp32:.2e} | {sh_wall:.1f}s",
+                    flush=True,
+                )
+                _try_finalize_role_from_shards(
+                    stage_dir, role, len(shards_by_role[role]), len(jobs_by_role[role]), macro_and_floor_h0_only
+                )
+            finally:
+                try:
+                    claim_p.unlink()
+                except OSError:
+                    pass
+
+    for role in roles:
+        _try_finalize_role_from_shards(
+            stage_dir, role, len(shards_by_role[role]), len(jobs_by_role[role]), macro_and_floor_h0_only
+        )
+
+    m_path = stage_dir / "collection_manifest.json"
+    all_roles_done = all((stage_dir / f"role_summary_{r}.json").is_file() for r in CHARACTERS)
+    if all_roles_done:
+        man_lock = stage_dir / ".merge_manifest.lock"
+        if _try_acquire_lock(man_lock, stale_sec=600.0):
+            try:
+                per_role_manifest = {
+                    r: json.loads((stage_dir / f"role_summary_{r}.json").read_text(encoding="utf-8"))
+                    for r in CHARACTERS
+                }
+                total_runs = sum(int(v["runs_completed"]) for v in per_role_manifest.values())
+                total_wins = sum(int(v["wins"]) for v in per_role_manifest.values())
+                total_decs = sum(int(v["total_decisions"]) for v in per_role_manifest.values())
+                total_macro = sum(int(v["macro_frames"]) for v in per_role_manifest.values())
+                total_fh0 = sum(int(v.get("floor_h0_frames", 0)) for v in per_role_manifest.values())
+                total_arr = sum(int(v.get("arrival_tier12k_rows", 0)) for v in per_role_manifest.values())
+                max_err = max(float(v["max_float32_logit_recompute_err"]) for v in per_role_manifest.values())
+                sum_wall = sum(float(v.get("shard_sum_wall_seconds", v.get("wall_seconds", 0.0))) for v in per_role_manifest.values())
+                total_disk_bytes = sum(p.stat().st_size for p in stage_dir.iterdir() if p.is_file())
+                manifest = {
+                    "schema": "spirelens_whitebox_collection_v2",
+                    "mode": mode,
+                    "macro_and_floor_h0_only": macro_and_floor_h0_only,
+                    "seeds_root": str(eff_seeds_root),
+                    "created_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "precision": "float32_deterministic",
+                    "reset_flags": 134216475,
+                    "rules_mode": "free",
+                    "ux_guard": False,
+                    "zero_leakage_audit": zero_leak_info,
+                    "total_runs": total_runs,
+                    "total_wins": total_wins,
+                    "overall_win_rate": round(total_wins / max(1, total_runs), 4),
+                    "total_decisions": total_decs,
+                    "overall_decisions_per_sec": round(total_decs / max(sum_wall, 1e-6), 1),
+                    "total_macro_frames": total_macro,
+                    "total_floor_h0_frames": total_fh0,
+                    "total_arrival_rows": total_arr,
+                    "total_combat_sampled_frames": 0,
+                    "max_float32_logit_recompute_err": round(max_err, 9),
+                    "total_disk_bytes": total_disk_bytes,
+                    "total_disk_mib": round(total_disk_bytes / (1024.0 * 1024.0), 2),
+                    "node_sum_wall_seconds": round(sum_wall, 2),
+                    "per_role": per_role_manifest,
+                }
+                m_sha = _atomic_write_bytes(m_path, (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+                manifest["manifest_sha256"] = m_sha
+                print(
+                    f"[MANIFEST-FINALIZED] {m_path} | runs={total_runs} | macro={total_macro} | "
+                    f"floor_h0={total_fh0} | arrival={total_arr} | disk={manifest['total_disk_mib']} MiB | max_err={max_err:.2e}",
+                    flush=True,
+                )
+                return manifest
+            finally:
+                try:
+                    man_lock.unlink()
+                except OSError:
+                    pass
+    if m_path.is_file():
+        return json.loads(m_path.read_text(encoding="utf-8"))
+    return {
+        "mode": mode,
+        "status": "PARTIAL_NODE_EXIT",
+        "host": host_tag,
+        "shards_completed_by_node": claimed_done,
+        "node_wall_seconds": round(time.perf_counter() - t_node0, 2),
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--base", type=Path, required=True)
     ap.add_argument("--out-dir", type=Path, required=True)
-    ap.add_argument("--mode", choices=("pilot200", "tier2k", "tier10k"), required=True)
+    ap.add_argument("--seeds-root", type=Path, default=None, help="Root directory containing P01 seeds/ (defaults to --out-dir)")
+    ap.add_argument("--mode", choices=("pilot200", "tier2k", "tier10k", "tier12k"), required=True)
+    ap.add_argument("--roles", type=str, default=",".join(CHARACTERS), help="Comma-separated character roles")
     ap.add_argument("--workers", type=int, default=17)
     ap.add_argument("--envs-per-worker", type=int, default=2)
     ap.add_argument("--threads-per-worker", type=int, default=2)
+    ap.add_argument("--macro-and-floor-h0-only", action="store_true", help="Skip combat_acts & combat_fork_candidates to keep tier12k ~20 GiB")
+    ap.add_argument("--distributed-shards", action="store_true", help="Run multi-node atomic shard queue across concurrent CPU hosts")
+    ap.add_argument("--shard-runs", type=int, default=100, help="Runs per atomic shard in --distributed-shards mode")
+    ap.add_argument("--finalize-only", action="store_true", help="Merge completed distributed shards without claiming new shards")
     ap.add_argument("--resume", action="store_true", help="Skip roles with verified role_summary_<CHAR>.json on disk")
     ap.add_argument("--recompute-ct-only", action="store_true", help="Recompute split-isolated layer_ct_cov_<CHAR>.npz offline")
     args = ap.parse_args()
+    role_tuple = tuple(c.strip().upper() for c in args.roles.split(",") if c.strip())
+    for r in role_tuple:
+        if r not in CHARACTERS:
+            ap.error(f"Unsupported role: {r}")
+
     if args.recompute_ct_only:
-        res = recompute_split_ct_only(args.base, args.out_dir, mode=args.mode, workers=args.workers)
+        res = recompute_split_ct_only(args.base, args.out_dir, mode=args.mode, workers=args.workers, roles=role_tuple)
         print(json.dumps({
             "status": "OK_CT_RECOMPUTED",
             "mode": res["mode"],
@@ -1645,6 +2658,24 @@ def main() -> None:
             "disk_mib": res["total_disk_mib"],
         }, ensure_ascii=False), flush=True)
         return
+
+    if args.distributed_shards:
+        res = run_distributed_shards(
+            args.base,
+            args.out_dir,
+            args.mode,
+            workers=args.workers,
+            envs_per_worker=args.envs_per_worker,
+            threads_per_worker=args.threads_per_worker,
+            roles=role_tuple,
+            seeds_root=args.seeds_root,
+            macro_and_floor_h0_only=args.macro_and_floor_h0_only,
+            shard_runs=args.shard_runs,
+            finalize_only=args.finalize_only,
+        )
+        print(json.dumps({"status": res.get("status", "OK"), "summary": {k: v for k, v in res.items() if k != "per_role"}}, ensure_ascii=False), flush=True)
+        return
+
     res = run_collection(
         args.base,
         args.out_dir,
@@ -1653,6 +2684,9 @@ def main() -> None:
         envs_per_worker=args.envs_per_worker,
         threads_per_worker=args.threads_per_worker,
         resume=args.resume,
+        roles=role_tuple,
+        seeds_root=args.seeds_root,
+        macro_and_floor_h0_only=args.macro_and_floor_h0_only,
     )
     print(json.dumps({
         "status": "OK",
@@ -1660,6 +2694,8 @@ def main() -> None:
         "total_runs": res["total_runs"],
         "overall_win_rate": res["overall_win_rate"],
         "total_macro_frames": res["total_macro_frames"],
+        "total_floor_h0_frames": res.get("total_floor_h0_frames", 0),
+        "total_arrival_rows": res.get("total_arrival_rows", 0),
         "overall_dec_per_s": res["overall_decisions_per_sec"],
         "max_fp32_err": res["max_float32_logit_recompute_err"],
         "disk_mib": res["total_disk_mib"],

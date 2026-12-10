@@ -170,7 +170,8 @@ class RealCombatAblationAndControversyLabTests(unittest.TestCase):
             self.assertIn("血量为 22 HP 时改选", txt)
             self.assertIn("为 23 HP 时仍选", txt)
             self.assertNotIn("血量 ≤ 22 HP", txt)
-            self.assertIn("radarnet_v2.2", txt)
+            expected_radar_ver = json.loads((ROOT / "tests/eval_v21_all_chars_summary.json").read_text(encoding="utf-8"))["version"]
+            self.assertIn(f"radarnet_{expected_radar_ver}", txt)
             self.assertIn("独立雷达短线风险体检", txt)
             self.assertIn("CRN", txt)
 

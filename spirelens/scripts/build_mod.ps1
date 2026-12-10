@@ -71,7 +71,7 @@ Get-ChildItem (Join-Path $RootDir "vocab") -File | ForEach-Object {
     Copy-Item -Force $_.FullName (Join-Path $DistDir "vocab\$($_.Name)")
 }
 
-# Only copy the twelve reviewed v2.2 checkpoints (legacy v21 filenames). Fail before install if any are absent.
+# Only copy the twelve reviewed v2.3 checkpoints (legacy v21 filenames). Fail before install if any are absent.
 foreach ($char in "IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL") {
     foreach ($model in "RadarNet", "ArrivalHPHead") {
         $name = "$($model)_v21_$char.pt"

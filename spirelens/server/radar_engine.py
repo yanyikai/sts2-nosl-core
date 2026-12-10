@@ -828,19 +828,20 @@ class IndependentRadarEngine:
             })
         assert len(self.models) >= 1, "At least one RadarNet checkpoint is required"
         self.is_aplus_calibrated = any(
-            any(tag in str(m.get("version", "")).lower() for tag in ("v1.2", "v2.0", "v20", "v2.1", "v21", "v2.2", "v22", "aplus"))
+            any(tag in str(m.get("version", "")).lower() for tag in ("v1.2", "v2.0", "v20", "v2.1", "v21", "v2.2", "v22", "v2.3", "v23", "aplus"))
             for m in self.ckpt_meta
         )
         self.has_quantiles = all(m.cfg.n_outputs >= 6 for m in self.models)
         self.has_exp_rem_hp = all(m.cfg.n_outputs >= 7 for m in self.models)
         self.has_potion_policy = all(int(getattr(m.cfg, "n_potion_policies", 0) or 0) >= 3 for m in self.models)
 
-        # Auto-load companion ArrivalHPHead (prefer v2.1 -> unversioned -> v2.0)
+        # Auto-load companion ArrivalHPHead (prefer v2.3/v2.1 -> unversioned -> v2.0; supports unclipped_residual & dual-mode h_final_dim)
         self.arrival_head: ArrivalHPHead | None = None
         self.arrival_version: str | None = None
         if ckpt_paths:
             mdir = Path(ckpt_paths[0]).parent
             for cand_name in (
+                f"ArrivalHPHead_v23_{self.character}.pt",
                 f"ArrivalHPHead_v21_{self.character}.pt",
                 f"ArrivalHPHead_{self.character}.pt",
                 f"ArrivalHPHead_v20_{self.character}.pt",
@@ -853,6 +854,8 @@ class IndependentRadarEngine:
                             in_dim=int(ack.get("in_dim", 44)),
                             hidden=int(ack.get("hidden", 128)),
                             dropout=0.0,
+                            unclipped_residual=bool(ack.get("unclipped_residual", False)),
+                            h_final_dim=int(ack.get("h_final_dim", 0) or 0),
                         ).to(self.device).eval()
                         ah.load_state_dict(ack["model_state_dict"])
                         self.arrival_head = ah
@@ -986,7 +989,7 @@ class IndependentRadarEngine:
         acc: dict[str, np.ndarray] = {}
         dev_type = "cuda" if self.device.type == "cuda" else "cpu"
         out_keys = (
-            ("p_death", "surv_mean_hp", "surv_p10_hp", "surv_p50_hp", "surv_p90_hp", "mean_pots", "exp_rem_hp_frac")
+            ("p_death", "surv_mean_hp", "surv_p10_hp", "surv_p50_hp", "surv_p90_hp", "mean_pots", "exp_rem_hp_frac", "uncond_rem_hp_frac")
             if self.has_exp_rem_hp
             else (
                 ("p_death", "surv_mean_hp", "surv_p10_hp", "surv_p50_hp", "surv_p90_hp", "mean_pots")
@@ -1041,6 +1044,8 @@ class IndependentRadarEngine:
             cap = np.clip(np.asarray(row_hps, dtype=np.float32) /
                           np.maximum(1, np.asarray(row_max_hps, dtype=np.float32)), 0, 1)
             out["exp_rem_hp_frac"] = np.clip(out["exp_rem_hp_frac"], 0.0, cap[:, None])
+            if "uncond_rem_hp_frac" in out:
+                out["uncond_rem_hp_frac"] = out["exp_rem_hp_frac"].copy()
         return out
 
     def _calibrate_same_hp_preds(self, preds: dict[str, np.ndarray], hp: int, max_hp: int | None = None) -> dict[str, np.ndarray]:
@@ -1107,6 +1112,8 @@ class IndependentRadarEngine:
         calibrated = dict(raw, p_death=pd_cal, surv_mean_hp=sh_cal)
         if rem_cal is not None:
             calibrated["exp_rem_hp_frac"] = rem_cal
+            if "uncond_rem_hp_frac" in calibrated:
+                calibrated["uncond_rem_hp_frac"] = rem_cal.copy()
         # Project extra checkpoints within each interval. Neither endpoint can move.
         extra = sorted(set(clipped) - set(unique_hps))
         if extra:
@@ -1142,6 +1149,8 @@ class IndependentRadarEngine:
                             cap = np.asarray(extra[left:right]) / max_hp
                             vals[:] = np.clip(_isotonic_nondecreasing(np.clip(vals, 0, cap).tolist()),
                                               anchors_y[i-1] if i else 0, anchors_y[i])
+                            if "uncond_rem_hp_frac" in extra_cal:
+                                extra_cal["uncond_rem_hp_frac"][left:right, ei] = vals
                     left = right
             calibrated = {k: np.concatenate((v, extra_cal[k])) for k, v in calibrated.items()}
             raw = {k: np.concatenate((v, more[k])) for k, v in raw.items()}
@@ -1160,8 +1169,13 @@ class IndependentRadarEngine:
         dag_feats_list: list[dict[str, Any]],
         precomputed_preds: dict[str, np.ndarray] | None = None,
         pred_row: int = 0,
+        h_final_0: np.ndarray | None = None,
     ) -> list[dict[str, float]] | None:
-        """Batch-predict calibrated (door_hp, wipe_prob) across multiple map branches with 0 redundant RadarNet passes."""
+        """Batch-predict calibrated (door_hp, wipe_prob) across multiple map branches with 0 redundant RadarNet passes.
+
+        When ArrivalHPHead v2.3 is loaded with h_final_dim > 0 and Slot 1 + Slot 3 provide h_final_0, automatically
+        runs Whitebox Fusion mode (has_h_final=1.0); seamlessly falls back to Pure-Coach mode (has_h_final=0.0) otherwise.
+        """
         if self.arrival_head is None or not dag_feats_list:
             return None
         enc = self.builder.encode_state(state)
@@ -1174,14 +1188,26 @@ class IndependentRadarEngine:
             for dag in dag_feats_list
         ]
         x = torch.from_numpy(np.stack(feats, axis=0)).to(self.device)
-        out = self.arrival_head(x)
+        hf_dim = int(getattr(self.arrival_head, "h_final_dim", 0) or 0)
+        used_h = False
+        if hf_dim > 0 and isinstance(h_final_0, np.ndarray) and h_final_0.reshape(-1).shape[0] == hf_dim:
+            hf_t = torch.from_numpy(np.ascontiguousarray(h_final_0.reshape(1, hf_dim), dtype=np.float32)).to(self.device)
+            if bool(torch.isfinite(hf_t).all().item()):
+                out = self.arrival_head(x, h_final=hf_t, has_h_final=1.0)
+                used_h = True
+            else:
+                out = self.arrival_head(x, h_final=None, has_h_final=0.0)
+        else:
+            out = self.arrival_head(x)
         max_hp = max(1.0, float(state.get("max_hp", 80)))
+        unclipped = bool(getattr(self.arrival_head, "unclipped_residual", False))
         dh_arr = out["door_hp_frac"].float().cpu().numpy()
         wp_arr = out["wipe_prob"].float().cpu().numpy()
         return [
             {
-                "door_hp": max(1.0, min(max_hp, float(dh_arr[i]) * max_hp)),
+                "door_hp": max(1.0, float(dh_arr[i]) * max_hp) if unclipped else max(1.0, min(max_hp, float(dh_arr[i]) * max_hp)),
                 "wipe_prob": max(0.0, min(1.0, float(wp_arr[i]))),
+                "has_h_final": 1.0 if used_h else 0.0,
             }
             for i in range(len(dag_feats_list))
         ]
@@ -1193,9 +1219,12 @@ class IndependentRadarEngine:
         dag_feats: dict[str, Any],
         precomputed_preds: dict[str, np.ndarray] | None = None,
         pred_row: int = 0,
+        h_final_0: np.ndarray | None = None,
     ) -> dict[str, float] | None:
         """Predict calibrated (door_hp, wipe_prob) using loaded ArrivalHPHead_<CHAR>.pt if available."""
-        res = self.predict_arrival_hp_batch(state, [dag_feats], precomputed_preds=precomputed_preds, pred_row=pred_row)
+        res = self.predict_arrival_hp_batch(
+            state, [dag_feats], precomputed_preds=precomputed_preds, pred_row=pred_row, h_final_0=h_final_0
+        )
         return res[0] if res else None
 
     def _active_weights(self, state: dict[str, Any]) -> tuple[list[str], dict[str, float]]:

@@ -89,6 +89,7 @@ public sealed partial class LensHud
             RenderMinimalMacroContent(vb, resp, screen, radar, preview, top, topName, topProb, conflict);
         }
 
+        AppendMinimalWhiteboxStatusDotsIfAny(vb, resp);
         AppendMinimalWishHitIfAny(vb, resp);
         _minimalWrap.AddChild(card);
     }
@@ -463,6 +464,30 @@ public sealed partial class LensHud
             rowFlow.AddChild(MakeDynLabel(T($"王 死{PctText(pd)}/-{hp:F0}", $"Boss {PctText(pd)}/-{hp:F0}"), DeathColorVal(pd), MicroFs, bold: false, wrap: false));
         }
         vb.AddChild(rowFlow);
+    }
+
+    private void AppendMinimalWhiteboxStatusDotsIfAny(VBoxContainer vb, JsonObject resp)
+    {
+        var dots = PredictionDisplay.ExtractMinimalWhiteboxDots(resp, SpireLens.Decisions.Labels.Chinese, maxDots: 2);
+        if (dots.Length == 0) return;
+
+        HFlowContainer dotFlow = MakeMinimalFlowRow();
+        dotFlow.MouseFilter = Control.MouseFilterEnum.Pass;
+        foreach (var d in dots)
+        {
+            Color dCol = SaeBadgeColor(d.ConceptId, d.TargetSource);
+            PanelContainer dotPill = MakeDynCard(CardAltBg, new Color(dCol, 0.72f), leftAccentW: 2, padH: 4f, padV: 2f, radius: 3);
+            dotPill.MouseFilter = Control.MouseFilterEnum.Pass;
+            dotPill.TooltipText = d.Tooltip;
+            dotPill.GuiInput += ev =>
+            {
+                if (_isRendering || _disposed) return;
+                OnHeaderGuiInput(ev);
+            };
+            dotPill.AddChild(MakeDynLabel($"◈ {d.Label}", dCol, MicroFs, bold: true, wrap: false));
+            dotFlow.AddChild(dotPill);
+        }
+        vb.AddChild(dotFlow);
     }
 
     private void AppendMinimalWishHitIfAny(VBoxContainer vb, JsonObject resp)

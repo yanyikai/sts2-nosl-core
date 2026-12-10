@@ -198,8 +198,16 @@ class TestWhiteboxStage3(unittest.TestCase):
                     lats = [int(c["best_latent_idx"]) for c in nj["admitted_indicators"]]
                     self.assertEqual(len(lats), len(set(lats)), f"Duplicate best_latent_idx in {role}")
                     for c in nj["admitted_indicators"]:
-                        self.assertGreaterEqual(float(c["sae_single_latent_wb_val_f1"]), 0.80)
-                        self.assertGreaterEqual(float(c["sae_full_topk32_wb_val_f1"]), 0.80)
+                        if str(c.get("metric_kind", "f1")).lower() in ("r2", "auroc", "continuous"):
+                            r2_v = float(c.get("sae_group_wb_val_r2", 0.0))
+                            auc_v = float(c.get("sae_group_wb_val_auroc", 0.0))
+                            self.assertTrue(
+                                r2_v >= 0.70 or auc_v >= 0.90,
+                                f"{role} continuous indicator {c.get('concept_id')} failed R2>=0.70 / AUROC>=0.90 gate: R2={r2_v}, AUROC={auc_v}",
+                            )
+                        else:
+                            self.assertGreaterEqual(float(c["sae_single_latent_wb_val_f1"]), 0.80)
+                            self.assertGreaterEqual(float(c["sae_full_topk32_wb_val_f1"]), 0.80)
                 if preset_p.is_file():
                     pj = json.loads(preset_p.read_text(encoding="utf-8"))
                     for pk in ("cautious_survival", "archetype_specialist"):

@@ -4,7 +4,7 @@
 Two completely decoupled mounting slots:
   - Slot 1 (OPTIONAL, hot-swappable): Any SpireNet main decision policy (v2.2 / future v2.3 /
     Mainline A fine-tuned weights) OR empty = Pure-Coach Mode!
-  - Slot 2 (INDEPENDENT): From-scratch RadarNet v2.2 weight(s) predicting 36-encounter risk,
+  - Slot 2 (INDEPENDENT): From-scratch RadarNet v2.3 + dual-mode ArrivalHPHead v2.3 weight(s) predicting 36-encounter risk,
     7-head quantiles/expected remaining HP, ΔRadar counterfactuals, and character Wishlist without touching Slot 1's hidden layers.
   - Layer 0 (ZERO WEIGHT): Exact hypergeometric draw math, Option-A combat dominance alerts,
     and black-box minimal legal perturbation attribution on Slot 1.
@@ -670,7 +670,7 @@ class SpireLensRuntime:
                 res = self._recap.build_recap(gid, lang=lang)
                 return {**res, "op": op}
             if op == "hello":
-                return {"ok": True, "server": "SpireLens", "version": "4.5.0", "slots": self.slot_info(), "cancel_attribution": True}
+                return {"ok": True, "server": "SpireLens", "version": "4.6.0", "slots": self.slot_info(), "cancel_attribution": True}
 
             if op == "sync_loc":
                 game_lang = str(header.get("game_lang", header.get("lang", "")))
@@ -950,6 +950,24 @@ class SpireLensRuntime:
                 ),
             }
 
+        # Evaluate Slot-3 Whitebox gate up front so ArrivalHPHead v2.3 can fuse h_final[:, 0] when Slot 1 + Slot 3 are active.
+        whitebox_out = self.whitebox.evaluate_frame(
+            char_name=char_name,
+            kind_name=kind_name,
+            frame=frame,
+            state=state,
+            pol_res=pol_res,
+            policy_out=policy_out,
+            radar_out=radar_out,
+            radar_eng=radar_eng,
+            lang=lang,
+        )
+        wb_h_final_0: np.ndarray | None = None
+        if whitebox_out.get("active") and not policy_conflict and isinstance(pol_res, dict):
+            raw_h0 = (pol_res.get("_wb_capture") or {}).get("h_final_0")
+            if isinstance(raw_h0, np.ndarray):
+                wb_h_final_0 = raw_h0
+
         # 3. Decision Rationale (3 strictly labeled evidence layers)
         mech_bullets: list[str] = []
         cf_results: list[dict[str, Any]] = []
@@ -1196,11 +1214,13 @@ class SpireLensRuntime:
             if not is_combat:
                 # Cache the actual resolved graph and legal travel actions, not
                 # directory hashes (elided tables may refer to a previous frame).
+                h0_cache_bytes = np.ascontiguousarray(wb_h_final_0, dtype=np.float32).tobytes() if wb_h_final_0 is not None else None
                 map_key = (
                     pp_key, kind_val, include_wishlist, int(frame.gvals[G.CUR_ROW]), int(frame.gvals[G.CUR_COL]),
                     frame.table(Table.MAP_NODES).tobytes(), frame.table(Table.MAP_EDGES).tobytes(),
                     frame.table(Table.ACTIONS).tobytes(),
                     frame.pub_run.tobytes() if frame.pub_run is not None else None,
+                    h0_cache_bytes,
                 )
                 map_door_sweep = None
                 if self._map_cache is not None and self._map_cache[0] == map_key:
@@ -1218,6 +1238,7 @@ class SpireLensRuntime:
                         precomputed_base_sweep=base_hp_sweep,
                         precomputed_nopot_preds=nopot_preds,
                         return_hp_sweep=(kind_val in (int(Kind.MAP), int(Kind.REST))),
+                        h_final_0=wb_h_final_0,
                     )
                     if map_routes is not None:
                         map_door_sweep = map_routes.pop("_door_hp_sweep", None)
@@ -1470,17 +1491,6 @@ class SpireLensRuntime:
             if policy_out.get("mounted")
             else "unmounted"
         )
-        whitebox_out = self.whitebox.evaluate_frame(
-            char_name=char_name,
-            kind_name=kind_name,
-            frame=frame,
-            state=state,
-            pol_res=pol_res,
-            policy_out=policy_out,
-            radar_out=radar_out,
-            radar_eng=radar_eng,
-            lang=lang,
-        )
         pol_net = (
             self.policy.engine.model.net
             if (self.policy is not None and self.policy.engine is not None and getattr(self.policy.engine, "model", None) is not None)
@@ -1627,12 +1637,40 @@ class SpireLensRuntime:
             if wb_ledger is not None:
                 whitebox_out["decision_ledger"] = wb_ledger
                 rationale_out["whitebox_ledger"] = wb_ledger
+            wb_arch, wb_relic = self.whitebox.evaluate_archetype_and_relic_resonance(
+                char_name=char_name,
+                kind_name=kind_name,
+                frame=frame,
+                state=state,
+                vocab=self.vocab,
+                whitebox_out=whitebox_out,
+                pol_res=pol_res,
+                radar_eng=radar_eng,
+                cf_candidates=cf_candidates,
+                action_labels=action_labels,
+                lang=lang,
+            )
+            if wb_arch is not None:
+                whitebox_out["archetype_eval"] = wb_arch
+            if wb_relic is not None:
+                whitebox_out["relic_eval"] = wb_relic
+            elig_arch_ids = (
+                frozenset(
+                    str(a.get("archetype_id"))
+                    for a in (wb_arch.get("top_archetypes") or ())
+                    if isinstance(a, dict) and a.get("archetype_id")
+                )
+                if (isinstance(wb_arch, dict) and not wb_arch.get("is_undetermined_starter"))
+                else frozenset()
+            )
             wb_sae = self.whitebox.evaluate_sae_indicators(
                 char_name=char_name,
                 whitebox_out=whitebox_out,
                 pol_res=pol_res,
                 lang=lang,
                 max_strip_badges=2,
+                state=state,
+                eligible_archetype_ids=elig_arch_ids if wb_arch is not None else None,
             )
             if wb_sae is not None:
                 whitebox_out["sae_indicators"] = wb_sae
@@ -1648,6 +1686,10 @@ class SpireLensRuntime:
                 if wb_puzzle is not None:
                     wishlist_wire["whitebox_puzzle"] = wb_puzzle
                     whitebox_out["wishlist_puzzle"] = wb_puzzle
+                if wb_arch is not None:
+                    wishlist_wire["whitebox_archetype"] = wb_arch
+                if wb_relic is not None:
+                    wishlist_wire["whitebox_relic_eval"] = wb_relic
         lat_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         response = {
             "ok": True,

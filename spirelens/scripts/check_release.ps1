@@ -142,4 +142,4 @@ foreach ($item in Get-ChildItem -LiteralPath $payload -Recurse -Force -File) {
     $rel = $item.FullName.Substring($payload.Length + 1).Replace('/', '\')
     if (-not $files.ContainsKey($rel)) { throw "Unexpected release file: $rel" }
 }
-Write-Host "[OK] SpireLens v$version runtime files, 12 Slot-2 models, and 42 Slot-3 white-box assets verified."
+Write-Host "[OK] SpireLens v$version runtime files, 12 Slot-2 models, and $(@($wbManifest.files.PSObject.Properties).Count) Slot-3 white-box assets verified."

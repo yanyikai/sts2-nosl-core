@@ -11,11 +11,16 @@ Zero dependency on SpireNet weights, hidden states, or tokenizer.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import math
 from typing import Any
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
+# W2-03: Lock TF32 off globally for exact FP32 split-invariance (D2 <= 5e-5) across CPU and H100/H200 GPU.
+torch.backends.cuda.matmul.allow_tf32 = False
+torch.backends.cudnn.allow_tf32 = False
 
 from radar_dataset import (
     CARD_STATIC_DIM,
@@ -231,7 +236,16 @@ class RadarNet(nn.Module):
             [self.card_emb(cid), self.upg_emb(cupg), self.ench_emb(cench), batch["card_static"], cnt_feats],
             dim=-1,
         )
-        card_tok = self.card_proj(card_in) + self.type_emb.weight[1]
+        if not self.training:
+            nc_cur = card_in.shape[1]
+            nc_canon = 48 if nc_cur <= 48 else (((nc_cur + 47) // 48) * 48)
+            card_tok = (
+                self.card_proj(F.pad(card_in, (0, 0, 0, nc_canon - nc_cur)))[:, :nc_cur]
+                if nc_cur < nc_canon
+                else self.card_proj(card_in)
+            ) + self.type_emb.weight[1]
+        else:
+            card_tok = self.card_proj(card_in) + self.type_emb.weight[1]
         card_pad = batch["card_pad"]
 
         # 3. Relic tokens [B, Nr, d]
@@ -300,34 +314,89 @@ ARRIVAL_FEAT_DIM = GLOBAL_DIM + 4 + 8 + 8  # 44
 
 
 class ArrivalHPHead(nn.Module):
-    """Lightweight calibrated predictor for (expected_boss_door_hp_frac, route_wipe_prob)."""
+    """Lightweight calibrated predictor for (expected_boss_door_hp_frac, route_wipe_prob).
 
-    def __init__(self, in_dim: int = ARRIVAL_FEAT_DIM, hidden: int = 128, dropout: float = 0.10):
+    v2.3 dual-mode extension (backward-compatible with v2.1/v2.2 checkpoints):
+      - unclipped_residual=True models door_hp_frac >= 1/max_hp without clamping at 1.0 (allowing mid-act Max HP growth: max_hp + delta).
+      - h_final_dim=384 adds a zero-initialized residual projection from SpireNet h_final[:, 0] gated by has_h_final in {0, 1},
+        supporting both Pure-Coach mode (has_h_final=0 / h_final=None) and Whitebox Fusion mode (has_h_final=1) in one head.
+    """
+
+    def __init__(
+        self,
+        in_dim: int = ARRIVAL_FEAT_DIM,
+        hidden: int = 128,
+        dropout: float = 0.10,
+        *,
+        unclipped_residual: bool = False,
+        h_final_dim: int = 0,
+    ):
         super().__init__()
-        self.in_dim = in_dim
-        self.hidden = hidden
-        self.in_proj = nn.Sequential(nn.Linear(in_dim, hidden), nn.LayerNorm(hidden), nn.GELU())
+        self.in_dim = int(in_dim)
+        self.hidden = int(hidden)
+        self.unclipped_residual = bool(unclipped_residual)
+        self.h_final_dim = max(0, int(h_final_dim))
+        self.in_proj = nn.Sequential(nn.Linear(self.in_dim, self.hidden), nn.LayerNorm(self.hidden), nn.GELU())
+        if self.h_final_dim > 0:
+            self.h_final_norm: nn.LayerNorm | None = nn.LayerNorm(self.h_final_dim)
+            self.h_final_proj: nn.Linear | None = nn.Linear(self.h_final_dim, self.hidden, bias=False)
+            self.has_h_proj: nn.Linear | None = nn.Linear(1, self.hidden, bias=False)
+            nn.init.zeros_(self.h_final_proj.weight)
+            nn.init.zeros_(self.has_h_proj.weight)
+        else:
+            self.h_final_norm = None
+            self.h_final_proj = None
+            self.has_h_proj = None
         self.block1 = nn.Sequential(
-            nn.Linear(hidden, hidden), nn.LayerNorm(hidden), nn.GELU(), nn.Dropout(dropout), nn.Linear(hidden, hidden)
+            nn.Linear(self.hidden, self.hidden), nn.LayerNorm(self.hidden), nn.GELU(), nn.Dropout(dropout), nn.Linear(self.hidden, self.hidden)
         )
         self.block2 = nn.Sequential(
-            nn.Linear(hidden, hidden), nn.LayerNorm(hidden), nn.GELU(), nn.Dropout(dropout), nn.Linear(hidden, hidden)
+            nn.Linear(self.hidden, self.hidden), nn.LayerNorm(self.hidden), nn.GELU(), nn.Dropout(dropout), nn.Linear(self.hidden, self.hidden)
         )
-        self.out_norm = nn.LayerNorm(hidden)
-        self.out_head = nn.Linear(hidden, 2)  # [door_hp_frac_logit, wipe_logit]
+        self.out_norm = nn.LayerNorm(self.hidden)
+        self.out_head = nn.Linear(self.hidden, 2)  # [door_hp_frac_raw, wipe_logit]
         self.register_buffer("wipe_temp", torch.tensor(1.0, dtype=torch.float32))
 
-    def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
+    def forward(
+        self,
+        x: torch.Tensor,
+        h_final: torch.Tensor | None = None,
+        has_h_final: torch.Tensor | float | int | None = None,
+    ) -> dict[str, torch.Tensor]:
+        B = x.shape[0]
         h = self.in_proj(x)
+        if self.h_final_dim > 0 and self.h_final_norm is not None and self.h_final_proj is not None and self.has_h_proj is not None:
+            if h_final is not None:
+                if has_h_final is None:
+                    gate = torch.ones((B, 1), dtype=h.dtype, device=h.device)
+                elif isinstance(has_h_final, (int, float)):
+                    gate = torch.full((B, 1), float(has_h_final), dtype=h.dtype, device=h.device)
+                else:
+                    gate = has_h_final.to(device=h.device, dtype=h.dtype).reshape(B, 1)
+                if float(gate.detach().max().item()) > 0.0:
+                    hf = h_final.to(device=h.device, dtype=h.dtype)
+                    if hf.ndim == 1:
+                        hf = hf.unsqueeze(0).expand(B, -1)
+                    elif hf.shape[0] == 1 and B > 1:
+                        hf = hf.expand(B, -1)
+                    hf_safe = torch.where(gate > 0.0, torch.nan_to_num(hf, nan=0.0, posinf=0.0, neginf=0.0), torch.zeros_like(hf))
+                    h = h + gate * (self.h_final_proj(self.h_final_norm(hf_safe)) + self.has_h_proj(gate))
         h = h + self.block1(h)
         h = h + self.block2(h)
-        raw = self.out_head(self.out_norm(h))
-        door_hp_frac = torch.sigmoid(raw[:, 0])
+        raw = self.out_head(self.out_norm(h)).float()
+        max_hp = (x[:, 1].float() * 100.0).clamp(min=1.0)
+        if self.unclipped_residual:
+            min_frac = 1.0 / max_hp
+            door_hp_frac = min_frac + F.softplus(raw[:, 0])
+        else:
+            door_hp_frac = torch.sigmoid(raw[:, 0])
+        door_hp_delta_from_max = (door_hp_frac - 1.0) * max_hp
         wipe_logit_raw = raw[:, 1]
-        wipe_logit = wipe_logit_raw / self.wipe_temp.clamp(min=0.25, max=4.0)
+        wipe_logit = wipe_logit_raw / self.wipe_temp.float().clamp(min=0.25, max=4.0)
         wipe_prob = torch.sigmoid(wipe_logit)
         return {
             "door_hp_frac": door_hp_frac,
+            "door_hp_delta_from_max": door_hp_delta_from_max,
             "wipe_logit_raw": wipe_logit_raw,
             "wipe_logit": wipe_logit,
             "wipe_prob": wipe_prob,
@@ -360,7 +429,8 @@ class RadarNetV21Config:
     global_dim: int = GLOBAL_DIM
     use_count_weighted_attn: bool = True
     use_2d_death_temp: bool = True
-    n_potion_policies: int = 0  # 0 for v2.1; 3 for v2.2 (0=nopot, 1=natural, 2=all_in)
+    n_potion_policies: int = 0  # 0 for v2.1; 3 for v2.2/v2.3 (0=nopot, 1=natural, 2=all_in)
+    bounded_low_hp_head: bool = False  # False for v2.1/v2.2; True for v2.3 structural low-HP upper bound (p90 < HP)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -386,6 +456,7 @@ class CountWeightedMHA(nn.Module):
         v: torch.Tensor,
         key_padding_mask: torch.Tensor | None = None,
         key_log_weight: torch.Tensor | None = None,
+        key_weight: torch.Tensor | None = None,
     ) -> torch.Tensor:
         B, Lq, D = q.shape
         Lk = k.shape[1]
@@ -395,6 +466,28 @@ class CountWeightedMHA(nn.Module):
         qh = self.q_proj(q).view(B, Lq, H, dh).transpose(1, 2)
         kh = self.k_proj(k).view(B, Lk, H, dh).transpose(1, 2)
         vh = self.v_proj(v).view(B, Lk, H, dh).transpose(1, 2)
+
+        if not self.training and (key_weight is not None or key_log_weight is not None):
+            # Exact split-invariant float64 multiplicity weighting outside exp():
+            # keeps s_max = max_j(q·k_j) bit-invariant under token splitting (c -> c_1 + c_2),
+            # eliminating the 0.693 s_max shift of `scores + log(c)` in float32 softmax.
+            scale = 1.0 / math.sqrt(float(dh))
+            scores = torch.matmul(qh.double(), kh.double().transpose(-2, -1)) * scale
+            if key_padding_mask is not None:
+                scores = scores.masked_fill(key_padding_mask.view(B, 1, 1, Lk), float("-inf"))
+            s_max = scores.amax(dim=-1, keepdim=True)
+            s_max = torch.where(torch.isfinite(s_max), s_max, torch.zeros_like(s_max))
+            unnorm = torch.exp(scores - s_max)
+            if key_padding_mask is not None:
+                unnorm = unnorm.masked_fill(key_padding_mask.view(B, 1, 1, Lk), 0.0)
+            if key_weight is not None:
+                unnorm = unnorm * key_weight.double().view(B, 1, 1, Lk)
+            elif key_log_weight is not None:
+                unnorm = unnorm * torch.exp(key_log_weight.double()).view(B, 1, 1, Lk)
+            attn_w = unnorm / unnorm.sum(dim=-1, keepdim=True).clamp(min=1e-30)
+            out = torch.matmul(attn_w, vh.double()).to(dtype=qh.dtype)
+            out = out.transpose(1, 2).contiguous().view(B, Lq, D)
+            return self.o_proj(out)
 
         attn_bias: torch.Tensor | None = None
         if key_log_weight is not None or key_padding_mask is not None:
@@ -429,9 +522,15 @@ class PreLNEncoderBlockV21(nn.Module):
             nn.Dropout(dropout),
         )
 
-    def forward(self, x: torch.Tensor, key_padding_mask: torch.Tensor, key_log_weight: torch.Tensor | None = None) -> torch.Tensor:
+    def forward(
+        self,
+        x: torch.Tensor,
+        key_padding_mask: torch.Tensor,
+        key_log_weight: torch.Tensor | None = None,
+        key_weight: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         h = self.norm1(x)
-        x = x + self.drop1(self.attn(h, h, h, key_padding_mask=key_padding_mask, key_log_weight=key_log_weight))
+        x = x + self.drop1(self.attn(h, h, h, key_padding_mask=key_padding_mask, key_log_weight=key_log_weight, key_weight=key_weight))
         x = x + self.ff(self.norm2(x))
         return x
 
@@ -457,8 +556,24 @@ class PreLNCrossAttnBlockV21(nn.Module):
             nn.Dropout(dropout),
         )
 
-    def forward(self, q: torch.Tensor, kv: torch.Tensor, kv_padding_mask: torch.Tensor, kv_log_weight: torch.Tensor | None = None) -> torch.Tensor:
-        q = q + self.drop_c(self.cross_attn(self.norm_q(q), self.norm_kv(kv), self.norm_kv(kv), key_padding_mask=kv_padding_mask, key_log_weight=kv_log_weight))
+    def forward(
+        self,
+        q: torch.Tensor,
+        kv: torch.Tensor,
+        kv_padding_mask: torch.Tensor,
+        kv_log_weight: torch.Tensor | None = None,
+        kv_weight: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        q = q + self.drop_c(
+            self.cross_attn(
+                self.norm_q(q),
+                self.norm_kv(kv),
+                self.norm_kv(kv),
+                key_padding_mask=kv_padding_mask,
+                key_log_weight=kv_log_weight,
+                key_weight=kv_weight,
+            )
+        )
         sh = self.norm_s(q)
         q = q + self.drop_s(self.self_attn(sh, sh, sh))
         q = q + self.ff(self.norm_f(q))
@@ -556,15 +671,28 @@ class RadarNetV21(nn.Module):
         cupg = batch["card_upgs"].clamp(0, 3)
         cench = batch["card_enchs"].clamp(0, self.ench_emb.num_embeddings - 1)
         cnt = batch["card_cnts"]
-        deck_sz = cnt.sum(dim=1, keepdim=True).clamp(min=1.0)
+        card_pad = batch["card_pad"]
+        valid_cnt = cnt.masked_fill(card_pad, 0.0)
+        deck_sz = valid_cnt.sum(dim=1, keepdim=True).clamp(min=1.0)
         tot_cnt = batch.get("card_total_cnts", cnt)
         cnt_feats = torch.stack([tot_cnt / 5.0, torch.log1p(tot_cnt) / 2.0, tot_cnt / deck_sz], dim=-1)
         card_in = torch.cat(
             [self.card_emb(cid), self.upg_emb(cupg), self.ench_emb(cench), batch["card_static"], cnt_feats],
             dim=-1,
         )
-        card_tok = self.card_proj(card_in) + self.type_emb.weight[1]
-        card_pad = batch["card_pad"]
+        if not self.training:
+            # Multiset total card multiplicity M_cards = sum_i m_i is strictly invariant under any homogeneous split
+            # (L_unique <= L_split <= M_cards), keeping MKL/oneDNN SGEMM row-blocking micro-kernels identical without over-padding.
+            nc_cur = card_in.shape[1]
+            nc_canon = max(nc_cur, int(torch.round(valid_cnt.sum(dim=1)).amax().item()))
+            card_tok = (
+                self.card_proj(F.pad(card_in, (0, 0, 0, nc_canon - nc_cur)))[:, :nc_cur]
+                if nc_cur < nc_canon
+                else self.card_proj(card_in)
+            ) + self.type_emb.weight[1]
+        else:
+            nc_canon = card_in.shape[1]
+            card_tok = self.card_proj(card_in) + self.type_emb.weight[1]
 
         rid = batch["relic_ids"].clamp(0, self.relic_emb.num_embeddings - 1)
         r_parts = [self.relic_emb(rid), batch["relic_cnts"].unsqueeze(-1)]
@@ -588,34 +716,75 @@ class RadarNetV21(nn.Module):
         pad_mask = torch.cat([run_pad, card_pad, relic_pad, pot_pad], dim=1)
 
         key_log_w: torch.Tensor | None = None
+        key_w: torch.Tensor | None = None
         if self.cfg.use_count_weighted_attn:
             run_lw = torch.zeros((B, 1), dtype=torch.float32, device=device)
             card_lw = torch.log(cnt.clamp(min=1.0))
             rel_lw = torch.zeros((B, relic_tok.shape[1]), dtype=torch.float32, device=device)
             pot_lw = torch.zeros((B, pot_tok.shape[1]), dtype=torch.float32, device=device)
             key_log_w = torch.cat([run_lw, card_lw, rel_lw, pot_lw], dim=1)
+            key_w = torch.cat(
+                [
+                    torch.ones((B, 1), dtype=torch.float32, device=device),
+                    cnt.clamp(min=0.0).float(),
+                    torch.ones((B, relic_tok.shape[1]), dtype=torch.float32, device=device),
+                    torch.ones((B, pot_tok.shape[1]), dtype=torch.float32, device=device),
+                ],
+                dim=1,
+            )
+
+        # Multiset-invariant SGEMM sequence length (1 + M_cards + n_relics + n_potions) during eval() so MKL/oneDNN
+        # uses identical row-blocking micro-kernels regardless of whether homogeneous card copies are merged or split.
+        if not self.training:
+            L_cur = tokens.shape[1]
+            L_canon = max(L_cur, 1 + nc_canon + relic_tok.shape[1] + pot_tok.shape[1])
+            if L_cur < L_canon:
+                pad_n = L_canon - L_cur
+                tokens = F.pad(tokens, (0, 0, 0, pad_n), value=0.0)
+                pad_mask = F.pad(pad_mask, (0, pad_n), value=True)
+                if key_log_w is not None:
+                    key_log_w = F.pad(key_log_w, (0, pad_n), value=0.0)
+                if key_w is not None:
+                    key_w = F.pad(key_w, (0, pad_n), value=0.0)
 
         for layer in self.enc_layers:
-            tokens = layer(tokens, pad_mask, key_log_weight=key_log_w)
+            tokens = layer(tokens, pad_mask, key_log_weight=key_log_w, key_weight=key_w)
         tokens = self.enc_norm(tokens)
 
         q = self.enc_queries.expand(B, -1, -1) + tokens[:, :1, :]
         for dlayer in self.dec_layers:
-            q = dlayer(q, tokens, pad_mask, kv_log_weight=key_log_w)
+            q = dlayer(q, tokens, pad_mask, kv_log_weight=key_log_w, kv_weight=key_w)
         q = self.dec_norm(q)
 
-        raw = self.head(q)
+        raw = self.head(q).float()
         death_logit_raw = raw[..., 0]
         if self.cfg.use_2d_death_temp:
-            temp = self.death_temp_2d[act_clamped].clamp(min=0.25, max=4.0)
+            temp = self.death_temp_2d[act_clamped].float().clamp(min=0.25, max=4.0)
         else:
-            temp = self.death_temp.clamp(min=0.25, max=4.0)
+            temp = self.death_temp.float().clamp(min=0.25, max=4.0)
         death_logit = death_logit_raw / temp
         p_death = torch.sigmoid(death_logit)
-        surv_mean_hp = F.softplus(raw[..., 1]) * 15.0
-        surv_p10_hp = F.softplus(raw[..., 2]) * 10.0
-        surv_p50_hp = surv_p10_hp + F.softplus(raw[..., 3]) * 10.0
-        surv_p90_hp = surv_p50_hp + F.softplus(raw[..., 4]) * 10.0
+        u_mean = F.softplus(raw[..., 1]) * 15.0
+        u_p10 = F.softplus(raw[..., 2]) * 10.0
+        u_p50 = u_p10 + F.softplus(raw[..., 3]) * 10.0
+        u_p90 = u_p50 + F.softplus(raw[..., 4]) * 10.0
+        if getattr(self.cfg, "bounded_low_hp_head", False):
+            # W2-03 structural survival-truncation upper bound:
+            # In any surviving fight starting at cur_hp >= 1, loss <= max(0, cur_hp - 1) < cur_hp.
+            # Smooth monotone mapping f_ub(u) = ub * tanh(u / ub_safe) has slope 1 at u=0 (warm-start friendly)
+            # and guarantees 0 <= p10 <= p50 <= p90 <= ub <= max(0, cur_hp - 1) < cur_hp identically in FP32!
+            cur_hp = (batch["global_f"][:, 0:1].float() * 100.0).clamp(min=1.0)
+            ub = (cur_hp - 1.0).clamp(min=0.0)
+            ub_safe = ub.clamp(min=1e-6)
+            surv_mean_hp = ub * torch.tanh(u_mean / ub_safe)
+            surv_p10_hp = ub * torch.tanh(u_p10 / ub_safe)
+            surv_p50_hp = ub * torch.tanh(u_p50 / ub_safe)
+            surv_p90_hp = ub * torch.tanh(u_p90 / ub_safe)
+        else:
+            surv_mean_hp = u_mean
+            surv_p10_hp = u_p10
+            surv_p50_hp = u_p50
+            surv_p90_hp = u_p90
         mean_pots = F.softplus(raw[..., 5])
         out = {
             "death_logit_raw": death_logit_raw,
@@ -628,7 +797,9 @@ class RadarNetV21(nn.Module):
             "mean_pots": mean_pots,
         }
         if self.cfg.n_outputs >= 7:
-            out["exp_rem_hp_frac"] = torch.sigmoid(raw[..., 6])
+            uncond_rem = torch.sigmoid(raw[..., 6])
+            out["exp_rem_hp_frac"] = uncond_rem
+            out["uncond_rem_hp_frac"] = uncond_rem
         return out
 
 

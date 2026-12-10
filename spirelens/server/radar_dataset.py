@@ -507,7 +507,9 @@ class RadarFeatureBuilder:
         surv_p50_hp = np.zeros(E, dtype=np.float32)
         surv_p90_hp = np.zeros(E, dtype=np.float32)
         mean_pots = np.zeros(E, dtype=np.float32)
+        exp_rem_hp_frac = np.zeros(E, dtype=np.float32)
 
+        max_hp = max(1.0, float(rec.get("max_hp", 80)))
         targets = rec.get("targets", {})
         for enc_nm, t in targets.items():
             idx = e_map.get(enc_nm)
@@ -524,6 +526,8 @@ class RadarFeatureBuilder:
             n_wiped = sum(1 for j in valid_idx if outcomes[j] == 2)  # FIGHT_WIPED == 2
             p_death[idx] = float(n_wiped) / float(len(valid_idx))
             mean_pots[idx] = float(sum(pots_k[j] for j in valid_idx)) / float(len(valid_idx))
+            rem_vals = [max(0.0, min(1.0, float(hp_ends[j]) / max_hp)) if outcomes[j] == 1 else 0.0 for j in valid_idx]
+            exp_rem_hp_frac[idx] = float(sum(rem_vals)) / float(len(valid_idx))
 
             surv_losses = [max(0, hp_fork - int(hp_ends[j])) for j in valid_idx if outcomes[j] == 1]  # FIGHT_WON == 1
             if surv_losses:
@@ -543,6 +547,8 @@ class RadarFeatureBuilder:
             "surv_p50_hp": surv_p50_hp,
             "surv_p90_hp": surv_p90_hp,
             "mean_pots": mean_pots,
+            "exp_rem_hp_frac": exp_rem_hp_frac,
+            "uncond_rem_hp_frac": exp_rem_hp_frac,
         }
 
 
@@ -649,12 +655,19 @@ class RadarDataset(Dataset):
 
         # Index paired CRN counterfactual -> base state for pairwise delta supervision
         self.cf_pairs: list[tuple[int, int]] = []
+        self.strict_relic_pairs: list[tuple[int, int]] = []
         # Index 2-card synergy quartets (base, +A, +B, +A+B) for explicit 2nd-order synergy loss!
         quartet_buckets: dict[str, dict[str, int]] = {}
         for i, r in enumerate(records):
+            cf_t = str(r.get("cf_type", ""))
             bid = r.get("base_state_id")
             if bid and bid in self.state_id_to_idx:
-                self.cf_pairs.append((self.state_id_to_idx[bid], i))
+                bi = self.state_id_to_idx[bid]
+                self.cf_pairs.append((bi, i))
+                if cf_t in ("relic_add", "relic_remove", "relic_pickup_mut") or (
+                    cf_t.startswith("relic_") and (str(bid).endswith("_crnbase") or str(bid).endswith("_rel_base"))
+                ):
+                    self.strict_relic_pairs.append((bi, i))
             qid = r.get("synergy_group_id")
             qrole = r.get("synergy_role")  # "base", "a", "b", "ab"
             if qid and qrole:
@@ -758,7 +771,18 @@ def collate_radar_batch(items: list[dict[str, Any]]) -> dict[str, torch.Tensor]:
     if potion_static is not None:
         out["potion_static"] = potion_static
     if "mask" in items[0]:
-        for k in ("mask", "surv_mask", "p_death", "surv_mean_hp", "surv_p10_hp", "surv_p50_hp", "surv_p90_hp", "mean_pots"):
+        for k in (
+            "mask",
+            "surv_mask",
+            "p_death",
+            "surv_mean_hp",
+            "surv_p10_hp",
+            "surv_p50_hp",
+            "surv_p90_hp",
+            "mean_pots",
+            "exp_rem_hp_frac",
+            "uncond_rem_hp_frac",
+        ):
             if k in items[0]:
                 out[k] = torch.from_numpy(np.stack([x[k] for x in items], axis=0))
     return out

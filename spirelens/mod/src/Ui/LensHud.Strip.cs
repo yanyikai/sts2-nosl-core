@@ -122,7 +122,7 @@ public sealed partial class LensHud
             ));
         }
         kpis.AddChild(MakeKpiTile(
-            T("门前·现上限", "Door (capped)"),
+            T("预计门前血", "Est. Door HP"),
             $"{doorHp:F0} HP",
             doorHp >= maxHp * 0.55 ? Good : (doorHp >= maxHp * 0.30 ? Mid : Bad)
         ));

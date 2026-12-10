@@ -78,7 +78,20 @@ CONCEPT_SOFT_DELTA_COLS: tuple[str, ...] = (
     "soft_map_delta_arrival_wipe_prob",
 )
 
-CONCEPT_DELTA_COLS: tuple[str, ...] = CONCEPT_HARD_DELTA_COLS + CONCEPT_SOFT_DELTA_COLS
+CONCEPT_V2_EXTRA_DELTA_COLS: tuple[str, ...] = (
+    "d_relic_id_prem",
+    "d_card_relic_synergy",
+    "d_held_relic_unlock",
+    "d_archetype_completion",
+    "d_cost_curve_sat",
+    "d_copy_diminishing",
+    "d_act_boss_counter",
+    "d_boss_multi_hit_counter",
+    "d_boss_aoe_counter",
+    "d_boss_scaling_counter",
+)
+
+CONCEPT_DELTA_COLS: tuple[str, ...] = CONCEPT_HARD_DELTA_COLS + CONCEPT_SOFT_DELTA_COLS + CONCEPT_V2_EXTRA_DELTA_COLS
 
 CONCEPT_FORBIDDEN_FUTURE_COLS: tuple[str, ...] = (
     "run_won",
@@ -293,14 +306,16 @@ def load_concepts_table(
     split: str | None = None,
     require_nonzero_delta: bool = False,
     allow_future_labels: bool = False,
+    concepts_subdir: str = "concepts",
+    file_prefix: str = "macro_concepts",
 ) -> list[dict[str, Any]]:
     """Load action-differential concepts table (.parquet if pyarrow/pandas installed, or .jsonl.gz mirror).
 
     By default ``allow_future_labels=False`` strips future outcome columns (``CONCEPT_FORBIDDEN_FUTURE_COLS``)
     so downstream T06 concept heads cannot accidentally leak post-decision labels.
     """
-    pq_path = root / "concepts" / f"macro_concepts_{character.upper()}.parquet"
-    jl_path = root / "concepts" / f"macro_concepts_{character.upper()}.jsonl.gz"
+    pq_path = root / concepts_subdir / f"{file_prefix}_{character.upper()}.parquet"
+    jl_path = root / concepts_subdir / f"{file_prefix}_{character.upper()}.jsonl.gz"
     rows: list[dict[str, Any]] | None = None
     if pq_path.is_file():
         try:
@@ -338,6 +353,7 @@ def summarize_stage(root: Path, stage: str | None = None) -> dict[str, Any]:
         "P02": root / "static_audit/dead_channels_v22.json",
         "P03": root / "pilot200/collection_manifest.json",
         "P04": root / "tier2k/collection_manifest.json",
+        "TIER12K": root / "tier12k/collection_manifest.json",
         "P05": root / "concepts/concepts_manifest.json",
         "P06": root / "counterfactuals/counterfactuals_manifest.json",
     }
@@ -366,13 +382,15 @@ def summarize_stage(root: Path, stage: str | None = None) -> dict[str, Any]:
                 "layer_counts_by_role": data.get("layer_counts_by_role"),
                 "param_counts_by_role": data.get("param_counts_by_role"),
             }
-        elif st in ("P03", "P04"):
+        elif st in ("P03", "P04", "TIER12K"):
             out[st] = {
                 "present": True,
                 "manifest_sha256": sha256_file(mp),
                 "total_runs": data.get("total_runs"),
                 "overall_win_rate": data.get("overall_win_rate"),
                 "total_macro_frames": data.get("total_macro_frames"),
+                "total_floor_h0_frames": data.get("total_floor_h0_frames"),
+                "total_arrival_rows": data.get("total_arrival_rows"),
                 "max_float32_logit_recompute_err": data.get("max_float32_logit_recompute_err"),
                 "total_disk_mib": data.get("total_disk_mib"),
             }
@@ -443,20 +461,30 @@ def verify_stage(root: Path, stage: str) -> dict[str, Any]:
             "has_v24_diff": d.get("ironclad_v24_vs_v22_weight_diff") is not None,
         }
 
-    if stage in ("P03", "P04"):
+    if stage in ("P03", "P04", "TIER12K"):
         import numpy as np
+        import torch
 
-        sub = "pilot200" if stage == "P03" else "tier2k"
+        sub = {"P03": "pilot200", "P04": "tier2k", "TIER12K": "tier12k"}[stage]
         sp = root / sub / "collection_manifest.json"
         m = json.loads(sp.read_text(encoding="utf-8"))
         total_macro = 0
         total_runs = 0
+        total_floor_h0 = 0
+        total_arrival = 0
         for ch, cinfo in m["per_role"].items():
             raw_p = root / sub / cinfo["raw_archive"]["file"]
             if sha256_file(raw_p) != cinfo["raw_archive"]["sha256"]:
                 raise ValueError(f"{stage} raw archive SHA mismatch for {ch}")
-            for sub_key in ("macro_acts_pt", "combat_acts_pt", "combat_fork_candidates", "layer_ct_cov_npz"):
-                if sub_key in cinfo and "file" in cinfo[sub_key] and "sha256" in cinfo[sub_key]:
+            for sub_key in (
+                "macro_acts_pt",
+                "combat_acts_pt",
+                "combat_fork_candidates",
+                "layer_ct_cov_npz",
+                "floor_h0_pt",
+                "arrival_tier12k_pt",
+            ):
+                if sub_key in cinfo and isinstance(cinfo[sub_key], dict) and "file" in cinfo[sub_key] and "sha256" in cinfo[sub_key]:
                     artifact_p = root / sub / cinfo[sub_key]["file"]
                     if sha256_file(artifact_p) != cinfo[sub_key]["sha256"]:
                         raise ValueError(f"{stage} {sub_key} SHA mismatch for {ch} ({artifact_p.name})")
@@ -466,25 +494,49 @@ def verify_stage(root: Path, stage: str) -> dict[str, Any]:
             acts = load_macro_activations(root, sub, ch)
             if int(acts["h_final_global"].shape[0]) != cnt:
                 raise ValueError(f"{stage} macro_acts frame count != raw archive count for {ch}")
-            if stage == "P04" and "layer_ct_cov_npz" in cinfo:
+            if stage in ("P04", "TIER12K") and "layer_ct_cov_npz" in cinfo:
                 ct_p = root / sub / cinfo["layer_ct_cov_npz"]["file"]
                 with np.load(ct_p, allow_pickle=False) as zct:
                     if "train_n" not in zct or "val_n" not in zct:
-                        raise ValueError(f"P04 {ct_p.name} missing split-isolated train_n/val_n keys")
+                        raise ValueError(f"{stage} {ct_p.name} missing split-isolated train_n/val_n keys")
                     if int(zct["train_n"]) + int(zct["val_n"]) != cnt:
-                        raise ValueError(f"P04 {ct_p.name} train_n+val_n != {cnt}")
+                        raise ValueError(f"{stage} {ct_p.name} train_n+val_n != {cnt}")
+            if "floor_h0_pt" in cinfo and isinstance(cinfo["floor_h0_pt"], dict) and "file" in cinfo["floor_h0_pt"]:
+                fh0 = torch.load(root / sub / cinfo["floor_h0_pt"]["file"], map_location="cpu", weights_only=False)
+                n_fh0 = int(fh0["h_final_0"].shape[0])
+                if n_fh0 != int(cinfo["floor_h0_pt"]["records"]):
+                    raise ValueError(f"{stage} floor_h0 count mismatch for {ch}: {n_fh0}")
+                total_floor_h0 += n_fh0
+            if "arrival_tier12k_pt" in cinfo and isinstance(cinfo["arrival_tier12k_pt"], dict) and "file" in cinfo["arrival_tier12k_pt"]:
+                arr_b = torch.load(root / sub / cinfo["arrival_tier12k_pt"]["file"], map_location="cpu", weights_only=False)
+                n_arr = len(arr_b["rows"])
+                if int(arr_b["h_final_0"].shape[0]) != n_arr or n_arr != int(cinfo["arrival_tier12k_pt"]["records"]):
+                    raise ValueError(f"{stage} arrival_tier12k count mismatch for {ch}: {n_arr}")
+                total_arrival += n_arr
             total_macro += cnt
             total_runs += int(cinfo["runs_completed"])
         if stage == "P03":
             hp_audit = root / sub / "hook_precision_audit.json"
             if not hp_audit.is_file():
                 raise FileNotFoundError(f"Missing P03 hook_precision_audit.json at {hp_audit}")
+        if stage == "TIER12K":
+            max_err_global = float(m.get("max_float32_logit_recompute_err", 0.0))
+            if max_err_global > 2.0e-5:
+                raise ValueError(f"TIER12K float32 logit recompute err exceeded 2.0e-5: {max_err_global}")
+            for ch_k, ci_k in ((m.get("per_role") or m.get("per_character")) or {}).items():
+                cap_k = 2.0e-5 if ch_k == "DEFECT" else 1.2e-5
+                err_k = float(ci_k.get("max_float32_logit_recompute_err", ci_k.get("max_fp32_err", 0.0)))
+                if err_k > cap_k:
+                    raise ValueError(f"TIER12K {ch_k} float32 logit recompute err {err_k} exceeded {cap_k}")
         return {
             "stage": stage,
             "ok": True,
             "runs_verified": total_runs,
             "macro_frames_verified": total_macro,
+            "floor_h0_frames_verified": total_floor_h0,
+            "arrival_rows_verified": total_arrival,
             "max_float32_logit_recompute_err": m.get("max_float32_logit_recompute_err"),
+            "zero_leakage_verified": m.get("zero_leakage_audit"),
         }
 
     if stage == "P05":
@@ -579,7 +631,14 @@ def main() -> None:
         print(json.dumps(verify_stage(args.root, args.stage), indent=2, ensure_ascii=False))
     elif args.cmd == "verify-all":
         results = {}
-        for st in ("P01", "P02", "P03", "P04", "P05", "P06"):
+        stage_list: list[str] = []
+        if (args.root / "seeds/whitebox_seed_manifest.json").is_file():
+            stage_list.extend(["P01", "P02", "P03", "P04", "P05", "P06"])
+        if (args.root / "tier12k/collection_manifest.json").is_file():
+            stage_list.append("TIER12K")
+        if not stage_list:
+            stage_list = ["P01", "P02", "P03", "P04", "P05", "P06"]
+        for st in stage_list:
             results[st] = verify_stage(args.root, st)
         print(json.dumps({"all_ok": True, "stages": results}, indent=2, ensure_ascii=False))
     elif args.cmd == "summary":

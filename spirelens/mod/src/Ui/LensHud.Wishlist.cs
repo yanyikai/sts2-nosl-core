@@ -193,7 +193,12 @@ public sealed partial class LensHud
                 Muted, MicroFs, bold: false, wrap: true));
         }
 
-        // Candidate Recommendations: Slot-3 Weight-Intrinsic Synergy Puzzle (T15) + Top-3 Add / Upgrade / Remove
+        // Candidate Recommendations: Slot-3 Archetype Eval + Relic Resonance + Weight-Intrinsic Synergy Puzzle (T15/W2-02) + Top-3 Add / Upgrade / Remove
+        if (BuildWhiteboxArchetypePanel(resp, allowPinButtons: true) is PanelContainer archCard)
+        {
+            vb.AddChild(archCard);
+        }
+
         var wishlist = resp["wishlist"] as JsonObject;
         if (wishlist != null)
         {
@@ -257,6 +262,23 @@ public sealed partial class LensHud
 
                         if (!string.IsNullOrWhiteSpace(partnerLine))
                             itemBox.AddChild(MakeDynLabel(partnerLine, Muted, MicroFs, bold: false, wrap: true));
+                        if (pr["partners"] is JsonArray pArr)
+                        {
+                            HFlowContainer rTagFlow = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                            rTagFlow.AddThemeConstantOverride("h_separation", 4);
+                            rTagFlow.AddThemeConstantOverride("v_separation", 2);
+                            foreach (JsonObject po in pArr.OfType<JsonObject>())
+                            {
+                                if (Field(po, "kind") != "relic") continue;
+                                string stag = Field(po, "source_tag");
+                                string slbl = Field(po, "source_label");
+                                if (string.IsNullOrWhiteSpace(slbl))
+                                    slbl = PredictionDisplay.RelicSourceTagBadge(stag, false, SpireLens.Decisions.Labels.Chinese);
+                                rTagFlow.AddChild(MakeBadge($"{Field(po, "display_name")} · {slbl}", RelicSourceTagColor(stag)));
+                            }
+                            if (rTagFlow.GetChildCount() > 0)
+                                itemBox.AddChild(rTagFlow);
+                        }
                         itemBox.AddChild(MakeMeterBar((float)Math.Clamp(lift / maxLift, 0.08, 1.0), MacroPurple, baseHeight: 4f));
                     }
                 }
@@ -268,6 +290,48 @@ public sealed partial class LensHud
                 }
 
                 vb.AddChild(puzBox);
+            }
+
+            JsonObject? wbRelicEval = (wishlist["whitebox_relic_eval"] ?? resp["whitebox"]?["relic_eval"]) as JsonObject;
+            if (wbRelicEval != null && OptBool(wbRelicEval["available"])
+                && wbRelicEval["wishlist_relics"] is JsonArray wRelics && wRelics.Count > 0)
+            {
+                PanelContainer relBox = MakeDynCard(CardAltBg, new Color(Gold, 0.55f), leftAccentW: 3, padH: 6f, padV: 5f, radius: 4);
+                VBoxContainer relVb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                relVb.AddThemeConstantOverride("separation", 4);
+                relBox.AddChild(relVb);
+
+                relVb.AddChild(MakeDynLabel(
+                    T("◈ 契合遗物共振榜（Slot 3 · 按获取来源标注）", "◈ Resonant Relics to Watch (Slot 3 · Source Tagged)"),
+                    Gold, MicroFs, bold: true, wrap: true));
+
+                foreach (JsonObject wr in wRelics.OfType<JsonObject>().Take(3))
+                {
+                    string rnm = Field(wr, "display_name");
+                    if (string.IsNullOrWhiteSpace(rnm)) continue;
+                    string stag = Field(wr, "source_tag");
+                    bool isCls = OptBool(wr["is_class_exclusive"]);
+                    string slbl = Field(wr, "source_label");
+                    if (string.IsNullOrWhiteSpace(slbl))
+                        slbl = PredictionDisplay.RelicSourceTagBadge(stag, isCls, SpireLens.Decisions.Labels.Chinese);
+                    double rLift = OptDouble(wr["deck_resonance_lift"]) ?? 0.0;
+                    string rSum = Field(wr, "resonance_summary");
+                    Color sCol = RelicSourceTagColor(stag);
+
+                    VBoxContainer rItem = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                    rItem.AddThemeConstantOverride("separation", 2);
+                    HFlowContainer rHdr = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                    rHdr.AddThemeConstantOverride("h_separation", 5);
+                    rHdr.AddThemeConstantOverride("v_separation", 2);
+                    rHdr.AddChild(MakeBadge(slbl, sCol));
+                    rHdr.AddChild(MakeDynLabel(rnm, Cream, SubFs, bold: true, wrap: true));
+                    rHdr.AddChild(MakeDynLabel($"+{rLift:0.00}", Good, MicroFs, bold: true, wrap: false));
+                    rItem.AddChild(rHdr);
+                    if (!string.IsNullOrWhiteSpace(rSum))
+                        rItem.AddChild(MakeDynLabel(rSum, Muted, MicroFs, bold: false, wrap: true));
+                    relVb.AddChild(rItem);
+                }
+                vb.AddChild(relBox);
             }
 
             var groups = new (string field, string kind, string titleZh, string titleEn)[]

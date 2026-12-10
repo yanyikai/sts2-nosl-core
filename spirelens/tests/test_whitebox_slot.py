@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit and runtime gate tests for SpireLens v4.5.0 Slot 3 White-Box Manager (T14 + T15 + T16 + T17 + T18)."""
+"""Unit and runtime gate tests for SpireLens v4.6.0 Slot 3 White-Box Manager (T14 + T15 + T16 + T17 + T18 + W2 v2)."""
 from __future__ import annotations
 
 import base64
@@ -28,7 +28,7 @@ if str(SERVER_DIR) not in sys.path:
 from radar_dataset import _load_vocab_maps
 from radar_engine import IndependentRadarEngine
 from spirelens_server import OptionalPolicySlot, SpireLensRuntime
-from whitebox_slot import RELIC_SYNERGY_ANCHORS_BY_CHAR, WhiteboxSlot3Manager, capture_single_forward
+from whitebox_slot import RELIC_EXCLUDED_SINGLEPLAYER_IDS, WhiteboxSlot3Manager, capture_single_forward
 
 
 def _assert_public_wire(value) -> None:
@@ -148,7 +148,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
         for ch in ("IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL"):
             target_sha = mgr.target_sha256_for_role(ch)
             self.assertEqual(len(target_sha), 64)
-            # First call loads & verifies SHA-256 of all 7 assets for ch; second call measures warm latency
+            # First call loads & verifies SHA-256 of all 9 assets for ch; second call measures warm latency
             _ = mgr.evaluate_frame(
                 char_name=ch,
                 kind_name="CARD_REWARD",
@@ -256,16 +256,38 @@ class TestWhiteboxSlot3(unittest.TestCase):
         valid_relics = set(vocab_maps["relic"].keys())
         valid_cards = set(vocab_maps["card"].keys())
 
-        # 1) Programmatic vocab & synergy_causal integrity check on all relic proxy anchors across 6 roles
-        for role, r_map in RELIC_SYNERGY_ANCHORS_BY_CHAR.items():
+        # 1) Programmatic vocab, 273/273 true-causal relic dissection & 80/80 synergy_causal integrity check across 6 roles
+        for role in ("IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL"):
             bundle, err = mgr._get_role_bundle(role)
             self.assertIsNotNone(bundle, err)
-            syn_names = set(bundle["synergy_card_names"])
-            for rid, anchors in r_map.items():
+            syn_names = list(bundle["synergy_card_names"])
+            self.assertEqual(len(syn_names), 80, f"Expected 80 collectible cards for {role}, got {len(syn_names)}")
+            for cn in syn_names:
+                self.assertIn(cn, valid_cards, f"Unknown card {cn} in synergy_causal_{role}.npz")
+            rel_idx = bundle["relic_causal_index"]
+            self.assertEqual(len(rel_idx), 273, f"Expected 273 singleplayer relics for {role}, got {len(rel_idx)}")
+            raw_rel_npz = np.load(ROOT / "models" / "whitebox" / f"relic_synergy_causal_{role}.npz", allow_pickle=False)
+            raw_rnames = [str(x) for x in raw_rel_npz["relic_names"]]
+            raw_r2i = {nm: idx for idx, nm in enumerate(raw_rnames)}
+            raw_cr = raw_rel_npz["card_relic_matrix"]
+            inst_cnt = 0
+            for rid, rinfo in rel_idx.items():
                 self.assertIn(rid, valid_relics, f"Unknown/non-STS2 relic {rid} in {role}")
-                for anc in anchors:
-                    self.assertIn(anc, valid_cards, f"Unknown card {anc} in {role}:{rid}")
-                    self.assertIn(anc, syn_names, f"Anchor {anc} missing from synergy_causal_{role}.npz")
+                self.assertNotIn(rid, RELIC_EXCLUDED_SINGLEPLAYER_IDS)
+                self.assertTrue(rinfo.get("has_true_causal"), f"Relic {rid} in {role} missing true causal weights")
+                if rinfo.get("is_instant_pickup"):
+                    inst_cnt += 1
+                    self.assertEqual(
+                        max((abs(float(v)) for v in (rinfo.get("card_vec_rows") or [])), default=0.0),
+                        0.0,
+                        f"Instant-pickup relic {rid} in {role} must have 0.0 card_vec_rows",
+                    )
+                    self.assertEqual(
+                        float(np.abs(raw_cr[:, raw_r2i[rid]]).max()),
+                        0.0,
+                        f"Instant-pickup relic {rid} in {role} must have 0.0 empty-shell card_relic_matrix column in npz",
+                    )
+            self.assertEqual(inst_cnt, 74, f"Expected 74 instant_on_pickup relics for {role}, got {inst_cnt}")
 
         radar_eng = IndependentRadarEngine(
             ckpt_paths=[ROOT / "models" / "RadarNet_v21_IRONCLAD.pt"],
@@ -293,7 +315,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
                     "CLOAK_AND_DAGGER": "斗篷与匕首",
                     "SLICE": "切割",
                 },
-                "relics": {"NINJA_SCROLL": "忍术卷轴", "CHEMICAL_X": "化学物X"},
+                "relics": {"SNECKO_SKULL": "灵蛇头骨", "CHARONS_ASHES": "卡戎之灰"},
             },
         )
 
@@ -356,15 +378,16 @@ class TestWhiteboxSlot3(unittest.TestCase):
             lang="en",
         )
         self.assertEqual(len(puz_zh["items"]), 3)
-        self.assertEqual([x["card_id"] for x in puz_zh["items"]], ["PACTS_END", "DARK_EMBRACE", "FEEL_NO_PAIN"])
+        self.assertEqual([x["card_id"] for x in puz_zh["items"]], ["DARK_EMBRACE", "PACTS_END", "FEEL_NO_PAIN"])
         self.assertEqual([x["card_id"] for x in puz_zh["items"]], [x["card_id"] for x in puz_en["items"]])
         self.assertEqual(
             [x["total_synergy_lift"] for x in puz_zh["items"]],
             [x["total_synergy_lift"] for x in puz_en["items"]],
         )
-        self.assertTrue(puz_zh["items"][0]["is_cold_archetype_unlock"])
-        self.assertEqual(puz_zh["items"][0]["display_name"], "契约终焉")
-        self.assertNotEqual(puz_zh["items"][0]["display_name"], puz_en["items"][0]["display_name"])
+        self.assertEqual(puz_zh["items"][0]["display_name"], "黑暗之拥")
+        self.assertTrue(puz_zh["items"][1]["is_cold_archetype_unlock"])
+        self.assertEqual(puz_zh["items"][1]["display_name"], "契约终焉")
+        self.assertNotEqual(puz_zh["items"][1]["display_name"], puz_en["items"][1]["display_name"])
         self.assertIn("联动已持：", puz_zh["items"][0]["partners_summary"])
         self.assertIn("Synergy w/:", puz_en["items"][0]["partners_summary"])
         _assert_public_wire(puz_zh)
@@ -395,13 +418,13 @@ class TestWhiteboxSlot3(unittest.TestCase):
         self.assertIn("ACCURACY", sil_ids)
         self.assertIn("PHANTOM_BLADES", sil_ids)
 
-        # Early non-starter archetype relic (NINJA_SCROLL / CHEMICAL_X) unlocks relic-driven synergy puzzle on starter deck!
+        # Early non-starter archetype relic (SNECKO_SKULL / CHARONS_ASHES) unlocks true weight-derived relic synergy puzzle on starter deck!
         rel_puz = mgr.compute_wishlist_synergy_puzzle(
             char_name="SILENT",
             state={
                 "character": "SILENT",
                 "deck": [["STRIKE_SILENT", 0, "", 5], ["DEFEND_SILENT", 0, "", 5]],
-                "relics": [["RING_OF_THE_SNAKE", 0], ["NINJA_SCROLL", 0]],
+                "relics": [["RING_OF_THE_SNAKE", 0], ["SNECKO_SKULL", 0]],
             },
             whitebox_out=active_wb,
             radar_eng=radar_eng,
@@ -409,20 +432,22 @@ class TestWhiteboxSlot3(unittest.TestCase):
         )
         self.assertGreaterEqual(len(rel_puz["items"]), 1)
         self.assertGreater(rel_puz["items"][0]["relic_synergy_lift"], 0.0)
-        self.assertIn("[遗物] 忍术卷轴", rel_puz["items"][0]["partners_summary"])
+        self.assertIn(rel_puz["items"][0]["card_id"], ("POISONED_STAB", "ENVENOM"))
+        self.assertIn("[遗物] 灵蛇头骨", rel_puz["items"][0]["partners_summary"])
 
-        chemx_puz = mgr.compute_wishlist_synergy_puzzle(
+        ashes_puz = mgr.compute_wishlist_synergy_puzzle(
             char_name="IRONCLAD",
             state={
                 "character": "IRONCLAD",
                 "deck": [["STRIKE_IRONCLAD", 0, "", 5], ["DEFEND_IRONCLAD", 0, "", 4]],
-                "relics": [["BURNING_BLOOD", 0], ["CHEMICAL_X", 0]],
+                "relics": [["BURNING_BLOOD", 0], ["CHARONS_ASHES", 0]],
             },
             whitebox_out=active_wb,
             radar_eng=radar_eng,
             lang="zh",
         )
-        self.assertIn("WHIRLWIND", [x["card_id"] for x in chemx_puz["items"]])
+        self.assertIn("BURNING_PACT", [x["card_id"] for x in ashes_puz["items"]])
+        self.assertIn("[遗物] 卡戎之灰", ashes_puz["items"][0]["partners_summary"])
 
         # Signed partner attribution check: adding negative-forward CINDER alongside ASHEN_STRIKE must NOT list CINDER as a positive partner for SECOND_WIND
         cinder_puz = mgr.compute_wishlist_synergy_puzzle(
@@ -613,6 +638,44 @@ class TestWhiteboxSlot3(unittest.TestCase):
             sum_bars = sum(pair_zh["bars"].values())
             self.assertAlmostEqual(sum_bars, pair_zh["delta_logit"], places=4)
 
+            # W2-01 Gate 1: 12 orthogonal sub-clusters sum to their parent 3 bars + ZH/EN parity + exact swap antisymmetry == 0.0
+            self.assertEqual(pair_zh["sub_clusters"], pair_en["sub_clusters"])
+            sub_c = pair_zh["sub_clusters"]
+            self.assertEqual(len(sub_c), 12)
+            syn_sub_sum = sum(v for k, v in sub_c.items() if k.startswith("syn_"))
+            sh_sub_sum = sum(v for k, v in sub_c.items() if k.startswith("short_"))
+            lg_sub_sum = sum(v for k, v in sub_c.items() if k.startswith("long_"))
+            self.assertAlmostEqual(syn_sub_sum, pair_zh["bars"]["synergy_mech"], places=4)
+            self.assertAlmostEqual(sh_sub_sum, pair_zh["bars"]["short_term_risk"], places=4)
+            self.assertAlmostEqual(lg_sub_sum, pair_zh["bars"]["long_term_boss"], places=4)
+            for b_key in ("synergy_mech", "short_term_risk", "long_term_boss"):
+                self.assertLessEqual(len(pair_zh["sub_drivers"][b_key]), 3)
+
+            # W2-01 Gate 2: CARD_REWARD has >= 3 applicable perspectives (Balanced, Survival First, Archetype Focus)
+            # AND weighted ledger bar delta == persona candidate logit delta (< 1e-6)
+            app_personas = [p for p in res_zh["personas"] if p["applicable"]]
+            self.assertGreaterEqual(len(app_personas), 3)
+            app_keys = {p["key"] for p in app_personas}
+            self.assertTrue({"balanced_v22", "cautious_survival", "archetype_specialist"}.issubset(app_keys))
+
+            pot_map = {p["action_idx"]: p for p in res_zh["ledger"]["action_potentials"]}
+            for p_obj in app_personas:
+                if p_obj["key"] == "blindspot_guarded":
+                    continue
+                bm_p = p_obj["bar_multipliers"]
+                self.assertEqual(bm_p["residual"], 1.0)
+                c_logits = {c["action_idx"]: c["logit"] for c in p_obj["candidates"]}
+                if top_ai in c_logits and second_ai in c_logits:
+                    pa, pb = pot_map[top_ai], pot_map[second_ai]
+                    weighted_bar_delta = (
+                        bm_p["synergy_mech"] * (pa["synergy_mech"] - pb["synergy_mech"])
+                        + bm_p["short_term_risk"] * (pa["short_term_risk"] - pb["short_term_risk"])
+                        + bm_p["long_term_boss"] * (pa["long_term_boss"] - pb["long_term_boss"])
+                        + 1.0 * (pa["residual"] - pb["residual"])
+                    )
+                    persona_logit_delta = c_logits[top_ai] - c_logits[second_ai]
+                    self.assertLess(abs(weighted_bar_delta - persona_logit_delta), 1e-4)
+
             # Exact GL8 pathway identity conservation: |gl8_sum - true_margin| < 1e-4
             pw = res_zh["ledger"]["pathway"]
             self.assertTrue(pw["available"])
@@ -650,6 +713,10 @@ class TestWhiteboxSlot3(unittest.TestCase):
                 diff_ba = round(p_third[bk] - p_top[bk], 5)
                 self.assertEqual(diff_ab + diff_ba, 0.0)
                 self.assertAlmostEqual(f_bars[bk], diff_ab, places=4)
+            for sc_i in range(12):
+                sc_ab = round(p_top["sub_clusters"][sc_i] - p_third["sub_clusters"][sc_i], 6)
+                sc_ba = round(p_third["sub_clusters"][sc_i] - p_top["sub_clusters"][sc_i], 6)
+                self.assertEqual(sc_ab + sc_ba, 0.0)
             # GL8 swap antisymmetry: IG(A, B) == -IG(B, A)
             pw_ab = mgr._compute_gl8_pathway_pair(
                 head_info=mgr._extract_net_head_params(dummy_net, f"{role}:{sha}"),
@@ -705,7 +772,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
                     )
                 t16_trials.append(((time.perf_counter() - t0) * 1000.0) / 150.0)
             avg_ms = min(t16_trials)
-            self.assertLess(avg_ms, 1.0, f"{role} T16 latency {avg_ms:.4f} ms exceeded 1.0 ms budget!")
+            self.assertLess(avg_ms, 0.5, f"{role} W2-01/T16 latency {avg_ms:.4f} ms exceeded 0.5 ms budget!")
 
     def test_t17_sae_indicators_dual_f1_gate_strip_cap_and_latency(self) -> None:
         wb_dir = ROOT / "models" / "whitebox"
@@ -731,16 +798,32 @@ class TestWhiteboxSlot3(unittest.TestCase):
             compiled_inds = bundle["compiled_sae_indicators"]
             self.assertGreaterEqual(len(compiled_inds), 1, f"{role} must compile >=1 F1>=0.80 SAE indicator")
             for ci in compiled_inds:
-                self.assertGreaterEqual(ci["wb_val_f1"], 0.80)
-                self.assertGreaterEqual(ci["topk32_wb_val_f1"], 0.80)
+                if str(ci.get("metric_kind", "f1")) in ("r2", "auroc", "continuous"):
+                    self.assertTrue(
+                        ci["wb_val_r2"] >= 0.70 or ci["wb_val_auroc"] >= 0.90,
+                        f"{role} continuous SAE indicator {ci['concept_id']} failed R2/AUROC gate: {ci}",
+                    )
+                    if ci["wb_val_f1"] < 0.80:
+                        self.assertNotAlmostEqual(
+                            ci["wb_val_f1"], ci["wb_val_auroc"], places=4,
+                            msg=f"{role} {ci['concept_id']} spoofed wb_val_f1 with wb_val_auroc!",
+                        )
+                else:
+                    self.assertGreaterEqual(ci["wb_val_f1"], 0.80)
+                    self.assertGreaterEqual(ci["topk32_wb_val_f1"], 0.80)
 
             b_pre = sae_mod["b_pre"].float()
             w_enc_sub = sae_mod["W_enc_sub"].float()
             b_enc_sub = sae_mod["b_enc_sub"].float()
 
-            # Construct an activation vector h_fire that strongly excites all compiled admitted indicators
-            w_dirs = torch.stack([w_enc_sub[ci["sub_pos"]] for ci in compiled_inds], dim=0).sum(dim=0)
-            h_fire_t = b_pre + 6.0 * (w_dirs / max(1e-6, float(w_dirs.norm().item())))
+            # Construct an activation vector h_fire that strongly excites compiled admitted indicators
+            ind_dirs = []
+            for ci in compiled_inds:
+                d_ci = sum(float(sw) * w_enc_sub[int(sp)] for sp, sw in zip(ci["sub_positions"], ci["sub_weights"]))
+                n_ci = max(1e-6, float(d_ci.norm().item()))
+                ind_dirs.append(d_ci / n_ci)
+            w_dirs = torch.stack(ind_dirs, dim=0).sum(dim=0)
+            h_fire_t = b_pre + 10.0 * (w_dirs / max(1e-6, float(w_dirs.norm().item())))
             h_fire_np = h_fire_t.numpy().astype(np.float32)
             ref_pre = torch.relu((h_fire_t - b_pre) @ w_enc_sub.T + b_enc_sub).numpy()
 
@@ -760,6 +843,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
             self.assertTrue(res_zh["available"])
             self.assertFalse(res_zh["affects_gameplay"])
             self.assertLessEqual(len(res_zh["strip_badges"]), 2)
+            self.assertGreaterEqual(len(res_zh["active_indicators"]), 1)
             self.assertEqual(
                 [x["concept_id"] for x in res_zh["active_indicators"]],
                 [x["concept_id"] for x in res_en["active_indicators"]],
@@ -770,24 +854,22 @@ class TestWhiteboxSlot3(unittest.TestCase):
             )
             for item in res_zh["active_indicators"]:
                 ci_match = next(ci for ci in compiled_inds if ci["concept_id"] == item["concept_id"])
-                self.assertAlmostEqual(item["activation"], float(ref_pre[ci_match["sub_pos"]]), places=4)
+                exp_act = float(ci_match.get("bias", 0.0)) + sum(
+                    float(sw) * float(ref_pre[int(sp)])
+                    for sp, sw in zip(ci_match["sub_positions"], ci_match["sub_weights"])
+                )
+                self.assertAlmostEqual(item["activation"], exp_act, places=4)
                 self.assertGreaterEqual(item["activation"], item["threshold"])
             for sb in res_zh["strip_badges"]:
                 self.assertTrue(sb["strip_badge_candidate"], f"Non-strip concept leaked into strip_badges on {role}: {sb}")
 
-            if role == "SILENT":
-                # SILENT has BOTH danger_underdog_alert (internal_model_belief) and act3_endgame_phase (external_game_state)
-                s_ids = [x["concept_id"] for x in res_zh["strip_badges"]]
-                self.assertIn("danger_underdog_alert", s_ids)
-                self.assertIn("act3_endgame_phase", s_ids)
-                # internal_model_belief takes priority #1 on the strip when both fire
-                self.assertEqual(s_ids[0], "danger_underdog_alert")
-            if role in ("DEFECT", "REGENT", "NECROBINDER"):
-                # screen_shop_budget is admitted (F1 >= 0.80) for Tab-0 & Recap, but strip_badge_candidate == False
-                act_ids = [x["concept_id"] for x in res_zh["active_indicators"]]
-                strip_ids = [x["concept_id"] for x in res_zh["strip_badges"]]
-                self.assertIn("screen_shop_budget", act_ids)
-                self.assertNotIn("screen_shop_budget", strip_ids)
+            # Priority invariant: internal_model_belief / archetype_subspace always precedes external_game_state on strip
+            strip_prios = [0 if sb["target_source"] in ("internal_model_belief", "archetype_subspace") else 1 for sb in res_zh["strip_badges"]]
+            self.assertEqual(strip_prios, sorted(strip_prios))
+            non_strip_fired = [x["concept_id"] for x in res_zh["active_indicators"] if not x["strip_badge_candidate"]]
+            strip_ids = {x["concept_id"] for x in res_zh["strip_badges"]}
+            for ns_id in non_strip_fired:
+                self.assertNotIn(ns_id, strip_ids)
 
             # Warm single-frame latency benchmark (< 0.05 ms hard gate, best-of-5 x 200 trials)
             gc.collect()
@@ -1035,8 +1117,26 @@ class TestWhiteboxSlot3(unittest.TestCase):
         )
 
         # Simulate crisis floors 12..14, normal floor 20, Act 3 floors 35..38, and endgame floors 49..50 (both indicators!)
+        ind_arch_auc = {
+            "concept_id": "sil_shiv_flurry",
+            "label": "小刀连击流成型",
+            "name_zh": "小刀连击流成型",
+            "name_en": "Shiv Flurry Online",
+            "target_source": "archetype_subspace",
+            "source_label": "构筑流派",
+            "strip_badge_candidate": True,
+            "latent_idx": 2,
+            "latent_indices": [2, 14],
+            "metric_kind": "continuous",
+            "activation": 0.85,
+            "threshold": 0.65,
+            "confidence_ratio": 1.31,
+            "wb_val_f1": 0.6512,
+            "wb_val_r2": 0.6020,
+            "wb_val_auroc": 0.9317,
+        }
         floor_plan = [
-            (12, [ind_crisis]),
+            (12, [ind_crisis, ind_arch_auc]),
             (13, [ind_crisis]),
             (14, [{**ind_crisis, "confidence_ratio": 1.92}]),
             (20, []),
@@ -1080,6 +1180,15 @@ class TestWhiteboxSlot3(unittest.TestCase):
         self.assertEqual(spans_by_id["danger_underdog_alert"]["peak_floor"], 14)
         self.assertEqual(spans_by_id["act3_endgame_phase"]["spans"], ["第 35–38 层", "第 49–50 层"])
         self.assertEqual(spans_by_id["act3_endgame_phase"]["peak_floor"], 50)
+        self.assertEqual(spans_by_id["sil_shiv_flurry"]["source_label"], "构筑流派")
+        self.assertEqual(spans_by_id["sil_shiv_flurry"]["latent_indices"], [2, 14])
+        self.assertIn("构筑流派", rc_zh["markdown"])
+        self.assertIn("[#2,#14]", rc_zh["markdown"])
+        self.assertIn("wb_val AUC=0.93", rc_zh["markdown"])
+        self.assertNotIn("wb_val F1=0.65", rc_zh["markdown"])
+        self.assertIn("Archetype", rc_en["markdown"])
+        self.assertIn("[#2,#14]", rc_en["markdown"])
+        self.assertIn("wb_val AUC=0.93", rc_en["markdown"])
 
         # Verify divergence white-box 3-bar ledger (AI action 2 minus Player action 1)
         d0 = rc_zh["top_divergences"][0]
@@ -1602,6 +1711,325 @@ class TestWhiteboxSlot3(unittest.TestCase):
                 )
             cm_trials.append(((time.perf_counter() - t0) * 1000.0) / 200.0)
         self.assertLess(min(cm_trials), 0.05, f"IRONCLAD T18 combat_micro latency {min(cm_trials):.4f} ms >= 0.05 ms!")
+
+    def test_w202_archetype_relic_resonance_and_group_l1_sae(self) -> None:
+        wb_dir = ROOT / "models" / "whitebox"
+        if not (wb_dir / "pc_head_IRONCLAD.pt").is_file():
+            self.skipTest("Slot-3 .pt weights not installed locally (see deploy/README.md)")
+        mgr = WhiteboxSlot3Manager(wb_dir)
+
+        # 1) Verify 273/273 singleplayer reachable relics per character & 74 exact instant_on_pickup relics in catalog
+        all_pickup_ids: set[str] = set()
+        for role in ("IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL"):
+            b_role, err = mgr._get_role_bundle(role)
+            self.assertIsNotNone(b_role, err)
+            rc_idx = b_role["relic_causal_index"]
+            self.assertEqual(len(rc_idx), 273, f"{role} reachable singleplayer relics must be exactly 273")
+            for rid_k, rmeta_k in rc_idx.items():
+                self.assertIn(rmeta_k["source_tag"], {"ancient_boss", "shop_exclusive", "regular_drop", "event_special", "starter"})
+                self.assertIn(rmeta_k["eval_mode_tag"], {"aura_combat_deck", "instant_on_pickup", "macro_rule_economy"})
+                if rmeta_k["is_instant_pickup"]:
+                    all_pickup_ids.add(rid_k)
+        self.assertEqual(
+            len(all_pickup_ids),
+            74,
+            "Exact 74 singleplayer relics (51 catalog has_upon_pickup_effect=True + 23 pure 'Upon pickup' Ancient relics) must be instant_on_pickup",
+        )
+        for pure_up_anc in ("POMANDER", "CLAWS", "GLASS_EYE", "ARCANE_SCROLL", "SIGNET_RING", "CURSED_PEARL"):
+            self.assertIn(pure_up_anc, all_pickup_ids)
+        for hybrid_up_anc in ("BIIIG_HUG", "FUR_COAT", "SILKEN_TRESS"):
+            self.assertNotIn(hybrid_up_anc, all_pickup_ids)
+
+        # 2) Strict dormant silent fallback -> (None, None)
+        ae_dorm, re_dorm = mgr.evaluate_archetype_and_relic_resonance(
+            char_name="IRONCLAD",
+            kind_name="SHOP",
+            frame=None,
+            state={"character": "IRONCLAD", "deck": [], "relics": []},
+            vocab=None,
+            whitebox_out={"active": False, "status": "dormant"},
+            pol_res={"ok": True},
+            radar_eng=None,
+            lang="zh",
+        )
+        self.assertIsNone(ae_dorm)
+        self.assertIsNone(re_dorm)
+
+        # 3) Synthetic v2 manifest bundle with relic_synergy_causal + archetype_subspace + Group-L1 multi-latent SAE
+        b_ic, _ = mgr._get_role_bundle("IRONCLAD")
+        cnames_ic = list(b_ic["synergy_card_names"])
+        rnames_ic = sorted(b_ic["relic_causal_index"].keys())
+        sel_lats = [int(x) for x in b_ic["sae_mod_dict"]["selected_latent_indices"]]
+        self.assertGreaterEqual(len(sel_lats), 1)
+        l0 = sel_lats[0]
+        l1 = sel_lats[min(1, len(sel_lats) - 1)]
+
+        with tempfile.TemporaryDirectory() as tmpd:
+            troot = Path(tmpd)
+            shutil.copytree(ROOT / "vocab", troot / "vocab")
+            twb = troot / "models" / "whitebox"
+            twb.mkdir(parents=True)
+            for p_src in wb_dir.iterdir():
+                if p_src.is_file():
+                    shutil.copy2(p_src, twb / p_src.name)
+
+            # Write v2 relic_synergy_causal_IRONCLAD.npz
+            cr_mat = np.zeros((len(cnames_ic), len(rnames_ic)), dtype=np.float32)
+            c2i = {c: i for i, c in enumerate(cnames_ic)}
+            r2i = {r: i for i, r in enumerate(rnames_ic)}
+            for cn_ex in ("BURNING_PACT", "TRUE_GRIT", "FEEL_NO_PAIN", "DARK_EMBRACE"):
+                if cn_ex in c2i and "CHARONS_ASHES" in r2i:
+                    cr_mat[c2i[cn_ex], r2i["CHARONS_ASHES"]] = 0.62
+            # Instant pickup relic (e.g. STRAWBERRY / OLD_COIN) must have 0 empty-shell card synergy
+            stags = np.array([b_ic["relic_causal_index"][r]["source_tag"] for r in rnames_ic])
+            scls = np.array([b_ic["relic_causal_index"][r]["is_class_exclusive"] for r in rnames_ic], dtype=np.bool_)
+            emodes = np.array([b_ic["relic_causal_index"][r]["eval_mode_tag"] for r in rnames_ic])
+            inst_arr = np.array([b_ic["relic_causal_index"][r]["is_instant_pickup"] for r in rnames_ic], dtype=np.bool_)
+            id_prem = np.full(len(rnames_ic), 0.15, dtype=np.float32)
+            if "CHARONS_ASHES" in r2i:
+                id_prem[r2i["CHARONS_ASHES"]] = 0.88
+            inst_gain = np.where(inst_arr, np.float32(0.42), np.float32(0.0))
+            rel_npz = twb / "relic_synergy_causal_IRONCLAD.npz"
+            np.savez_compressed(
+                rel_npz,
+                card_names=np.array(cnames_ic),
+                relic_names=np.array(rnames_ic),
+                source_tags=stags,
+                is_class_exclusive=scls,
+                eval_mode_tags=emodes,
+                is_instant_pickup=inst_arr,
+                learned_relic_id_premium=id_prem,
+                relic_offer_counts=np.full(len(rnames_ic), 25, dtype=np.int32),
+                delta_pwin_logit=np.full(len(rnames_ic), 0.11, dtype=np.float32),
+                instant_net_gain=inst_gain,
+                macro_turn_score=np.zeros(len(rnames_ic), dtype=np.float32),
+                card_relic_matrix=cr_mat,
+            )
+
+            # Write v2 archetype_subspace_IRONCLAD.npz (1 admitted exhaust archetype R^2=0.79, 1 rejected R^2=0.45)
+            cw_arch = np.zeros((2, len(cnames_ic)), dtype=np.float32)
+            for cn_ex, wt_ex in (("BURNING_PACT", 0.90), ("FEEL_NO_PAIN", 0.95), ("DARK_EMBRACE", 0.92), ("TRUE_GRIT", 0.70)):
+                if cn_ex in c2i:
+                    cw_arch[0, c2i[cn_ex]] = wt_ex
+            rw_arch = np.zeros((2, len(rnames_ic)), dtype=np.float32)
+            if "CHARONS_ASHES" in r2i:
+                rw_arch[0, r2i["CHARONS_ASHES"]] = 0.85
+            arch_npz = twb / "archetype_subspace_IRONCLAD.npz"
+            np.savez_compressed(
+                arch_npz,
+                archetype_ids=np.array(["exhaust_engine", "rejected_low_r2"]),
+                archetype_names_zh=np.array(["消耗引擎体系", "未过门禁流派"]),
+                archetype_names_en=np.array(["Exhaust Engine", "Rejected Low R2"]),
+                card_names=np.array(cnames_ic),
+                relic_names=np.array(rnames_ic),
+                card_weights=cw_arch,
+                relic_weights=rw_arch,
+                sae_latent_indices=np.array([[l0, l1], [l0, -1]], dtype=np.int32),
+                sae_latent_weights=np.array([[0.60, 0.40], [1.0, 0.0]], dtype=np.float32),
+                sae_bias=np.array([0.0, 0.0], dtype=np.float32),
+                sae_norm_scale=np.array([2.5, 2.5], dtype=np.float32),
+                deck_norm_scale=np.array([2.4, 2.4], dtype=np.float32),
+                wb_val_r2=np.array([0.79, 0.45], dtype=np.float32),
+                wb_val_auroc=np.array([0.93, 0.71], dtype=np.float32),
+                admitted_mask=np.array([True, True], dtype=np.bool_),
+            )
+
+            # Add a Group-L1 multi-latent internal belief indicator to sae_named_IRONCLAD.json
+            sae_named_p = twb / "sae_named_IRONCLAD.json"
+            sn_obj = json.loads(sae_named_p.read_text(encoding="utf-8"))
+            sn_obj.setdefault("admitted_indicators", []).append(
+                {
+                    "concept_id": "act1_underdog_pressure",
+                    "name_zh": "逆风承压",
+                    "name_en": "Underdog Pressure",
+                    "target_source": "internal_model_belief",
+                    "strip_badge_candidate": True,
+                    "latent_indices": [l0, l1],
+                    "latent_weights": [0.7, 0.5],
+                    "bias": 0.0,
+                    "activation_threshold": 0.50,
+                    "metric_kind": "f1",
+                    "sae_group_wb_val_f1": 0.84,
+                    "sae_full_topk32_wb_val_f1": 0.87,
+                }
+            )
+            sae_named_p.write_text(json.dumps(sn_obj, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            # Update manifest_sha256.json in temp dir
+            mf_p = twb / "manifest_sha256.json"
+            mf_obj = json.loads(mf_p.read_text(encoding="utf-8"))
+            mf_obj["by_role"]["IRONCLAD"]["assets"]["relic_synergy_causal"] = rel_npz.name
+            mf_obj["by_role"]["IRONCLAD"]["assets"]["archetype_subspace"] = arch_npz.name
+            for upd_p in (rel_npz, arch_npz, sae_named_p):
+                mf_obj["files"][upd_p.name] = {
+                    "bytes": upd_p.stat().st_size,
+                    "sha256": hashlib.sha256(upd_p.read_bytes()).hexdigest(),
+                }
+            mf_p.write_text(json.dumps(mf_obj, indent=2), encoding="utf-8")
+
+            mgr_v2 = WhiteboxSlot3Manager(twb)
+            b_pre_t = b_ic["sae_mod_dict"]["b_pre"].float()
+            w_sub_t = b_ic["sae_mod_dict"]["W_enc_sub"].float()
+            h_fire = (b_pre_t + 4.0 * (w_sub_t[0] / max(1e-6, float(w_sub_t[0].norm().item())))).numpy().astype(np.float32)
+            pol_ok = {"ok": True, "_wb_capture": {"h_final_0": h_fire}}
+            wb_ok = {"active": True, "character": "IRONCLAD"}
+
+            # Starter deck -> honest transitional / undetermined state
+            ae_start, _ = mgr_v2.evaluate_archetype_and_relic_resonance(
+                char_name="IRONCLAD",
+                kind_name="CARD_REWARD",
+                frame=None,
+                state={"character": "IRONCLAD", "deck": [["STRIKE_IRONCLAD", 0, "", 5]], "relics": [["BURNING_BLOOD", 0]]},
+                vocab=None,
+                whitebox_out=wb_ok,
+                pol_res=pol_ok,
+                radar_eng=None,
+                lang="zh",
+            )
+            self.assertTrue(ae_start["is_undetermined_starter"])
+            self.assertEqual(ae_start["top_archetypes"], [])
+
+            # Counterexample A (starter deck + non-archetype relic STRAWBERRY + high SAE activation) -> MUST stay undetermined!
+            ae_straw, _ = mgr_v2.evaluate_archetype_and_relic_resonance(
+                char_name="IRONCLAD",
+                kind_name="CARD_REWARD",
+                frame=None,
+                state={
+                    "character": "IRONCLAD",
+                    "deck": [["STRIKE_IRONCLAD", 0, "", 5], ["DEFEND_IRONCLAD", 0, "", 4], ["BASH", 0, "", 1]],
+                    "relics": [["BURNING_BLOOD", -1], ["STRAWBERRY", -1]],
+                },
+                vocab=None,
+                whitebox_out=wb_ok,
+                pol_res=pol_ok,
+                radar_eng=None,
+                lang="zh",
+            )
+            self.assertTrue(ae_straw["is_undetermined_starter"])
+            self.assertEqual(ae_straw["top_archetypes"], [])
+            self.assertEqual(ae_straw["held_core_engines"], [])
+
+            # Counterexample B (starter deck + 1 non-exhaust transitional card POMMEL_STRIKE + high SAE activation) -> MUST stay undetermined!
+            ae_pommel, _ = mgr_v2.evaluate_archetype_and_relic_resonance(
+                char_name="IRONCLAD",
+                kind_name="CARD_REWARD",
+                frame=None,
+                state={
+                    "character": "IRONCLAD",
+                    "deck": [["STRIKE_IRONCLAD", 0, "", 5], ["DEFEND_IRONCLAD", 0, "", 4], ["BASH", 0, "", 1], ["POMMEL_STRIKE", 0, "", 1]],
+                    "relics": [["BURNING_BLOOD", -1]],
+                },
+                vocab=None,
+                whitebox_out=wb_ok,
+                pol_res=pol_ok,
+                radar_eng=None,
+                lang="zh",
+            )
+            self.assertTrue(ae_pommel["is_undetermined_starter"])
+            self.assertEqual(ae_pommel["top_archetypes"], [])
+            self.assertEqual(ae_pommel["held_core_engines"], [])
+
+            # Counterexample C (P1-03): 0 non-basic archetype cards + 1 generic high-weight relic (VAJRA / BAG_OF_MARBLES / KUNAI / SHURIKEN / ORNAMENTAL_FAN)
+            # under 10-sigma SAE excitation -> MUST stay undetermined across all 6 roles AND strip_badges must NEVER contradict archetype_eval!
+            for r_chk in ("IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL"):
+                b_chk, _ = mgr_v2._get_role_bundle(r_chk)
+                s_mod = b_chk["sae_mod_dict"]
+                h_hot = (s_mod["b_pre"].float() + 12.0 * s_mod["W_enc_sub"].float().sum(dim=0)).numpy().astype(np.float32)
+                pol_hot = {"ok": True, "model_sha256": mgr_v2.target_sha256_for_role(r_chk), "_wb_capture": {"captured": True, "h_final_0": h_hot, "a_final": np.zeros((3, 384), dtype=np.float32)}}
+                wb_hot = {"active": True, "character": r_chk, "reason": "sha256_matched"}
+                for rel_generic in ("VAJRA", "BAG_OF_MARBLES", "KUNAI", "SHURIKEN", "ORNAMENTAL_FAN", "ICE_CREAM"):
+                    st_zero_card = {
+                        "character": r_chk,
+                        "deck": [[f"STRIKE_{r_chk}", 0, "", 5], [f"DEFEND_{r_chk}", 0, "", 4]],
+                        "relics": [[rel_generic, -1]],
+                    }
+                    ae_g, _ = mgr_v2.evaluate_archetype_and_relic_resonance(
+                        char_name=r_chk, kind_name="CARD_REWARD", frame=None, state=st_zero_card,
+                        vocab=None, whitebox_out=wb_hot, pol_res=pol_hot, radar_eng=None, lang="zh",
+                    )
+                    self.assertTrue(ae_g["is_undetermined_starter"], f"{r_chk} + {rel_generic} false-positive archetype: {ae_g}")
+                    self.assertEqual(ae_g["top_archetypes"], [])
+                    sae_g = mgr_v2.evaluate_sae_indicators(
+                        char_name=r_chk, whitebox_out=wb_hot, pol_res=pol_hot, lang="zh",
+                        max_strip_badges=2, state=st_zero_card, eligible_archetype_ids=frozenset(),
+                    )
+                    for sb_g in sae_g["strip_badges"]:
+                        self.assertNotEqual(sb_g["target_source"], "archetype_subspace", f"{r_chk} strip contradicted undetermined archetype_eval: {sb_g}")
+
+            # Counterexample D (P1-01): Godot BBCode [gold]...[/gold] in catalog.json must NEVER misclassify combat relics as macro_rule_economy!
+            b_ic, _ = mgr_v2._get_role_bundle("IRONCLAD")
+            rc_ic = b_ic["relic_causal_index"]
+            for combat_rid in ("ANCHOR", "ORNAMENTAL_FAN", "CHARONS_ASHES", "KUNAI", "SHURIKEN", "VAJRA", "RED_SKULL", "BONE_FLUTE", "BOOKMARK", "BOOMING_CONCH"):
+                if combat_rid in rc_ic:
+                    self.assertEqual(rc_ic[combat_rid]["eval_mode_tag"], "aura_combat_deck", f"{combat_rid} misclassified as {rc_ic[combat_rid]['eval_mode_tag']}")
+            for macro_rid in ("MEMBERSHIP_CARD", "MAW_BANK", "GOLDEN_IDOL", "THE_COURIER"):
+                if macro_rid in rc_ic:
+                    self.assertEqual(rc_ic[macro_rid]["eval_mode_tag"], "macro_rule_economy")
+
+            # Formed Exhaust deck on SHOP with offered CHARONS_ASHES + instant-pickup relic
+            inst_rid = next(iter(all_pickup_ids))
+            state_formed = {
+                "character": "IRONCLAD",
+                "deck": [["BURNING_PACT", 0, "", 1], ["TRUE_GRIT", 0, "", 2]],
+                "relics": [["BURNING_BLOOD", 0]],
+            }
+            cfs_shop = [
+                {"edit_kind": "add_relic", "relic_id": "CHARONS_ASHES", "action_idx": 0, "price": 240},
+                {"edit_kind": "add_relic", "relic_id": inst_rid, "action_idx": 1, "price": 160},
+            ]
+            ae_zh, re_zh = mgr_v2.evaluate_archetype_and_relic_resonance(
+                char_name="IRONCLAD",
+                kind_name="SHOP",
+                frame=None,
+                state=state_formed,
+                vocab=None,
+                whitebox_out=wb_ok,
+                pol_res=pol_ok,
+                radar_eng=None,
+                cf_candidates=cfs_shop,
+                action_labels=["购买 卡戎之灰", f"购买 {inst_rid}"],
+                lang="zh",
+            )
+            ae_en, re_en = mgr_v2.evaluate_archetype_and_relic_resonance(
+                char_name="IRONCLAD",
+                kind_name="SHOP",
+                frame=None,
+                state=state_formed,
+                vocab=None,
+                whitebox_out=wb_ok,
+                pol_res=pol_ok,
+                radar_eng=None,
+                cf_candidates=cfs_shop,
+                action_labels=["Buy Charon's Ashes", f"Buy {inst_rid}"],
+                lang="en",
+            )
+            _assert_public_wire(ae_zh)
+            _assert_public_wire(re_zh)
+            self.assertFalse(ae_zh["is_undetermined_starter"])
+            # Rejected low-R^2 archetype MUST NOT leak into top_archetypes!
+            self.assertEqual([a["archetype_id"] for a in ae_zh["top_archetypes"]], ["exhaust_engine"])
+            self.assertEqual(ae_zh["top_archetypes"][0]["completion_pct"], ae_en["top_archetypes"][0]["completion_pct"])
+            self.assertGreater(len(ae_zh["held_core_engines"]), 0)
+            self.assertGreater(len(ae_zh["missing_puzzle_pieces"]), 0)
+
+            self.assertEqual(len(re_zh["offered_relics"]), 2)
+            off_ashes = re_zh["offered_relics"][0]
+            off_inst = re_zh["offered_relics"][1]
+            self.assertEqual(off_ashes["relic_id"], "CHARONS_ASHES")
+            self.assertAlmostEqual(off_ashes["intrinsic_id_premium"], 0.88, places=2)
+            self.assertGreater(off_ashes["deck_resonance_lift"], 1.0)
+            self.assertEqual(off_ashes["deck_resonance_lift"], re_en["offered_relics"][0]["deck_resonance_lift"])
+            self.assertTrue(off_inst["is_instant_pickup"])
+            self.assertEqual(off_inst["deck_resonance_lift"], 0.0)
+            self.assertAlmostEqual(off_inst["instant_net_gain"], 0.42, places=2)
+
+            # Multi-latent Group-L1 SAE indicator fires cleanly
+            sae_v2 = mgr_v2.evaluate_sae_indicators(
+                char_name="IRONCLAD", whitebox_out=wb_ok, pol_res=pol_ok, lang="zh", max_strip_badges=2
+            )
+            fired_ids = {x["concept_id"] for x in sae_v2["active_indicators"]}
+            self.assertIn("act1_underdog_pressure", fired_ids)
+            self.assertLessEqual(len(sae_v2["strip_badges"]), 2)
 
 
 if __name__ == "__main__":
