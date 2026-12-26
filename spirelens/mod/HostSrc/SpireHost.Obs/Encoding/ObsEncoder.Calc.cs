@@ -2332,7 +2332,7 @@ public sealed partial class ObsEncoder
                 // SEATS.MELODY_BITS packs Wah=1, Cho=2, Ki=4 for FOOL (ObsEncoder.Combat.cs:32-52).
                 bool hitsTwice = (melodyBits & 6) != 0
                     || (melodyBits == 0 && player.Character.Id.Entry != "FOOL"
-                        && (MelodyCmd.PlayedChoThisTurn(player) || MelodyCmd.PlayedKiThisTurn(player)));
+                        && (Sts2VersionCompat.HasChoThisTurn(player) || Sts2VersionCompat.HasKiThisTurn(player)));
                 h = hitsTwice ? 2 : 1;
                 if (hitsTwice && card.CombatState != null && card.Owner != null)
                 {
@@ -4132,7 +4132,7 @@ public sealed partial class ObsEncoder
         {
             num = _hooks.ModifyDamage(_run, _cs, target, player.Creature, baseDmg, ValueProp.Move, shivCard, null, ModifyDamageHookType.All, CardPreviewMode.Normal);
         }
-        List<DamageResult> results = CreatureCmd.GetDamageResultsPreview(_run, _cs, target, num, ValueProp.Move, player.Creature, shivCard);
+        List<DamageResult> results = Sts2VersionCompat.GetDamageResultsPreview(_run, _cs, target, num, ValueProp.Move, player.Creature, shivCard);
         int sum = 0;
         for (int i = 0; i < results.Count; i++)
         {
@@ -4193,7 +4193,7 @@ public sealed partial class ObsEncoder
     private int CalcCardDmgWithSkip(Player player, Creature enemy, CardModel card, decimal rawBase, ValueProp props, Creature? dealer, int skipMask)
     {
         decimal num = _hooks.ModifyDamageSkipping(_run, _cs, enemy, dealer, rawBase, props, card, skipMask);
-        List<DamageResult> results = CreatureCmd.GetDamageResultsPreview(_run, _cs, enemy, num, props, player.Creature, card);
+        List<DamageResult> results = Sts2VersionCompat.GetDamageResultsPreview(_run, _cs, enemy, num, props, player.Creature, card);
         int sum = 0;
         for (int i = 0; i < results.Count; i++)
         {

@@ -1,4 +1,4 @@
-# SpireLens — 《杀戮尖塔 2》可解释教学顾问与独立遭遇雷达 (`v4.6.0`)
+# SpireLens — 《杀戮尖塔 2》可解释教学顾问与独立遭遇雷达 (`v4.6.1`)
 
 `SpireLens` 是面向《杀戮尖塔 2》（Steam `v0.114.0`）单人标准 A10 的**纯只读教学顾问、全自动反事实消融与 `Slot 3` 白盒权重级解释工具**（`affects_gameplay: false`）。内置全六职业独立训练的 `RadarNet v2.3` 与双模 `ArrivalHPHead v2.3` 权重、战中校准表 `live_combat v2` 及原创轻量 `Slot 3 v2` 白盒增强配件包（`models/whitebox/`，全六职业 `54` 份配件共 `8.15 MiB`，彻底移除手工遗物代理表，`contains_third_party_spirenet_weights: false`）；支持单独以**纯教练模式**运行，也可与本机 `SpireAdvisor` 同屏组成**三槽位模式**，在不代打、不改存档、不改 RNG 的前提下回答“为什么选这张、内部权重在权衡哪三笔账、什么条件下会改选、进下一场精英或 Boss 预计掉多少血”。
 

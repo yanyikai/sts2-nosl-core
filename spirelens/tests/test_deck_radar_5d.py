@@ -236,7 +236,13 @@ class DeckRadar5DTests(unittest.TestCase):
         if not ckpt.is_file() or not self.card_levels:
             self.skipTest("Local RadarNet checkpoint or catalog.json not present")
         if str(BASE / "tests") not in sys.path:
-            sys.path.insert(0, str(BASE / "tests"))
+            sys.path.append(str(BASE / "tests"))
+        if str(SERVER_DIR) in sys.path:
+            sys.path.remove(str(SERVER_DIR))
+        sys.path.insert(0, str(SERVER_DIR))
+        rh = sys.modules.get("route_history")
+        if rh is not None and not hasattr(rh, "with_route_history"):
+            del sys.modules["route_history"]
         from spirelens_server import SpireLensRuntime
         from test_audit_offers import Reward
 
