@@ -65,6 +65,7 @@ if ($priorText -notmatch '^\s*\{\s*\}\s*$') {
 }
 $files["models\live_combat.json.gz"] = "models\live_combat.json.gz"
 $files["models\route_history.json.gz"] = "models\route_history.json.gz"
+$files["models\deck_radar_5d_thresholds.json"] = "models\deck_radar_5d_thresholds.json"
 if ((Get-FileHash -LiteralPath (Join-Path $payload "models\route_history.json.gz")).Hash -ne "035abc8b4554f80f94f695e8349e54c86da3a148af30d4d9058ba14d7abc9012") {
     throw "Route history hash mismatch"
 }

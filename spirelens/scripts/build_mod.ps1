@@ -81,6 +81,7 @@ foreach ($char in "IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL
 Copy-Item -LiteralPath (Join-Path $RootDir "models\live_combat.json.gz") -Destination (Join-Path $DistDir "models")
 Copy-Item -LiteralPath (Join-Path $RootDir "models\route_history.json.gz") -Destination (Join-Path $DistDir "models")
 Copy-Item -LiteralPath (Join-Path $RootDir "models\causal_event_priors.json") -Destination (Join-Path $DistDir "models")
+Copy-Item -LiteralPath (Join-Path $RootDir "models\deck_radar_5d_thresholds.json") -Destination (Join-Path $DistDir "models")
 
 # Copy Slot-3 original lightweight white-box accessories (strictly listed by manifest_sha256.json; 0 third-party SpireNet weights)
 $wbSrcDir = Join-Path $RootDir "models\whitebox"

@@ -48,6 +48,11 @@ from pick_history import accuracy_history
 from decision_view import upgrade_targets, visible_combat
 from wish_preview import build_wish_preview
 from policy_flips import verify_reward_flips
+from deck_radar_5d import (
+    build_deck_radar_5d_payload,
+    build_deck_radar_5d_preview,
+    load_thresholds_table,
+)
 from exact_mechanics import check_combat_dominance, compare_deck_mechanics
 from frame_extractor import (
     describe_actions_and_virtual_states,
@@ -524,7 +529,14 @@ class SpireLensRuntime:
         self._recap = RunRecapTracker()
         self._last_infer_ctx: dict[str, dict[str, Any]] = {}
         self.whitebox = WhiteboxSlot3Manager(self.models_dir / "whitebox")
+        self._thresholds_5d: dict[str, Any] = self._load_thresholds_5d()
         self.ui_lang: str = "zh"
+
+    def _load_thresholds_5d(self) -> dict[str, Any]:
+        cand = self.models_dir / "deck_radar_5d_thresholds.json"
+        if not cand.is_file():
+            cand = SERVER_DIR.parent / "models" / "deck_radar_5d_thresholds.json"
+        return load_thresholds_table(cand)
 
     def _discover_character_ckpts(self, fallback_ckpts: list[Path]) -> dict[str, list[Path]]:
         found: dict[str, list[Path]] = {}
@@ -749,6 +761,7 @@ class SpireLensRuntime:
                 self._map_guardrail_cache = None
                 self._outs_cache = None
                 self.whitebox = WhiteboxSlot3Manager(self.models_dir / "whitebox")
+                self._thresholds_5d = self._load_thresholds_5d()
                 return {"ok": True, "op": "reload_radar", "slots": self.slot_info()}
 
             if op == "infer":
@@ -815,6 +828,15 @@ class SpireLensRuntime:
                 if is_en
                 else f"当前职业 ({char_name}) 未挂载专属校准权重：暂时回退至 {self._default_radar_char} 权重，精确机制与地图推演仍精确有效。"
             )
+
+        # 1b. Layer 0 (Zero-Weight Unified 6-Character 5D Deck Radar & Monster Threshold Overlay)
+        deck_radar_5d_out = build_deck_radar_5d_payload(
+            state,
+            radar_out,
+            radar_eng.builder.card_levels_by_name,
+            lang=lang,
+            thresholds_table=self._thresholds_5d,
+        )
 
         # Precompute wishlist on REST screens so Smith hover preview targets the exact top_upgrade[0]
         wishlist_out = None
@@ -978,6 +1000,25 @@ class SpireLensRuntime:
                 lang=lang,
                 precomputed_base_sweep=base_hp_sweep,
             )
+            cand_by_key = {str(c.get("key", "")): c for c in cf_candidates if c.get("key")}
+            base_deck = state.get("deck") or []
+            base_relics = state.get("relics") or []
+            for cf in cf_results:
+                ckey = str(cf.get("key", ""))
+                cand_match = cand_by_key.get(ckey)
+                if cand_match is not None and isinstance(cand_match.get("state"), dict):
+                    cst = cand_match["state"]
+                    c_deck = cst.get("deck") or []
+                    c_relics = cst.get("relics") or []
+                    if c_deck != base_deck or c_relics != base_relics:
+                        cf["deck_radar_5d_after"] = build_deck_radar_5d_preview(
+                            deck_radar_5d_out,
+                            char_name,
+                            c_deck,
+                            c_relics,
+                            radar_eng.builder.card_levels_by_name,
+                            lang=lang,
+                        )
             for cand_item in cf_candidates[:3]:
                 if cand_item["edit_kind"] in ("add_card", "remove_card", "upgrade_card"):
                     comp = compare_deck_mechanics(
@@ -1711,6 +1752,7 @@ class SpireLensRuntime:
             "slots": self.slot_info(),
             "policy": policy_out,
             "radar": radar_out,
+            "deck_radar_5d": deck_radar_5d_out,
             "rationale": rationale_out,
             "wishlist": wishlist_wire,
             "v2": v2_out,

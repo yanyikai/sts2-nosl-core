@@ -118,6 +118,9 @@ public sealed partial class LensHud : IDisposable
     private readonly VBoxContainer _insightHost;
     private readonly VBoxContainer _flipHost;
 
+    // Row 3b: Compact 5D Deck Radar Card (left mini pentagon + right 5 bars + 1-line 首抽 strip)
+    private readonly VBoxContainer _deckRadarHost;
+
     // Row 4: Two-column structured Elite & Boss threat mini-cards (never ellipsized!)
     private readonly HBoxContainer _threatMiniRow;
 
@@ -374,6 +377,15 @@ public sealed partial class LensHud : IDisposable
         _flipHost.AddThemeConstantOverride("separation", 4);
         _decision.AddChild(_flipHost);
 
+        // ---- 1c-5d. Compact 5D Deck Radar Card (right above Elite/Boss threat cards) ----
+        _deckRadarHost = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            Visible = false,
+        };
+        _deckRadarHost.AddThemeConstantOverride("separation", 4);
+        _stripWrap.AddChild(_deckRadarHost);
+
         // ---- 1d. Structured 2-Column Threat & Boss Mini-Cards ----
         _threatMiniRow = new HBoxContainer
         {
@@ -478,6 +490,8 @@ public sealed partial class LensHud : IDisposable
         _choicePin = null;
         _hoveredRewardAction = null;
         _hudHoverAction = null;
+        _radar5dTargetId = null;
+        _radar5dGameId = null;
         _userPickedTab = false;
         RenderIdleState();
     }
@@ -491,6 +505,7 @@ public sealed partial class LensHud : IDisposable
         ClearChildren(_offersHost);
         ClearChildren(_insightHost);
         ClearChildren(_flipHost);
+        ClearChildren(_deckRadarHost);
         ClearChildren(_threatMiniRow);
         _alertHost.Visible = false;
         _combatHost.Visible = false;
@@ -498,6 +513,7 @@ public sealed partial class LensHud : IDisposable
         _insightHost.Visible = false;
         _flipHost.Visible = false;
         _decision.Visible = false;
+        _deckRadarHost.Visible = false;
         _threatMiniRow.Visible = false;
         _detailWrap.Visible = false;
         ClearWishesView();
@@ -647,6 +663,7 @@ public sealed partial class LensHud : IDisposable
                 ClearChildren(_offersHost);
                 ClearChildren(_insightHost);
                 ClearChildren(_flipHost);
+                ClearChildren(_deckRadarHost);
                 ClearChildren(_threatMiniRow);
                 _alertHost.Visible = false;
                 _combatHost.Visible = false;
@@ -654,6 +671,7 @@ public sealed partial class LensHud : IDisposable
                 _insightHost.Visible = false;
                 _flipHost.Visible = false;
                 _decision.Visible = false;
+                _deckRadarHost.Visible = false;
                 _threatMiniRow.Visible = false;
                 _corePrimaryBtn.Visible = false;
                 _detailWrap.Visible = false;

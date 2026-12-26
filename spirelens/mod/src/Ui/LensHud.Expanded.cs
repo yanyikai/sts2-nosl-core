@@ -15,7 +15,7 @@ public sealed partial class LensHud
         if (_activeTab == TabDecision) RenderDecisionAblationTab(resp, preview);
         else if (_activeTab == TabRadar) RenderRadarTab(resp);
         else if (_activeTab == TabRoutes) { RenderWhiteboxMapGuardrailExpanded(resp); RenderRoutesTab(resp, preview); }
-        else RenderDeckWishTab(resp);
+        else RenderDeckWishTab(resp, preview);
 
         string actDisp = Field(resp["radar"], "act_display");
         int? floor = OptInt(resp["radar"]?["act_floor"]);
@@ -1228,15 +1228,18 @@ public sealed partial class LensHud
     }
 
     // =========================================================================
-    // TAB 3: 心愿 · 牌组 (5D Strength Bars + 4D Weaknesses + Interactive Wishlist)
+    // TAB 3: 心愿 · 牌组 (5D Pentagon Radar + 4D Weaknesses + Interactive Wishlist)
     // =========================================================================
-    private void RenderDeckWishTab(JsonObject resp)
+    private void RenderDeckWishTab(JsonObject resp, JsonObject? preview)
     {
         var radar = resp["radar"] as JsonObject;
         var v2 = resp["v2"] as JsonObject;
 
-        // 1. 5D Physical Deck Strength Bars
-        if (v2?["outs_5d"]?["scores_5d"] is JsonObject s5d)
+        // 1. Unified 6-Character 5D Pentagon Radar & Per-Monster Threshold Overlay
+        bool has5dRadar = RenderDeckRadar5dExpandedCard(resp, preview);
+
+        // Fallback to legacy 5D strength bars only when server omits deck_radar_5d
+        if (!has5dRadar && v2?["outs_5d"]?["scores_5d"] is JsonObject s5d)
         {
             PanelContainer card = MakeDynCard(CardBg, new Color(Gold, 0.55f), leftAccentW: 3, padH: 8f, padV: 6f);
             VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -1272,19 +1275,25 @@ public sealed partial class LensHud
             VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             vb.AddThemeConstantOverride("separation", 5);
             card.AddChild(vb);
-            vb.AddChild(MakeSectionHeaderRow(T("◆ 精确抽牌机制（零权重）", "◆ Exact Draw Mechanics"), Cyan));
+            vb.AddChild(MakeSectionHeaderRow(
+                has5dRadar ? T("◆ 结构短板提示（零权重）", "◆ Structural Weaknesses")
+                           : T("◆ 精确抽牌机制（零权重）", "◆ Exact Draw Mechanics"),
+                Cyan));
 
-            HBoxContainer kpis = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            kpis.AddThemeConstantOverride("separation", 4);
-            int dSz = OptInt(dm["deck_size"]) ?? 0;
-            double avgC = OptDouble(dm["avg_cost"]) ?? 0.0;
-            double t1b = (OptDouble(dm["p_t1_block"]) ?? 0.0) * 100.0;
-            double t1br = (OptDouble(dm["p_t1_brick2"]) ?? 0.0) * 100.0;
-            kpis.AddChild(MakeKpiTile(T("牌库", "Deck"), $"{dSz}", Cream));
-            kpis.AddChild(MakeKpiTile(T("均费", "AvgCost"), $"{avgC:F2}", avgC >= 1.45 ? WarnOrange : Cream));
-            kpis.AddChild(MakeKpiTile(T("首手格挡", "T1 Blk"), $"{t1b:F0}%", t1b >= 72 ? Good : (t1b >= 60 ? Mid : Bad)));
-            kpis.AddChild(MakeKpiTile(T("首手卡手", "T1 Brick"), $"{t1br:F0}%", t1br < 18 ? Good : (t1br < 28 ? Mid : Bad)));
-            vb.AddChild(kpis);
+            if (!has5dRadar)
+            {
+                HBoxContainer kpis = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                kpis.AddThemeConstantOverride("separation", 4);
+                int dSz = OptInt(dm["deck_size"]) ?? 0;
+                double avgC = OptDouble(dm["avg_cost"]) ?? 0.0;
+                double t1b = (OptDouble(dm["p_t1_block"]) ?? 0.0) * 100.0;
+                double t1br = (OptDouble(dm["p_t1_brick2"]) ?? 0.0) * 100.0;
+                kpis.AddChild(MakeKpiTile(T("牌库", "Deck"), $"{dSz}", Cream));
+                kpis.AddChild(MakeKpiTile(T("均费", "AvgCost"), $"{avgC:F2}", avgC >= 1.45 ? WarnOrange : Cream));
+                kpis.AddChild(MakeKpiTile(T("首抽见防", "T1 Blk"), $"{t1b:F0}%", t1b >= 72 ? Good : (t1b >= 60 ? Mid : Bad)));
+                kpis.AddChild(MakeKpiTile(T("首抽卡手", "T1 Brick"), $"{t1br:F0}%", t1br < 18 ? Good : (t1br < 28 ? Mid : Bad)));
+                vb.AddChild(kpis);
+            }
 
             if (radar["weaknesses_4d"] is JsonArray wks && wks.Count > 0)
             {

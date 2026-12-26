@@ -62,10 +62,13 @@ public sealed partial class LensHud
             RenderCombatKpiCard(combat!, radar);
         }
 
+        // 2b. Compact 5D Deck Radar Card (pentagon + 5 bars + 首抽 strip right above Elite/Boss cards)
+        RenderDeckRadar5dCompactCard(resp, preview);
+
         // 3. Structured 2-Column Threat & Boss Mini-Cards (avoid duplicating full Encounter Radar tab)
         if (!(_expanded && _activeTab == TabRadar))
         {
-            RenderThreatMiniCards(radar, combat);
+            RenderThreatMiniCards(resp, radar, combat);
         }
 
         int top = OptBool(resp["policy"]?["mounted"])
@@ -753,7 +756,7 @@ public sealed partial class LensHud
         _flipHost.AddChild(card);
     }
 
-    private void RenderThreatMiniCards(JsonObject? radar, JsonObject? combat)
+    private void RenderThreatMiniCards(JsonObject resp, JsonObject? radar, JsonObject? combat)
     {
         if (_cfg.ThreatView == 2 || radar == null) return;
         bool bossRoom = Field(combat, "room") == "Boss";
@@ -783,14 +786,15 @@ public sealed partial class LensHud
         bool hasPots = OptBool(radar["player_summary"]?["has_potions"]);
 
         if (elite != null)
-            _threatMiniRow.AddChild(BuildThreatMiniCard(elite, T("最危精英", "Top Elite"), hasPots));
+            _threatMiniRow.AddChild(BuildThreatMiniCard(resp, elite, T("最危精英", "Top Elite"), hasPots));
         if (boss != null)
-            _threatMiniRow.AddChild(BuildThreatMiniCard(boss, T("本幕Boss", "Act Boss"), hasPots));
+            _threatMiniRow.AddChild(BuildThreatMiniCard(resp, boss, T("本幕Boss", "Act Boss"), hasPots));
     }
 
-    // Structured 3-line Threat Mini-Card: NEVER clips Death% / HP Loss / Pots! Clicking opens Radar tab!
-    private PanelContainer BuildThreatMiniCard(JsonObject row, string kindTag, bool hasPots)
+    // Structured 3-line Threat Mini-Card: Left-click switches 5D radar target; clicking active card or right-click opens Radar tab!
+    private PanelContainer BuildThreatMiniCard(JsonObject resp, JsonObject row, string kindTag, bool hasPots)
     {
+        string eid = Field(row, "encounter_id");
         string name = CompactEncounterName(Field(row, "display_name"));
         double pd = OptDouble(row["p_death"]) ?? 0.0;
         double avgLoss = OptDouble(row["surv_mean_hp"]) ?? 0.0;
@@ -799,26 +803,53 @@ public sealed partial class LensHud
         string sev = Field(row, "severity");
         Color sevCol = SeverityColorVal(string.IsNullOrEmpty(sev) ? "watch" : sev);
 
-        PanelContainer card = MakeDynCard(CardBg, new Color(sevCol, 0.72f), leftAccentW: 3, padH: 7f, padV: 5f);
+        var d5d = resp["deck_radar_5d"] as JsonObject;
+        bool canTarget5d = _deckRadarHost.Visible && !string.IsNullOrEmpty(eid) && d5d?["targets"]?[eid] is JsonObject;
+        string? active5dId = (canTarget5d && d5d != null) ? ResolveRadar5dTargetId(resp, d5d) : null;
+        bool isRadarTarget = canTarget5d && string.Equals(eid, active5dId, StringComparison.Ordinal);
+
+        Color cardBorder = isRadarTarget ? new Color(Gold, 0.96f) : new Color(sevCol, 0.72f);
+        Color cardBg = isRadarTarget ? new Color(0.118f, 0.110f, 0.088f, 0.96f) : CardBg;
+        PanelContainer card = MakeDynCard(cardBg, cardBorder, leftAccentW: isRadarTarget ? 4 : 3, padH: 7f, padV: 5f);
         card.MouseFilter = Control.MouseFilterEnum.Stop;
-        card.TooltipText = T("点击展开「遭遇体检」完整掉血/p90/三态药水对比表",
-            "Click to open Encounter Radar with p90 & 3-way potion breakdown");
+        card.TooltipText = canTarget5d
+            ? (isRadarTarget
+                ? T("当前已叠加此怪物五维达标线；再点或右键展开「遭遇体检」详情",
+                    "Currently overlaid on 5D radar; click again or right-click for Encounter Radar details")
+                : T("左键切换上方五维雷达的红线对比目标；右键展开「遭遇体检」详情",
+                    "Left-click to overlay this encounter on 5D radar; right-click for Encounter Radar details"))
+            : T("点击展开「遭遇体检」完整掉血/p90/三态药水对比表",
+                "Click to open Encounter Radar with p90 & 3-way potion breakdown");
         card.GuiInput += ev =>
         {
             if (_isRendering || _disposed) return;
-            if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
-                OpenExpandedTab(TabRadar);
+            if (ev is InputEventMouseButton mb && mb.Pressed)
+            {
+                if (mb.ButtonIndex == MouseButton.Right)
+                {
+                    OpenExpandedTab(TabRadar);
+                }
+                else if (mb.ButtonIndex == MouseButton.Left)
+                {
+                    if (canTarget5d && !isRadarTarget)
+                        SelectRadar5dTarget(eid);
+                    else
+                        OpenExpandedTab(TabRadar);
+                }
+            }
         };
 
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 3);
         card.AddChild(vb);
 
-        // Line 1: Kind badge + Encounter name (wrapping cleanly if long)
+        // Line 1: Kind badge + Encounter name + active 5D radar badge
         HBoxContainer r1 = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         r1.AddThemeConstantOverride("separation", 4);
         r1.AddChild(MakeBadge(kindTag, sevCol));
         r1.AddChild(MakeDynLabel(name, Cream, SubFs, bold: true, wrap: true));
+        if (isRadarTarget)
+            r1.AddChild(MakeBadge(T("● 对比", "● 5D"), Gold));
         vb.AddChild(r1);
 
         // Line 2: Prominent Death% + Avg Loss + Pots (HFlowContainer -> NEVER overflows even at 1.3x scale!)

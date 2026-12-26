@@ -89,6 +89,7 @@ public sealed partial class LensHud
             RenderMinimalMacroContent(vb, resp, screen, radar, preview, top, topName, topProb, conflict);
         }
 
+        AppendMinimalDeckRadar5dIfAny(vb, resp);
         AppendMinimalWhiteboxStatusDotsIfAny(vb, resp);
         AppendMinimalWishHitIfAny(vb, resp);
         _minimalWrap.AddChild(card);
