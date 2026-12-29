@@ -19,18 +19,9 @@ public sealed partial class LensHud
 
         string actDisp = Field(resp["radar"], "act_display");
         int? floor = OptInt(resp["radar"]?["act_floor"]);
-        string radarVer = "v2.2";
-        if (resp["slots"]?["radar_versions"] is JsonArray rvArr && rvArr.Count > 0 && rvArr[0] is JsonValue rvv
-            && rvv.TryGetValue<string>(out string? rvStr) && !string.IsNullOrWhiteSpace(rvStr))
-        {
-            string cleanRv = rvStr.Trim();
-            if (cleanRv.StartsWith("radarnet_", StringComparison.OrdinalIgnoreCase))
-                cleanRv = cleanRv.Substring("radarnet_".Length);
-            radarVer = cleanRv.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? cleanRv : $"v{cleanRv}";
-        }
         string meta = !string.IsNullOrEmpty(actDisp) && floor.HasValue
-            ? $"{actDisp} F{floor.Value} · RadarNet {radarVer}"
-            : $"SpireLens {Entry.Version} · RadarNet {radarVer}";
+            ? T($"{actDisp} 第 {floor.Value} 层 · SpireLens {Entry.Version}", $"{actDisp} F{floor.Value} · SpireLens {Entry.Version}")
+            : $"SpireLens {Entry.Version}";
         _footerMetaLbl.Text = meta;
     }
 
@@ -96,6 +87,9 @@ public sealed partial class LensHud
 
         // 5. Divergence & Exact Mechanics Card
         RenderMechanicsAndDivergenceCard(rationale);
+
+        // 6. Default-collapsed Developer / Model Telemetry foldout
+        RenderWhiteboxDevInfoToggleCard(resp);
     }
 
     private void RenderPolicyRankingCard(JsonObject policy, JsonArray cands, JsonObject? preview)
@@ -104,13 +98,13 @@ public sealed partial class LensHud
         int topAct = OptInt(policy["top_action_idx"]) ?? -1;
         int? focusAct = _choicePin ?? _hudHoverAction ?? _hoveredRewardAction ?? OptInt(preview?["action_idx"]);
 
-        PanelContainer card = MakeDynCard(CardBg, new Color(Gold, 0.58f), leftAccentW: 3, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 4);
         card.AddChild(vb);
 
-        string winBadge = pwin.HasValue ? T($"胜率 {pwin.Value * 100.0:F1}%", $"Win {pwin.Value * 100.0:F1}%") : "";
-        vb.AddChild(MakeSectionHeaderRow(T("✦ 主策略排序", "✦ Policy Ranking"), Gold, winBadge, Gold));
+        string winBadge = pwin.HasValue ? T($"预计胜率 {pwin.Value * 100.0:F1}%", $"Win {pwin.Value * 100.0:F1}%") : "";
+        vb.AddChild(MakeSectionHeaderRow(T("推荐顺位", "Recommended Picks"), Gold, winBadge, Gold));
 
         int lim = Math.Min(5, cands.Count);
         for (int i = 0; i < lim; i++)
@@ -134,14 +128,14 @@ public sealed partial class LensHud
             rowBox.AddChild(line);
 
             Color nameCol = banned ? Bad : isFocus ? Cyan : isTop ? Gold : Cream;
-            string rankStr = banned ? "✕" : isFocus ? "▶" : isTop ? "★" : $"#{i + 1}";
+            string rankStr = banned ? T("禁用", "Ban") : $"#{i + 1}";
             line.AddChild(MakeDynLabel(rankStr, nameCol, SubFs, bold: true, wrap: false));
             line.AddChild(MakeDynLabel(lbl, nameCol, SubFs, bold: isTop || isFocus, wrap: true));
             if (banned) line.AddChild(MakeBadge(T("限制", "Ban"), Bad));
             line.AddChild(MakeDynLabel($"{prob * 100.0:F0}%", nameCol, SubFs, bold: true, wrap: false, align: HorizontalAlignment.Right));
 
-            Color barCol = banned ? Bad : isFocus ? Cyan : isTop ? Gold : (prob >= 0.20 ? Good : Muted);
-            rowBox.AddChild(MakeMeterBar((float)Math.Clamp(prob, 0.02, 1.0), barCol, baseHeight: 5f));
+            Color barCol = banned ? Bad : isFocus ? Cyan : isTop ? Gold : Muted;
+            rowBox.AddChild(MakeMeterBar((float)Math.Clamp(prob, 0.02, 1.0), barCol, baseHeight: 4f));
 
             string banReason = Field(c, "ban_reason");
             if (banned && !string.IsNullOrWhiteSpace(banReason))
@@ -167,21 +161,21 @@ public sealed partial class LensHud
         if (status != "verified" && status != "pending") return;
 
         (string vBadge, Color accent) = status == "pending"
-            ? (T("消融计算中", "Computing"), Muted)
+            ? (T("分析中", "Checking"), Muted)
             : vk switch
             {
-                "flipped_single" => (T("单条件翻转", "Single Flip"), Cyan),
-                "flipped_combo" => (T("双因子组合翻转", "2-Factor Combo"), Gold),
-                "no_flip_observed" or "locked_strong" => (T("已测点未改选", "No flip observed"), Mid),
-                _ => (T("消融已复核", "Verified"), Cyan),
+                "flipped_single" => (T("单条件改选", "Single Flip"), Cyan),
+                "flipped_combo" => (T("双条件组合", "2-Factor Combo"), Gold),
+                "no_flip_observed" or "locked_strong" => (T("暂无改选条件", "No flip observed"), Mid),
+                _ => (T("已验证", "Verified"), Cyan),
             };
 
-        PanelContainer card = MakeDynCard(FlipBg, new Color(accent, 0.78f), leftAccentW: 3, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(FlipBg, new Color(accent, 0.48f), leftAccentW: 2, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 5);
         card.AddChild(vb);
 
-        vb.AddChild(MakeSectionHeaderRow(T("◈ 全自动反事实消融", "◈ Auto-Ablation Analysis"), accent, vBadge, accent));
+        vb.AddChild(MakeSectionHeaderRow(T("换选条件分析", "Switch Conditions"), accent, vBadge, accent));
 
         if (!string.IsNullOrWhiteSpace(sum))
             vb.AddChild(MakeDynLabel(sum, Cream, BodyFs, bold: true, wrap: true));
@@ -338,48 +332,48 @@ public sealed partial class LensHud
         // D. Sequential Shop Purchase Chain (A -> B -> C)
         if (abl["extra"]?["planned_basket"] is JsonArray basket && basket.Count > 0)
         {
-            PanelContainer bCard = MakeDynCard(CardAltBg, new Color(Gold, 0.55f), leftAccentW: 2, padH: 6f, padV: 5f, radius: 4);
+            PanelContainer bCard = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 6f, padV: 5f, radius: 4);
             VBoxContainer bvb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             bvb.AddThemeConstantOverride("separation", 3);
             bCard.AddChild(bvb);
-            bvb.AddChild(MakeDynLabel(T("🛒 顺序连买推演（策略逐步购买路径）：", "🛒 Sequential Purchase Plan:"), Gold, MicroFs, bold: true, wrap: true));
+            bvb.AddChild(MakeDynLabel(T("商店推荐连买顺序：", "Recommended Buy Order:"), Gold, MicroFs, bold: true, wrap: true));
 
             var chainParts = new List<string>();
             int stepIdx = 1;
             foreach (JsonNode? step in basket)
             {
                 string lbl = Field(step, "label");
-                if (!string.IsNullOrWhiteSpace(lbl)) chainParts.Add($"[color=#EBC270][b]{stepIdx++}.[/b][/color] {Esc(lbl)}");
+                if (!string.IsNullOrWhiteSpace(lbl)) chainParts.Add($"[color=#CCA86C][b]{stepIdx++}.[/b][/color] {Esc(lbl)}");
             }
             if (chainParts.Count > 0)
-                bvb.AddChild(MakeDynRich(string.Join("  [color=#75DCFA]→[/color]  ", chainParts), SubFs));
+                bvb.AddChild(MakeDynRich(string.Join("  [color=#7E97AB]→[/color]  ", chainParts), SubFs));
             vb.AddChild(bCard);
         }
 
         // D2. Sequential Card-Select Priority Fallback Chain (if #1 already upgraded/removed -> #2 -> #3)
         if (abl["extra"]?["priority_chain"] is JsonArray prioChain && prioChain.Count > 0)
         {
-            PanelContainer pCard = MakeDynCard(CardAltBg, new Color(Cyan, 0.50f), leftAccentW: 2, padH: 6f, padV: 5f, radius: 4);
+            PanelContainer pCard = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 6f, padV: 5f, radius: 4);
             VBoxContainer pvb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             pvb.AddThemeConstantOverride("separation", 3);
             pCard.AddChild(pvb);
-            pvb.AddChild(MakeDynLabel(T("🎯 顺位递补推演（若首选已处理/排除）：", "🎯 Priority Fallback Chain:"), Cyan, MicroFs, bold: true, wrap: true));
+            pvb.AddChild(MakeDynLabel(T("顺位递补顺序（若首选已处理）：", "Fallback Order:"), Cyan, MicroFs, bold: true, wrap: true));
 
             var pParts = new List<string>();
             string firstEx = Field(prioChain[0], "excluded_label");
             if (!string.IsNullOrWhiteSpace(firstEx))
-                pParts.Add($"[color=#EBC270][b]#1[/b][/color] {Esc(firstEx)}");
+                pParts.Add($"[color=#CCA86C][b]#1[/b][/color] {Esc(firstEx)}");
             int pStep = 2;
             foreach (JsonNode? step in prioChain)
             {
                 string nxt = Field(step, "next_top_label");
                 double? np = OptDouble(step?["next_top_prob"]);
-                string pct = np.HasValue ? $" [color=#9AA5B8]({np.Value * 100.0:F0}%)[/color]" : "";
+                string pct = np.HasValue ? $" [color=#9C9486]({np.Value * 100.0:F0}%)[/color]" : "";
                 if (!string.IsNullOrWhiteSpace(nxt))
-                    pParts.Add($"[color=#75DCFA][b]#{pStep++}[/b][/color] {Esc(nxt)}{pct}");
+                    pParts.Add($"[color=#7E97AB][b]#{pStep++}[/b][/color] {Esc(nxt)}{pct}");
             }
             if (pParts.Count > 1)
-                pvb.AddChild(MakeDynRich(string.Join("  [color=#75DCFA]→[/color]  ", pParts), SubFs));
+                pvb.AddChild(MakeDynRich(string.Join("  [color=#7E97AB]→[/color]  ", pParts), SubFs));
             vb.AddChild(pCard);
         }
 
@@ -393,7 +387,7 @@ public sealed partial class LensHud
             {
                 string s = b?.GetValue<string>() ?? "";
                 if (!string.IsNullOrWhiteSpace(s))
-                    vb.AddChild(MakeDynLabel("• " + s, Cream, SubFs, bold: false, wrap: true));
+                    vb.AddChild(MakeDynLabel(s, Cream, SubFs, bold: false, wrap: true));
             }
         }
 
@@ -443,7 +437,7 @@ public sealed partial class LensHud
             fCard.AddChild(fvb);
 
             fvb.AddChild(MakeSectionHeaderRow(
-                T($"◈ 专项对比 · 何时改选 [{fName}]", $"◈ Focus · When to pick [{fName}]"),
+                T($"换选对比 · 何时改选 [{fName}]", $"Compare · When to pick [{fName}]"),
                 Cyan,
                 _choicePin == inspect.Value ? T("已锁定", "Pinned") : T("悬停中", "Hover"),
                 Cyan));
@@ -506,11 +500,11 @@ public sealed partial class LensHud
 
         if (extraRows.Count > 0)
         {
-            PanelContainer card = MakeDynCard(CardBg, new Color(Cyan, 0.55f), leftAccentW: 3, padH: 8f, padV: 6f);
+            PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
             VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             vb.AddThemeConstantOverride("separation", 4);
             card.AddChild(vb);
-            vb.AddChild(MakeSectionHeaderRow(T("◆ 补充换选复核与历史统计", "◆ Switch Verification & History"), Cyan));
+            vb.AddChild(MakeSectionHeaderRow(T("补充换选条件与历史统计", "Switch Verification & History"), Cyan));
             foreach (var (tag, col, text) in extraRows)
             {
                 HBoxContainer row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -534,12 +528,12 @@ public sealed partial class LensHud
         // 1. Optimal Budget Baskets
         if (shop["top_baskets"] is JsonArray baskets && baskets.Count > 0)
         {
-            PanelContainer card = MakeDynCard(CardBg, new Color(Gold, 0.60f), leftAccentW: 3, padH: 8f, padV: 6f);
+            PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
             VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             vb.AddThemeConstantOverride("separation", 5);
             card.AddChild(vb);
 
-            vb.AddChild(MakeSectionHeaderRow(T("◆ 商店最优购物篮（预算背包）", "◆ Optimal Shop Baskets"), Gold));
+            vb.AddChild(MakeSectionHeaderRow(T("预算内推荐买法", "Best Buys for Budget"), Gold));
             int rank = 1;
             foreach (JsonNode? bn in baskets)
             {
@@ -583,11 +577,11 @@ public sealed partial class LensHud
         // 2. Price Thresholds & Near-Miss Callout
         if (shop["price_thresholds"] is JsonObject pt && Field(pt, "summary") is { Length: > 0 } pSum)
         {
-            PanelContainer pCard = MakeDynCard(CardAltBg, new Color(Cyan, 0.55f), leftAccentW: 3, padH: 8f, padV: 5f);
+            PanelContainer pCard = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 5f);
             VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             vb.AddThemeConstantOverride("separation", 3);
             pCard.AddChild(vb);
-            vb.AddChild(MakeSectionHeaderRow(T("◆ 价格阈值实测", "◆ Price Thresholds"), Cyan));
+            vb.AddChild(MakeSectionHeaderRow(T("降价改买门槛", "Price Thresholds"), Cyan));
             vb.AddChild(MakeDynLabel(pSum, Cream, SubFs, bold: false, wrap: true));
             string det = Field(pt, "details");
             if (!string.IsNullOrWhiteSpace(det))
@@ -598,14 +592,14 @@ public sealed partial class LensHud
 
     private void RenderRestExpandedCard(JsonObject rest)
     {
-        PanelContainer card = MakeDynCard(CardBg, new Color(Mid, 0.65f), leftAccentW: 3, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 5);
         card.AddChild(vb);
 
         string rec = Field(rest, "recommended_action");
-        vb.AddChild(MakeSectionHeaderRow(T("◆ 火堆回血 vs 敲牌对账", "◆ Rest Heal vs Smith"), Mid,
-            rec == "rest" ? T("建议休息", "Favor Rest") : rec == "smith" ? T("建议敲牌", "Favor Smith") : null,
+        vb.AddChild(MakeSectionHeaderRow(T("火堆：休息 vs 锻造", "Rest vs Smith"), Mid,
+            rec == "rest" ? T("建议休息", "Favor Rest") : rec == "smith" ? T("建议锻造", "Favor Smith") : null,
             rec == "rest" ? Mid : Good));
 
         string verdict = Field(rest, "verdict");
@@ -618,7 +612,7 @@ public sealed partial class LensHud
         if (rest["can_smith"]?.GetValue<bool>() != false && rest["top_smith"] is JsonArray sms)
         {
             foreach (JsonNode? sn in sms)
-                if (sn is JsonObject so) rows.Add((T("敲 ", "Smith ") + Field(so, "display_name"), so, false));
+                if (sn is JsonObject so) rows.Add((T("锻造 ", "Smith ") + Field(so, "display_name"), so, false));
         }
 
         double maxAbs = 6.0;
@@ -661,20 +655,20 @@ public sealed partial class LensHud
     private void RenderDelayedEventExpandedCard(JsonObject dev)
     {
         string evTitle = Field(dev, "display_name");
-        PanelContainer card = MakeDynCard(CardBg, new Color(MacroPurple, 0.70f), leftAccentW: 3, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 5);
         card.AddChild(vb);
 
-        vb.AddChild(MakeSectionHeaderRow(T($"◆ 延迟回报事件 · {evTitle}", $"◆ Delayed Event · {evTitle}"), MacroPurple));
+        vb.AddChild(MakeSectionHeaderRow(T($"事件：眼前代价 vs 后续回报 · {evTitle}", $"Delayed Event · {evTitle}"), Gold));
 
         if (dev["stage1_bullets"] is JsonArray s1 && s1.Count > 0)
         {
-            PanelContainer c1 = MakeDynCard(CardAltBg, new Color(Mid, 0.55f), leftAccentW: 3, padH: 6f, padV: 4f, radius: 4);
+            PanelContainer c1 = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 6f, padV: 4f, radius: 4);
             VBoxContainer v1 = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             v1.AddThemeConstantOverride("separation", 2);
             c1.AddChild(v1);
-            v1.AddChild(MakeBadge(T("① 眼下代价", "① Stage-1 Cost"), Mid));
+            v1.AddChild(MakeBadge(T("眼下代价", "Stage-1 Cost"), Mid));
             foreach (JsonNode? n in s1)
                 if (n?.GetValue<string>() is { Length: > 0 } ln)
                     v1.AddChild(MakeDynLabel(ln, Cream, SubFs, bold: false, wrap: true));
@@ -684,18 +678,18 @@ public sealed partial class LensHud
         string rn = Field(dev, "reachability_note");
         if (!string.IsNullOrWhiteSpace(rn))
         {
-            PanelContainer cr = MakeDynCard(FlipBg, new Color(Cyan, 0.55f), leftAccentW: 2, padH: 6f, padV: 4f, radius: 4);
-            cr.AddChild(MakeDynLabel("◎ " + rn, Cyan, SubFs, bold: false, wrap: true));
+            PanelContainer cr = MakeDynCard(FlipBg, SubtleBorder, leftAccentW: 2, padH: 6f, padV: 4f, radius: 4);
+            cr.AddChild(MakeDynLabel(rn, Cyan, SubFs, bold: false, wrap: true));
             vb.AddChild(cr);
         }
 
         if (dev["stage2_bullets"] is JsonArray s2 && s2.Count > 0)
         {
-            PanelContainer c2 = MakeDynCard(CardAltBg, new Color(Good, 0.55f), leftAccentW: 3, padH: 6f, padV: 4f, radius: 4);
+            PanelContainer c2 = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 6f, padV: 4f, radius: 4);
             VBoxContainer v2b = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             v2b.AddThemeConstantOverride("separation", 2);
             c2.AddChild(v2b);
-            v2b.AddChild(MakeBadge(T("② 延迟回报", "② Stage-2 Payoff"), Good));
+            v2b.AddChild(MakeBadge(T("后续回报", "Stage-2 Payoff"), Good));
             foreach (JsonNode? n in s2)
                 if (n?.GetValue<string>() is { Length: > 0 } ln)
                     v2b.AddChild(MakeDynLabel(ln, Cream, SubFs, bold: false, wrap: true));
@@ -711,12 +705,12 @@ public sealed partial class LensHud
 
     private void RenderCombatExpandedCard(JsonObject combat, JsonObject? rationale)
     {
-        PanelContainer card = MakeDynCard(CardBg, new Color(Cyan, 0.55f), leftAccentW: 3, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 4);
         card.AddChild(vb);
 
-        vb.AddChild(MakeSectionHeaderRow(T("◆ 本场实时战损依据", "◆ Live Battle Calibration"), Cyan, "live_combat v2", Cyan));
+        vb.AddChild(MakeSectionHeaderRow(T("本场战斗评估依据", "Live Battle Basis"), Gold));
 
         HBoxContainer stats = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         stats.AddThemeConstantOverride("separation", 4);
@@ -727,13 +721,13 @@ public sealed partial class LensHud
         stats.AddChild(MakeKpiTile(T("同类样本", "Match N"), supAll, Cream));
         stats.AddChild(MakeKpiTile(T("本职业样本", "Char N"), supChr, Gold));
         if (OptDouble(combat["survival_hp"]) is double shp)
-            stats.AddChild(MakeKpiTile(T("存活余血", "Alive HP"), $"{shp:F1}", Good));
+            stats.AddChild(MakeKpiTile(T("预计余血", "Alive HP"), $"{shp:F1}", Good));
         if (OptDouble(combat["fewer_potions_if_alive"]) is double fp)
-            stats.AddChild(MakeKpiTile(T("生还减药率", "Fewer if alive"), PctText(fp), Cyan));
+            stats.AddChild(MakeKpiTile(T("喝药概率", "Potion %"), PctText(fp), Cyan));
 
         vb.AddChild(MakeDynLabel(
-            T("口径：基于同幕同类编队历史策略对局估计（此刻至战后奖励前，含自动回血，死亡计 0 血）。生还损血 p90 是分位数。药水按到达奖励时药带净减少计。",
-              "Scope: Historical policy play to post-combat reward (includes auto-heal; death = 0 HP). Loss p90 is conditional on survival. Potions measure net belt decrease at reward."),
+            T("说明：基于同幕同类敌人历史对局估计（此刻至战后奖励前，含自动回血，阵亡计 0 血）。坏局掉血为偏惨情况参考值，耗药按战后药水净减少计。",
+              "Scope: Historical play to post-combat reward (includes auto-heal; death = 0 HP). Bad-roll loss shows high-loss quantile; potions measure net belt decrease."),
             Muted, MicroFs, bold: false, wrap: true));
 
         _detailInner.AddChild(card);
@@ -750,12 +744,12 @@ public sealed partial class LensHud
         double maxAbs = 5.0;
         foreach (var it in list) maxAbs = Math.Max(maxAbs, Math.Abs(OptDouble(it["delta_weighted_risk"]) ?? 0.0));
 
-        PanelContainer card = MakeDynCard(CardBg, new Color(Good, 0.50f), leftAccentW: 3, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 4);
         card.AddChild(vb);
 
-        vb.AddChild(MakeSectionHeaderRow(T("◆ 候选综合风险分变化（死亡计 100 分，生还计损血）", "◆ Risk Δ (death = 100, survival = HP lost)"), Good));
+        vb.AddChild(MakeSectionHeaderRow(T("各选项本幕战损变化（越负越稳）", "Act Loss Δ (more negative = safer)"), Good));
 
         int lim = Math.Min(6, list.Count);
         for (int i = 0; i < lim; i++)
@@ -771,19 +765,19 @@ public sealed partial class LensHud
 
             HBoxContainer top = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             top.AddThemeConstantOverride("separation", 5);
-            top.AddChild(MakeDynLabel(isHover ? "▶" : (i == 0 ? "★" : "•"), barCol, SubFs, bold: true, wrap: false));
+            top.AddChild(MakeDynLabel($"#{i + 1}", barCol, SubFs, bold: true, wrap: false));
             top.AddChild(MakeDynLabel(Field(cf, "label"), isHover ? Cyan : Cream, SubFs, bold: isHover || i == 0, wrap: true));
             top.AddChild(MakeDynLabel($"Δ{dr:+0.0;-0.0;0.0}", barCol, SubFs, bold: true, wrap: false, align: HorizontalAlignment.Right));
             rb.AddChild(top);
 
-            rb.AddChild(MakeMeterBar((float)Math.Clamp(Math.Abs(dr) / maxAbs, 0.05, 1.0), barCol, baseHeight: 5f));
+            rb.AddChild(MakeMeterBar((float)Math.Clamp(Math.Abs(dr) / maxAbs, 0.05, 1.0), barCol, baseHeight: 4f));
 
             if (cf["risk_breakdown"] is JsonObject rbd)
             {
                 double de = OptDouble(rbd["delta_elite_risk"]) ?? 0.0;
                 double db = OptDouble(rbd["delta_boss_risk"]) ?? 0.0;
                 if (Math.Abs(de) >= 0.2 || Math.Abs(db) >= 0.2)
-                    rb.AddChild(MakeDynLabel(T($"精英风险分 {de:+0.0;-0.0;0.0} · Boss 风险分 {db:+0.0;-0.0;0.0}",
+                    rb.AddChild(MakeDynLabel(T($"精英战损 {de:+0.0;-0.0;0.0} · Boss 战损 {db:+0.0;-0.0;0.0}",
                         $"Elite Δ{de:+0.0;-0.0;0.0} · Boss Δ{db:+0.0;-0.0;0.0}"), Muted, MicroFs, bold: false, wrap: true));
             }
         }
@@ -810,13 +804,13 @@ public sealed partial class LensHud
         }
         if (lines.Count == 0) return;
 
-        PanelContainer card = MakeDynCard(CardAltBg, new Color(GoldDim, 0.45f), leftAccentW: 2, padH: 8f, padV: 5f);
+        PanelContainer card = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 5f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 3);
         card.AddChild(vb);
-        vb.AddChild(MakeSectionHeaderRow(T("◆ 精确机制与分歧说明", "◆ Exact Mechanics & Notes"), Muted));
+        vb.AddChild(MakeSectionHeaderRow(T("规则机制与补充说明", "Mechanics & Notes"), Muted));
         foreach (string ln in lines)
-            vb.AddChild(MakeDynLabel("• " + ln, Muted, MicroFs, bold: false, wrap: true));
+            vb.AddChild(MakeDynLabel(ln, Muted, MicroFs, bold: false, wrap: true));
         _detailInner.AddChild(card);
     }
 
@@ -837,17 +831,17 @@ public sealed partial class LensHud
         int maxHp = Math.Max(1, OptInt(radar["max_hp"]) ?? 80);
 
         // Top Player Status Strip
-        PanelContainer sumCard = MakeDynCard(CardAltBg, new Color(GoldDim, 0.55f), leftAccentW: 3, padH: 8f, padV: 5f);
+        PanelContainer sumCard = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 5f);
         VBoxContainer svb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         svb.AddThemeConstantOverride("separation", 3);
         sumCard.AddChild(svb);
         string actDisp = Field(radar, "act_display");
         int nPots = OptInt(radar["player_summary"]?["potion_count"]) ?? 0;
         svb.AddChild(MakeSectionHeaderRow(
-            T($"⚔ {actDisp} 遭遇体检（血 {curHp}/{maxHp} · 药水 {nPots} 瓶）",
-              $"⚔ {actDisp} Radar (HP {curHp}/{maxHp} · {nPots} pots)"),
+            T($"{actDisp} 怪物评估（血量 {curHp}/{maxHp} · 药水 {nPots} 瓶）",
+              $"{actDisp} Fights (HP {curHp}/{maxHp} · {nPots} pots)"),
             Gold,
-            hasPots ? T("药水对比", "Potions") : T("空药带起始", "Empty belt"),
+            hasPots ? T("含喝药对比", "With Potions") : T("不用药", "No Potions"),
             hasPots ? Cyan : Muted));
         if (hasPots)
             svb.AddChild(MakeDynLabel(Field(radar["player_summary"], "reference_scope"),
@@ -897,7 +891,7 @@ public sealed partial class LensHud
         }
         if (filtered.Count == 0) return;
 
-        PanelContainer groupCard = MakeDynCard(CardBg, new Color(groupCol, 0.50f), leftAccentW: 3, padH: 7f, padV: 6f);
+        PanelContainer groupCard = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 7f, padV: 6f);
         VBoxContainer gvb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         gvb.AddThemeConstantOverride("separation", 5);
         groupCard.AddChild(gvb);
@@ -917,7 +911,7 @@ public sealed partial class LensHud
             double pots = OptDouble(row["mean_pots"]) ?? 0.0;
             Color sevCol = SeverityColorVal(Field(row, "severity"));
 
-            PanelContainer eCard = MakeDynCard(CardAltBg, new Color(sevCol, 0.55f), leftAccentW: 3, padH: 6f, padV: 5f, radius: 5);
+            PanelContainer eCard = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 6f, padV: 5f, radius: 5);
             VBoxContainer evb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             evb.AddThemeConstantOverride("separation", 3);
             eCard.AddChild(evb);
@@ -928,14 +922,14 @@ public sealed partial class LensHud
             evb.AddChild(r1);
 
             r1.AddChild(MakeDynLabel(name, Cream, BodyFs, bold: true, wrap: true));
-            if (isLast) r1.AddChild(MakeBadge(T("上次", "Last"), Muted));
-            if (isVisBoss) r1.AddChild(MakeBadge(T("本幕王", "Boss"), Gold));
+            if (isLast) r1.AddChild(MakeBadge(T("刚打过", "Last"), Muted));
+            if (isVisBoss) r1.AddChild(MakeBadge(T("本幕Boss", "Boss"), Gold));
             r1.AddChild(MakeDynLabel(T($"死 {PctText(pd)}", $"D {PctText(pd)}"), DeathColorVal(pd), BodyFs, bold: true, wrap: false));
             r1.AddChild(MakeDynLabel(T($"均-{avgLoss:F0}血", $"-{avgLoss:F0}HP"), avgLoss >= 22 ? WarnOrange : Cream, BodyFs, bold: true, wrap: false));
 
             // Risk Meter Bar
             float riskFrac = (float)Math.Clamp(pd * 1.45 + avgLoss / 85.0, 0.05, 1.0);
-            evb.AddChild(MakeMeterBar(riskFrac, sevCol, baseHeight: 5f));
+            evb.AddChild(MakeMeterBar(riskFrac, sevCol, baseHeight: 4f));
 
             // Row 2: Quantile Spread + Direct Pass Rate Pills (HFlowContainer -> wraps cleanly on 444px!)
             HFlowContainer r2 = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -944,8 +938,8 @@ public sealed partial class LensHud
             evb.AddChild(r2);
 
             string qStr = (p10.HasValue && p50.HasValue)
-                ? $"p10/50/90: -{p10.Value:F0}/-{p50.Value:F0}/-{p90:F0}"
-                : $"p90: -{p90:F0}";
+                ? T($"好/中/坏局掉血：-{p10.Value:F0} / -{p50.Value:F0} / -{p90:F0}", $"Best/Med/Bad: -{p10.Value:F0}/-{p50.Value:F0}/-{p90:F0}")
+                : T($"坏局掉血：-{p90:F0}", $"Bad roll: -{p90:F0}");
             r2.AddChild(MakeDynLabel(qStr, Muted, MicroFs, bold: false, wrap: false));
 
             if (includeDirectPass && row["direct_pass"] is JsonObject dp)
@@ -958,7 +952,7 @@ public sealed partial class LensHud
                 r2.AddChild(MakeBadge(T($"满{pf * 100:F0}%", $"F{pf * 100:F0}%"), PassColorVal(pf)));
             }
 
-            // Row 3: 3-Way Potion Policy Visual Pills (0-Pot | Natural | All-In) when holding potions!
+            // Row 3: 3-Way Potion Policy Visual Pills (No Potions | Normal | All-In) when holding potions!
             if (hasPots)
             {
                 double npd = OptDouble(row["nopot_p_death"]) ?? pd;
@@ -969,34 +963,32 @@ public sealed partial class LensHud
                 potRow.AddThemeConstantOverride("separation", 4);
                 evb.AddChild(potRow);
 
-                // Arm 0: 0-Pot
-                PanelContainer p0 = MakeDynCard(TileBg, new Color(DeathColorVal(npd), 0.45f), 1, 5f, 3f, 4);
+                // Arm 0: No Potions
+                PanelContainer p0 = MakeDynCard(TileBg, SubtleBorder, 1, 5f, 3f, 4);
                 p0.AddChild(MakeDynRich(
-                    $"[color=#C2BEB5]{T("空药带开局", "0-Pot")}[/color]\n" +
-                    $"[color={ColorHex(DeathColorVal(npd))}][b]{T("死", "D")}{npd * 100:F0}%[/b][/color] [color=#F7F0DE]-{nsh:F0}[/color]",
+                    $"[color=#9C9486]{T("不用药", "No Pots")}[/color]\n" +
+                    $"[color={ColorHex(DeathColorVal(npd))}][b]{T("死", "D")}{npd * 100:F0}%[/b][/color] [color=#ECE6DA]-{nsh:F0}[/color]",
                     MicroFs));
                 potRow.AddChild(p0);
 
-                // Arm 1: Natural Potion Policy
-                PanelContainer p1 = MakeDynCard(TileBg, new Color(Gold, 0.50f), 1, 5f, 3f, 4);
+                // Arm 1: Normal Potion Policy
+                PanelContainer p1 = MakeDynCard(TileBg, SubtleBorder, 1, 5f, 3f, 4);
                 p1.AddChild(MakeDynRich(
-                    $"[color=#EBC270]{T("自然交药", "Natural")}[/color]\n" +
-                    $"[color={ColorHex(DeathColorVal(pd))}][b]{T("死", "D")}{pd * 100:F0}%[/b][/color] [color=#F7F0DE]-{avgLoss:F0}[/color] [color=#75DCFA]{pots:F1}{T("瓶", "p")}[/color]",
+                    $"[color=#CCA86C]{T("正常喝药", "Normal")}[/color]\n" +
+                    $"[color={ColorHex(DeathColorVal(pd))}][b]{T("死", "D")}{pd * 100:F0}%[/b][/color] [color=#ECE6DA]-{avgLoss:F0}[/color] [color=#7E97AB]{pots:F1}{T("瓶", "p")}[/color]",
                     MicroFs));
                 potRow.AddChild(p1);
 
-                // Arm 2: All-In Commit Potion Policy (RadarNet v2.2!)
+                // Arm 2: All-In Commit Potion Policy
                 if (hasAllIn)
                 {
                     double apd = OptDouble(row["allin_p_death"]) ?? pd;
                     double ash = OptDouble(row["allin_surv_mean_hp"]) ?? avgLoss;
                     double apots = OptDouble(row["allin_mean_pots"]) ?? pots;
-                    // This contrast has weak predictive support. Do not highlight an apparent winner.
-                    Color aiBorder = GoldDim;
-                    PanelContainer p2 = MakeDynCard(TileBg, new Color(aiBorder, 0.65f), 1, 5f, 3f, 4);
+                    PanelContainer p2 = MakeDynCard(TileBg, SubtleBorder, 1, 5f, 3f, 4);
                     p2.AddChild(MakeDynRich(
-                        $"[color=#75DCFA]{T("激进用药", "All-In")}[/color]\n" +
-                        $"[color={ColorHex(DeathColorVal(apd))}][b]{T("死", "D")}{apd * 100:F0}%[/b][/color] [color=#F7F0DE]-{ash:F0}[/color] [color=#75DCFA]{apots:F1}{T("瓶", "p")}[/color]",
+                        $"[color=#7E97AB]{T("全力砸药", "All-In")}[/color]\n" +
+                        $"[color={ColorHex(DeathColorVal(apd))}][b]{T("死", "D")}{apd * 100:F0}%[/b][/color] [color=#ECE6DA]-{ash:F0}[/color] [color=#7E97AB]{apots:F1}{T("瓶", "p")}[/color]",
                         MicroFs));
                     potRow.AddChild(p2);
                 }
@@ -1014,15 +1006,15 @@ public sealed partial class LensHud
 
     private void RenderAct3EndgameCard(JsonObject eg, bool inAct3)
     {
-        PanelContainer card = MakeDynCard(CardBg, new Color(MacroPurple, 0.60f), leftAccentW: 3, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 5);
         card.AddChild(vb);
 
         vb.AddChild(MakeSectionHeaderRow(
-            inAct3 ? T("👑 Act 3 终局 Boss 过关矩阵", "👑 Act 3 Endgame Readiness")
-                   : T("👑 跨幕 Act 3 预检（误差 ±7–9 血）", "👑 Act 3 Projection (±7-9 HP MAE)"),
-            MacroPurple));
+            inAct3 ? T("第 3 幕 Boss 过关评估", "Act 3 Boss Readiness")
+                   : T("第 3 幕 Boss 提前评估（误差约 ±7–9 血）", "Act 3 Projection (±7-9 HP)"),
+            Gold));
 
         // HP Summary 4 KPI Tiles (Cur / 60% / 80% / Full)
         if (eg["hp_summary"] is JsonObject hs)
@@ -1064,7 +1056,8 @@ public sealed partial class LensHud
                 line.AddThemeConstantOverride("separation", 5);
                 bRow.AddChild(line);
 
-                line.AddChild(MakeDynLabel(vis ? $"★ {nm}" : nm, vis ? Gold : Cream, SubFs, bold: vis, wrap: true));
+                line.AddChild(MakeDynLabel(nm, vis ? Gold : Cream, SubFs, bold: vis, wrap: true));
+                if (vis) line.AddChild(MakeBadge(T("本局Boss", "Boss"), Gold));
                 line.AddChild(MakeBadge(T($"现{pc * 100:F0}%", $"C{pc * 100:F0}%"), PassColorVal(pc)));
                 line.AddChild(MakeBadge($"80%:{p8 * 100:F0}%", PassColorVal(p8)));
                 line.AddChild(MakeBadge(T($"满{pf * 100:F0}%", $"F{pf * 100:F0}%"), PassColorVal(pf)));
@@ -1076,7 +1069,7 @@ public sealed partial class LensHud
         // Held Potion Retention Valuation for Act 3
         if (eg["potion_retention"] is JsonObject pr && (OptInt(pr["n_held"]) ?? 0) > 0 && pr["per_potion"] is JsonArray pp && pp.Count > 0)
         {
-            vb.AddChild(MakeDynLabel(T("🧪 腰带药水留存价值（对三层 Boss 贡献）：", "🧪 Held Potion Retention Value (Act 3):"), Cyan, MicroFs, bold: true, wrap: true));
+            vb.AddChild(MakeDynLabel(T("留药价值（留到第 3 幕 Boss 的提升）：", "Held Potion Value for Act 3:"), Cyan, MicroFs, bold: true, wrap: true));
             foreach (JsonNode? pn in pp)
             {
                 if (pn is not JsonObject item) continue;
@@ -1135,20 +1128,20 @@ public sealed partial class LensHud
             double? bossPass = OptDouble(br["boss_pass_at_door_hp"]);
             double? dbPass = OptDouble(br["double_boss_pass_at_door_hp"]);
 
-            Color accent = isPrev ? Cyan : isPol ? Gold : (wipe >= 0.20 ? Bad : GoldDim);
-            PanelContainer card = MakeDynCard(CardBg, new Color(accent, 0.72f), leftAccentW: (isPrev || isPol) ? 3 : 2, padH: 8f, padV: 6f);
+            Color accent = isPrev ? new Color(Cyan, 0.65f) : isPol ? new Color(Gold, 0.65f) : (wipe >= 0.20 ? new Color(Bad, 0.60f) : SubtleBorder);
+            PanelContainer card = MakeDynCard(CardBg, accent, leftAccentW: (isPrev || isPol) ? 3 : 2, padH: 8f, padV: 6f);
             VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             vb.AddThemeConstantOverride("separation", 4);
             card.AddChild(vb);
 
-            // Header: Branch label + Policy/Hover badges only (no invariant archetype/稳健 tags!)
+            // Header: Branch label + Policy/Hover badges
             HBoxContainer hdr = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             hdr.AddThemeConstantOverride("separation", 5);
             vb.AddChild(hdr);
 
             hdr.AddChild(MakeDynLabel(Field(br, "label"), isPrev ? Cyan : isPol ? Gold : Cream, BodyFs, bold: true, wrap: true));
             if (isPrev) hdr.AddChild(MakeBadge(T("预览", "Hover"), Cyan));
-            if (isPol) hdr.AddChild(MakeBadge(T("策略首选", "Policy #1"), Gold));
+            if (isPol) hdr.AddChild(MakeBadge(T("推荐", "Pick"), Gold));
 
             // Bar 1: Next-Fire HP
             if (br["next_fire"] is JsonObject nf && OptBool(nf["has_rest"]) && OptDouble(nf["hp"]) is double nfHp)
@@ -1159,34 +1152,34 @@ public sealed partial class LensHud
                 HBoxContainer fLine = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
                 fLine.AddThemeConstantOverride("separation", 5);
                 fLine.AddChild(MakeDynLabel(
-                    steps == 0 ? T("🔥 下一格即火堆", "🔥 Next node is Rest")
-                               : T($"🔥 到下一火堆前 ({steps}步)", $"🔥 Pre-Fire ({steps} steps)"),
+                    steps == 0 ? T("下一格即火堆", "Next node is Rest")
+                               : T($"到下一火堆前（{steps} 步）", $"Pre-Fire ({steps} steps)"),
                     Muted, MicroFs, bold: false, wrap: true));
                 fLine.AddChild(MakeDynLabel($"{nfHp:F0} HP", nfCol, SubFs, bold: true, wrap: false));
                 if (nfWipe >= 0.02)
                     fLine.AddChild(MakeBadge(T($"暴毙 {nfWipe * 100:F0}%", $"Wipe {nfWipe * 100:F0}%"), DeathColorVal(nfWipe)));
                 vb.AddChild(fLine);
-                vb.AddChild(MakeMeterBar((float)Math.Clamp(nfHp / maxHp, 0.03, 1.0), nfCol, baseHeight: 5f));
+                vb.AddChild(MakeMeterBar((float)Math.Clamp(nfHp / maxHp, 0.03, 1.0), nfCol, baseHeight: 4f));
             }
 
             // Bar 2: Boss-Door HP (+ No-Pot & 0/1 Rest markers)
             Color doorCol = doorHp >= maxHp * 0.55 ? Good : (doorHp >= maxHp * 0.30 ? Mid : Bad);
             HBoxContainer dLine = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             dLine.AddThemeConstantOverride("separation", 5);
-            dLine.AddChild(MakeDynLabel(T("🚪 门前血量（对照当前上限）", "🚪 Door HP (vs current max)"), Muted, MicroFs, bold: false, wrap: true));
+            dLine.AddChild(MakeDynLabel(T("见 Boss 前预计血量", "Est. Boss-Door HP"), Muted, MicroFs, bold: false, wrap: true));
             dLine.AddChild(MakeDynLabel($"{doorHp:F0}/{maxHp}", doorCol, SubFs, bold: true, wrap: false));
             dLine.AddChild(MakeBadge(T($"途中暴毙 {wipe * 100:F0}%", $"Wipe {wipe * 100:F0}%"), DeathColorVal(wipe)));
             vb.AddChild(dLine);
-            vb.AddChild(MakeMeterBar((float)Math.Clamp(doorHp / maxHp, 0.03, 1.0), doorCol, baseHeight: 6f));
+            vb.AddChild(MakeMeterBar((float)Math.Clamp(doorHp / maxHp, 0.03, 1.0), doorCol, baseHeight: 5f));
 
             // Extra tags: No-pot / 0-vs-1 rest
             var subBadges = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
             subBadges.AddThemeConstantOverride("h_separation", 5);
             subBadges.AddThemeConstantOverride("v_separation", 3);
             if (Math.Abs(doorHp - nopotHp) >= 2.0)
-                subBadges.AddChild(MakeBadge(T($"空药带 {nopotHp:F0} HP", $"Empty belt {nopotHp:F0}"), Muted));
+                subBadges.AddChild(MakeBadge(T($"不用药 {nopotHp:F0} 血", $"No pots {nopotHp:F0}"), Muted));
             if (OptDouble(br["door_hp_no_rest"]) is double nrHp && OptDouble(br["door_hp_one_rest"]) is double r1Hp && r1Hp - nrHp >= 2.0)
-                subBadges.AddChild(MakeBadge(T($"不睡/睡1次: {nrHp:F0}/{r1Hp:F0} HP", $"0/1 Rest: {nrHp:F0}/{r1Hp:F0}"), Cyan));
+                subBadges.AddChild(MakeBadge(T($"不睡/睡1次：{nrHp:F0}/{r1Hp:F0} 血", $"0/1 Rest: {nrHp:F0}/{r1Hp:F0}"), Cyan));
             if (subBadges.GetChildCount() > 0) vb.AddChild(subBadges);
 
             // Bar 3: Boss / A10 Act-3 Double-Boss Pass Gauge
@@ -1196,29 +1189,29 @@ public sealed partial class LensHud
                 Color cDb = PassColorVal(dbPass.Value);
                 HBoxContainer bLine = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
                 bLine.AddThemeConstantOverride("separation", 5);
-                bLine.AddChild(MakeDynLabel(T($"👑 双Boss联合过关（首战后约剩 {after1} HP）", $"👑 Act-3 Double-Boss ({after1} HP into #2)"), Cream, MicroFs, bold: false, wrap: true));
+                bLine.AddChild(MakeDynLabel(T($"第 3 幕双 Boss 连战过关率（首战后约余 {after1} 血）", $"Act 3 Double-Boss ({after1} HP into #2)"), Cream, MicroFs, bold: false, wrap: true));
                 bLine.AddChild(MakeDynLabel($"{dbPass.Value * 100.0:F1}%", cDb, SubFs, bold: true, wrap: false));
                 vb.AddChild(bLine);
-                vb.AddChild(MakeMeterBar((float)Math.Clamp(dbPass.Value, 0.03, 1.0), cDb, baseHeight: 6f));
+                vb.AddChild(MakeMeterBar((float)Math.Clamp(dbPass.Value, 0.03, 1.0), cDb, baseHeight: 5f));
             }
             else if (bossPass.HasValue)
             {
                 Color cB = PassColorVal(bossPass.Value);
                 HBoxContainer bLine = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
                 bLine.AddThemeConstantOverride("separation", 5);
-                bLine.AddChild(MakeDynLabel(T("👑 门前血量直打本幕 Boss 通过率", "👑 Boss Pass at Est. Door HP"), Cream, MicroFs, bold: false, wrap: true));
+                bLine.AddChild(MakeDynLabel(T("见 Boss 时血量打本幕 Boss 过关率", "Boss Pass at Est. Door HP"), Cream, MicroFs, bold: false, wrap: true));
                 bLine.AddChild(MakeDynLabel($"{bossPass.Value * 100.0:F1}%", cB, SubFs, bold: true, wrap: false));
                 vb.AddChild(bLine);
-                vb.AddChild(MakeMeterBar((float)Math.Clamp(bossPass.Value, 0.03, 1.0), cB, baseHeight: 6f));
+                vb.AddChild(MakeMeterBar((float)Math.Clamp(bossPass.Value, 0.03, 1.0), cB, baseHeight: 5f));
             }
 
             // Potion dependency & History notes
             string pNote = Field(br, "potion_route_note");
             if (!string.IsNullOrWhiteSpace(pNote))
-                vb.AddChild(MakeDynLabel("⚠ " + pNote, WarnOrange, MicroFs, bold: false, wrap: true));
+                vb.AddChild(MakeDynLabel(pNote, WarnOrange, MicroFs, bold: false, wrap: true));
             string sFit = Field(br, "shop_fit_txt");
             if (!string.IsNullOrWhiteSpace(sFit))
-                vb.AddChild(MakeDynLabel("💰 " + sFit, Gold, MicroFs, bold: false, wrap: true));
+                vb.AddChild(MakeDynLabel(sFit, Gold, MicroFs, bold: false, wrap: true));
             if (br["history"] is JsonObject hist && Field(hist, "line") is { Length: > 0 } hl)
                 vb.AddChild(MakeDynLabel(hl, Cyan, MicroFs, bold: false, wrap: true));
 
@@ -1241,11 +1234,11 @@ public sealed partial class LensHud
         // Fallback to legacy 5D strength bars only when server omits deck_radar_5d
         if (!has5dRadar && v2?["outs_5d"]?["scores_5d"] is JsonObject s5d)
         {
-            PanelContainer card = MakeDynCard(CardBg, new Color(Gold, 0.55f), leftAccentW: 3, padH: 8f, padV: 6f);
+            PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
             VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             vb.AddThemeConstantOverride("separation", 4);
             card.AddChild(vb);
-            vb.AddChild(MakeSectionHeaderRow(T("◆ 五维卡组战力画像", "◆ 5D Deck Strength Profile"), Gold));
+            vb.AddChild(MakeSectionHeaderRow(T("战力表", "Power Chart"), Gold));
 
             foreach (string key in new[] { "burst_aoe", "t1_stability", "endgame_scaling", "sustain", "outs_ceiling" })
             {
@@ -1259,7 +1252,7 @@ public sealed partial class LensHud
                 Label nm = MakeDynLabel(lbl, Cream, SubFs, bold: true, wrap: false);
                 nm.CustomMinimumSize = new Vector2(82f * _scale, 0f);
                 row.AddChild(nm);
-                row.AddChild(MakeMeterBar((float)Math.Clamp(sc / 100.0, 0.04, 1.0), col, baseHeight: 8f));
+                row.AddChild(MakeMeterBar((float)Math.Clamp(sc / 100.0, 0.04, 1.0), col, baseHeight: 7f));
                 Label vl = MakeDynLabel($"{sc:F0}", col, SubFs, bold: true, wrap: false, align: HorizontalAlignment.Right);
                 vl.CustomMinimumSize = new Vector2(32f * _scale, 0f);
                 row.AddChild(vl);
@@ -1271,14 +1264,14 @@ public sealed partial class LensHud
         // 2. Exact Deck Mechanics KPI Row + 4D Weaknesses
         if (radar?["deck_mechanics"] is JsonObject dm)
         {
-            PanelContainer card = MakeDynCard(CardAltBg, new Color(Cyan, 0.45f), leftAccentW: 2, padH: 8f, padV: 6f);
+            PanelContainer card = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
             VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             vb.AddThemeConstantOverride("separation", 5);
             card.AddChild(vb);
             vb.AddChild(MakeSectionHeaderRow(
-                has5dRadar ? T("◆ 结构短板提示（零权重）", "◆ Structural Weaknesses")
-                           : T("◆ 精确抽牌机制（零权重）", "◆ Exact Draw Mechanics"),
-                Cyan));
+                has5dRadar ? T("卡组结构短板", "Deck Weaknesses")
+                           : T("首抽概率统计", "Opening Draw Stats"),
+                Gold));
 
             if (!has5dRadar)
             {
@@ -1310,7 +1303,7 @@ public sealed partial class LensHud
             }
             else
             {
-                vb.AddChild(MakeDynLabel(T("✓ 当前牌库结构无显著短板。", "✓ No critical structural deck weaknesses."), Good, MicroFs));
+                vb.AddChild(MakeDynLabel(T("当前牌库结构无显著短板。", "No critical structural deck weaknesses."), Good, MicroFs));
             }
             _detailInner.AddChild(card);
         }

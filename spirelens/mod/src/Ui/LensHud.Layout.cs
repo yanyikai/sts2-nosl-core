@@ -87,19 +87,19 @@ public sealed partial class LensHud
     {
         string[] labels =
         {
-            T("决策·消融", "Decision"),
-            T("遭遇体检", "Radar"),
+            T("推荐·换选", "Picks"),
+            T("怪物评估", "Fights"),
             T("路线推演", "Routes"),
-            T("心愿·牌组", "Deck·Wish"),
+            T("战力表·心愿", "Power·Wish"),
         };
         for (int i = 0; i < 4; i++)
         {
             bool active = i == _activeTab;
             _tabBtns[i].Text = labels[i];
             _tabBtnStyles[i].BgColor = active
-                ? new Color(0.18f, 0.155f, 0.105f, 0.98f)
-                : new Color(0.075f, 0.085f, 0.112f, 0.92f);
-            _tabBtnStyles[i].BorderColor = active ? Gold : new Color(GoldDim, 0.42f);
+                ? new Color(Gold, 0.16f)
+                : TileBg;
+            _tabBtnStyles[i].BorderColor = active ? new Color(Gold, 0.65f) : SubtleBorder;
             _tabBtnStyles[i].BorderWidthBottom = active ? 2 : 1;
             _tabBtns[i].AddThemeColorOverride("font_color", active ? Gold : Muted);
         }
@@ -110,23 +110,23 @@ public sealed partial class LensHud
         _expandBtn.Visible = !_isIdle;
         if (!_isIdle && _expanded)
         {
-            _expandBtn.Text = T("收起▴", "Less▴");
-            _expandBtnNorm.BgColor = new Color(0.15f, 0.14f, 0.11f, 0.94f);
-            _expandBtnNorm.BorderColor = Gold;
-            _expandBtnHover.BgColor = new Color(0.24f, 0.20f, 0.14f, 0.96f);
+            _expandBtn.Text = T("收起", "Less");
+            _expandBtnNorm.BgColor = CardBg;
+            _expandBtnNorm.BorderColor = new Color(Gold, 0.52f);
+            _expandBtnHover.BgColor = CardAltBg;
             _expandBtn.AddThemeColorOverride("font_color", Gold);
             _expandBtn.AddThemeColorOverride("font_hover_color", Cream);
         }
         else
         {
-            _expandBtn.Text = T("详情▾", "More▾");
-            _expandBtnNorm.BgColor = new Color(Gold, 0.94f);
-            _expandBtnNorm.BorderColor = Gold;
-            _expandBtnHover.BgColor = new Color(0.98f, 0.83f, 0.50f, 0.98f);
-            _expandBtn.AddThemeColorOverride("font_color", DarkInk);
-            _expandBtn.AddThemeColorOverride("font_hover_color", DarkInk);
+            _expandBtn.Text = T("详情", "More");
+            _expandBtnNorm.BgColor = new Color(Gold, 0.18f);
+            _expandBtnNorm.BorderColor = new Color(Gold, 0.55f);
+            _expandBtnHover.BgColor = new Color(Gold, 0.28f);
+            _expandBtn.AddThemeColorOverride("font_color", Gold);
+            _expandBtn.AddThemeColorOverride("font_hover_color", Cream);
         }
-        _expandBtn.TooltipText = T($"展开/收起可视化详情页 ({_cfg.ToggleExpandKey})", $"Toggle visual detail dashboard ({_cfg.ToggleExpandKey})");
+        _expandBtn.TooltipText = T($"展开/收起详情页 ({_cfg.ToggleExpandKey})", $"Toggle detail dashboard ({_cfg.ToggleExpandKey})");
     }
 
     private void UpdateHeaderChromeVisuals()
@@ -160,7 +160,7 @@ public sealed partial class LensHud
     {
         _highlightsOn = on;
         _highlightBtn.Visible = _cfg.EnableInWorldOverlays && !IsMinimalActive;
-        _highlightBtn.Text = on ? T("高✓", "G✓") : T("高✕", "G✕");
+        _highlightBtn.Text = on ? T("高亮开", "HL On") : T("高亮关", "HL Off");
         _highlightBtn.AddThemeColorOverride("font_color", on ? Gold : Muted);
     }
 
@@ -171,7 +171,7 @@ public sealed partial class LensHud
         _titleLbl.TooltipText = T(
             $"SpireLens v{Entry.Version} — 自由拖动移动，双击展开；{_cfg.ToggleKey} 隐藏/显示 · {_cfg.ToggleExpandKey} 展开 · {_cfg.ToggleMinimalKey} 极简{hlHintZh} · {_cfg.ScreenshotKey} 截图",
             $"SpireLens v{Entry.Version} — Drag freely anywhere, double-click to expand; {_cfg.ToggleKey} Toggle · {_cfg.ToggleExpandKey} Expand · {_cfg.ToggleMinimalKey} Minimal{hlHintEn} · {_cfg.ScreenshotKey} Shot");
-        _exportBtn.Text = T("导出考题", "Export");
+        _exportBtn.Text = T("导出当前局面", "Export");
         EnsureWhiteboxRecapFooterButton();
         _scaleBtn.Text = BuildScaleLabel();
         _langBtn.Text = Labels.Chinese ? "中" : "EN";
@@ -180,8 +180,8 @@ public sealed partial class LensHud
         UpdateTabBarVisuals();
         _wishQuickBtn.Text = T("心愿单", "Wishlist");
         _wishQuickBtn.TooltipText = _externalAdvisorActive && _cfg.CycleTabKey.Equals("F7", StringComparison.OrdinalIgnoreCase)
-            ? T("打开本局心愿与牌组面板", "Open run wishlist & deck tab")
-            : T($"打开本局心愿与牌组面板 ({_cfg.CycleTabKey})", $"Open run wishlist & deck tab ({_cfg.CycleTabKey})");
+            ? T("打开战力表与心愿单", "Open Power Chart & Wishlist")
+            : T($"打开战力表与心愿单 ({_cfg.CycleTabKey})", $"Open Power Chart & Wishlist ({_cfg.CycleTabKey})");
         _exportBtn.TooltipText = T("导出当前局面快照到本机", "Export this observation snapshot locally");
         _highlightBtn.TooltipText = T($"开关画面悬浮高亮 ({_cfg.ToggleHighlightKey})", $"Toggle in-world overlays ({_cfg.ToggleHighlightKey})");
         _scaleBtn.TooltipText = T("调整面板字号", "Cycle HUD scale");

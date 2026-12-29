@@ -6,8 +6,8 @@
   "default_persona": "balanced_v22",
   "personas": {
     "balanced_v22": {
-      "label_zh": "原版均衡",
-      "label_en": "Balanced v2.2",
+      "label_zh": "均衡推荐",
+      "label_en": "Balanced",
       "bar_multipliers": {
         "synergy_mech": 1.0,
         "short_term_risk": 1.0,
@@ -21,8 +21,8 @@
       "enable_combat_micro": false
     },
     "cautious_survival": {
-      "label_zh": "求稳保命",
-      "label_en": "Survival First",
+      "label_zh": "保命优先",
+      "label_en": "Survival",
       "bar_multipliers": {
         "synergy_mech": 0.955,
         "short_term_risk": 1.18,
@@ -150,31 +150,31 @@
       }
     },
     "archetype_specialist": {
-      "label_zh": "流派专精",
-      "label_en": "Archetype Focus",
+      "label_zh": "战未来",
+      "label_en": "Play for Late",
       "bar_multipliers": {
-        "synergy_mech": 1.22,
-        "short_term_risk": 0.945,
-        "long_term_boss": 1.055,
+        "synergy_mech": 1.0,
+        "short_term_risk": 0.89,
+        "long_term_boss": 1.187,
         "residual": 1.0
       },
       "bar_multipliers_by_kind": {
         "CARD_REWARD": {
-          "synergy_mech": 1.22,
-          "short_term_risk": 0.945,
-          "long_term_boss": 1.055,
+          "synergy_mech": 1.0,
+          "short_term_risk": 0.89,
+          "long_term_boss": 1.187,
           "residual": 1.0
         },
         "SHOP": {
-          "synergy_mech": 1.27,
-          "short_term_risk": 0.932,
-          "long_term_boss": 1.067,
+          "synergy_mech": 1.0,
+          "short_term_risk": 0.865,
+          "long_term_boss": 1.2295,
           "residual": 1.0
         },
         "CARD_SELECT": {
-          "synergy_mech": 2.65,
-          "short_term_risk": 0.588,
-          "long_term_boss": 1.413,
+          "synergy_mech": 1.0,
+          "short_term_risk": 0.25,
+          "long_term_boss": 2.4025,
           "residual": 1.0
         }
       },
@@ -232,10 +232,24 @@
           "mean_delta_phi_syn_on_shifts": 2.82665,
           "mean_delta_phi_short_on_shifts": -8.93438
         }
+      },
+      "subcluster_multipliers": {
+        "syn_card_relic_resonance": 1.143
+      },
+      "subcluster_multipliers_by_kind": {
+        "CARD_REWARD": {
+          "syn_card_relic_resonance": 1.143
+        },
+        "SHOP": {
+          "syn_card_relic_resonance": 1.1755
+        },
+        "CARD_SELECT": {
+          "syn_card_relic_resonance": 2.0725
+        }
       }
     },
     "blindspot_guarded": {
-      "label_zh": "盲区修正",
+      "label_zh": "问号避险",
       "label_en": "Blindspot Guard",
       "bar_multipliers": {
         "synergy_mech": 1.0,

@@ -682,7 +682,7 @@ class SpireLensRuntime:
                 res = self._recap.build_recap(gid, lang=lang)
                 return {**res, "op": op}
             if op == "hello":
-                return {"ok": True, "server": "SpireLens", "version": "4.6.1", "slots": self.slot_info(), "cancel_attribution": True}
+                return {"ok": True, "server": "SpireLens", "version": "4.7.0", "slots": self.slot_info(), "cancel_attribution": True}
 
             if op == "sync_loc":
                 game_lang = str(header.get("game_lang", header.get("lang", "")))
@@ -1695,6 +1695,18 @@ class SpireLensRuntime:
                 whitebox_out["archetype_eval"] = wb_arch
             if wb_relic is not None:
                 whitebox_out["relic_eval"] = wb_relic
+            if not is_combat and cf_candidates:
+                wb_offer_syn = self.whitebox.compute_offer_synergy_matches(
+                    char_name=char_name,
+                    state=state,
+                    whitebox_out=whitebox_out,
+                    cf_candidates=cf_candidates,
+                    radar_eng=radar_eng,
+                    lang=lang,
+                    max_partners=3,
+                )
+                if wb_offer_syn is not None:
+                    whitebox_out["offer_synergy"] = wb_offer_syn
             elig_arch_ids = (
                 frozenset(
                     str(a.get("archetype_id"))

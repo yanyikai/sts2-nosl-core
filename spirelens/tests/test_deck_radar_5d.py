@@ -199,9 +199,10 @@ class DeckRadar5DTests(unittest.TestCase):
         self.assertEqual(payload["labels"]["frontload"], "短线爆发")
         self.assertEqual(payload["labels"]["scaling"], "长线成长")
         self.assertEqual(payload["labels"]["engine"], "运转")
-        # Starter Ironclad vs low-loss Boss mock should trigger RadarNet override note!
+        # Starter Ironclad vs low-loss Boss mock should trigger model-vs-radar override note without leaking raw model names!
         self.assertIsNotNone(payload["targets"][boss_id]["override_note"])
-        self.assertIn("RadarNet", payload["targets"][boss_id]["override_note"])
+        self.assertIn("综合评估", payload["targets"][boss_id]["override_note"])
+        self.assertNotIn("RadarNet", payload["targets"][boss_id]["override_note"])
 
         # Adding Whirlwind+ must raise AOE & take < 2ms
         t0 = time.perf_counter()

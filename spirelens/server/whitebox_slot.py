@@ -173,8 +173,8 @@ PCBM_SUBCLUSTER_SPECS: tuple[dict[str, Any], ...] = (
         "idx": 0,
         "bar": "synergy_mech",
         "key": "syn_card_relic_resonance",
-        "label_zh": "卡牌/遗物协同共振",
-        "label_en": "Card & Relic Synergy",
+        "label_zh": "卡牌/遗物 1+1>2 配合",
+        "label_en": "1+1>2 Card & Relic Synergy",
         "cols": frozenset({
             "hard_delta_synergy_links",
             "hard_ev_delta_relic_pot",
@@ -187,8 +187,8 @@ PCBM_SUBCLUSTER_SPECS: tuple[dict[str, Any], ...] = (
         "idx": 1,
         "bar": "synergy_mech",
         "key": "syn_archetype_core",
-        "label_zh": "流派核心溢价",
-        "label_en": "Archetype Core & Intrinsic",
+        "label_zh": "单卡强度与构筑核心",
+        "label_en": "Card Strength & Core Fit",
         "cols": frozenset({
             "hard_delta_n_aoe",
             "hard_delta_n_power",
@@ -230,7 +230,7 @@ PCBM_SUBCLUSTER_SPECS: tuple[dict[str, Any], ...] = (
         "idx": 4,
         "bar": "short_term_risk",
         "key": "short_t1_setup",
-        "label_zh": "首手启动与防卡手",
+        "label_zh": "首抽启动与防卡手",
         "label_en": "Turn-1 Setup & Anti-Brick",
         "cols": frozenset({
             "hard_delta_p_t1_block",
@@ -256,8 +256,8 @@ PCBM_SUBCLUSTER_SPECS: tuple[dict[str, Any], ...] = (
         "idx": 6,
         "bar": "short_term_risk",
         "key": "short_hp_sustain",
-        "label_zh": "即时血线与火堆恢复",
-        "label_en": "HP Buffer & Rest Sustain",
+        "label_zh": "即时血线与火堆回血",
+        "label_en": "HP Buffer & Rest Heal",
         "cols": frozenset({
             "hard_delta_hp_frac",
             "hard_ev_delta_hp_effect",
@@ -286,8 +286,8 @@ PCBM_SUBCLUSTER_SPECS: tuple[dict[str, Any], ...] = (
         "idx": 8,
         "bar": "long_term_boss",
         "key": "long_act_boss",
-        "label_zh": "本幕Boss过关率",
-        "label_en": "Act Boss Matchup & Pass",
+        "label_zh": "本幕 Boss 对局",
+        "label_en": "Act Boss Matchup",
         "cols": frozenset({
             "soft_delta_boss_p_death",
             "soft_delta_boss_hp_loss",
@@ -302,8 +302,8 @@ PCBM_SUBCLUSTER_SPECS: tuple[dict[str, Any], ...] = (
         "idx": 9,
         "bar": "long_term_boss",
         "key": "long_act3_ceiling",
-        "label_zh": "三幕双王终局上限",
-        "label_en": "Act-3 Dual-Boss Ceiling",
+        "label_zh": "第 3 幕双 Boss 上限",
+        "label_en": "Act 3 Dual-Boss Ceiling",
         "cols": frozenset({
             "soft_delta_act3_boss_pass",
             "soft_delta_5d_endgame",
@@ -326,7 +326,7 @@ PCBM_SUBCLUSTER_SPECS: tuple[dict[str, Any], ...] = (
         "idx": 11,
         "bar": "long_term_boss",
         "key": "long_door_hp_reserve",
-        "label_zh": "到门余血储备",
+        "label_zh": "见 Boss 前血量储备",
         "label_en": "Boss Door HP Reserve",
         "cols": frozenset({
             "soft_map_delta_arrival_door_hp",
@@ -348,6 +348,7 @@ _SUBCLUSTER_META_EN: list[dict[str, Any]] = [
     for sc in PCBM_SUBCLUSTER_SPECS
 ]
 _SUBCLUSTER_KEYS: tuple[str, ...] = tuple(str(sc["key"]) for sc in PCBM_SUBCLUSTER_SPECS)
+_SUBCLUSTER_KEY_TO_IDX: dict[str, int] = {str(sc["key"]): int(sc["idx"]) for sc in PCBM_SUBCLUSTER_SPECS}
 _SUBCLUSTER_LABELS_ZH: tuple[str, ...] = tuple(str(sc["label_zh"]) for sc in PCBM_SUBCLUSTER_SPECS)
 _SUBCLUSTER_LABELS_EN: tuple[str, ...] = tuple(str(sc["label_en"]) for sc in PCBM_SUBCLUSTER_SPECS)
 
@@ -1291,8 +1292,26 @@ class WhiteboxSlot3Manager:
                             "long_term_boss": float(k_bm.get("long_term_boss", default_bm["long_term_boss"])),
                             "residual": 1.0,
                         }
+            def _parse_sub_mults(raw_sm: Any) -> dict[str, float]:
+                out_sm: dict[str, float] = {}
+                if isinstance(raw_sm, dict):
+                    for sk, sv in raw_sm.items():
+                        sk_s = str(sk)
+                        if sk_s in _SUBCLUSTER_KEY_TO_IDX:
+                            out_sm[sk_s] = float(sv)
+                return out_sm
+
+            default_sm = _parse_sub_mults(pcfg.get("subcluster_multipliers"))
+            sm_by_kind_raw = pcfg.get("subcluster_multipliers_by_kind") or {}
+            sm_by_kind: dict[str, dict[str, float]] = {}
+            if isinstance(sm_by_kind_raw, dict):
+                for kn_k, k_sm in sm_by_kind_raw.items():
+                    parsed_k = _parse_sub_mults(k_sm)
+                    if parsed_k:
+                        sm_by_kind[str(kn_k)] = parsed_k
+
             app_set = set(str(x) for x in (pcfg.get("apply_kinds") or ()))
-            # W2-01: CARD_REWARD formally enables cautious_survival ("求稳保命") so CARD_REWARD has >= 3 active perspectives
+            # W2-01: CARD_REWARD formally enables cautious_survival ("保命优先") so CARD_REWARD has >= 3 active perspectives
             if str(pk) == "cautious_survival" and app_set and not bool(pcfg.get("exclude_card_reward", False)):
                 app_set.add("CARD_REWARD")
             is_guardrail_only = str(pk) == "blindspot_guarded"
@@ -1307,6 +1326,8 @@ class WhiteboxSlot3Manager:
                     "enable_combat_micro": bool(is_guardrail_only and pcfg.get("enable_combat_micro", False)),
                     "bar_multipliers": default_bm,
                     "bar_multipliers_by_kind": bm_by_kind,
+                    "subcluster_multipliers": default_sm,
+                    "subcluster_multipliers_by_kind": sm_by_kind,
                 }
             )
         with torch.no_grad():
@@ -2232,6 +2253,148 @@ class WhiteboxSlot3Manager:
             "items": items,
         }
 
+    def compute_offer_synergy_matches(
+        self,
+        *,
+        char_name: str,
+        state: dict[str, Any],
+        whitebox_out: dict[str, Any] | None,
+        cf_candidates: list[dict[str, Any]] | None,
+        radar_eng: Any,
+        lang: str = "zh",
+        max_partners: int = 3,
+    ) -> dict[str, Any] | None:
+        """Compute < 0.02 ms per-offer pure 1+1>2 held card & relic synergy partners for CARD_REWARD / SHOP."""
+        if not isinstance(whitebox_out, dict) or not whitebox_out.get("active"):
+            return None
+        if not cf_candidates:
+            return None
+        ch = (char_name or str(state.get("character", "IRONCLAD"))).upper()
+        bundle = self._role_bundles.get(ch)
+        if bundle is None:
+            bundle, _ = self._get_role_bundle(ch)
+            if bundle is None:
+                return None
+
+        (
+            card_names,
+            card_to_idx,
+            _syn_160_T,
+            _syn_160_T_rows,
+            partner_eff_rows,
+            _ev_py,
+            pre_relic_rows,
+            _prem_list,
+            _orig_list,
+        ) = bundle["synergy_fast_tuple"]
+        n_pool = len(card_names)
+        is_en = (lang[0] in ("e", "E")) if isinstance(lang, str) and lang else False
+
+        cnt_arr = [0] * n_pool
+        owned_idxs: list[int] = []
+        for entry in (state.get("deck") or ()):
+            if entry:
+                ci = card_to_idx.get(entry[0])
+                if ci is not None:
+                    cnt = int(entry[3]) if len(entry) > 3 else 1
+                    if cnt > 0:
+                        if cnt_arr[ci] == 0:
+                            owned_idxs.append(ci)
+                        cnt_arr[ci] += cnt
+
+        relic_contribs: list[tuple[str, list[float]]] = []
+        seen_rel: set[str] = set()
+        for r_entry in (state.get("relics") or ()):
+            if r_entry:
+                rid = str(r_entry[0])
+                if rid and rid not in seen_rel:
+                    seen_rel.add(rid)
+                    r_row = pre_relic_rows.get(rid)
+                    if r_row is not None:
+                        relic_contribs.append((rid, r_row))
+
+        if not owned_idxs and not relic_contribs:
+            return {
+                "available": True,
+                "character": ch,
+                "affects_gameplay": False,
+                "by_action": {},
+            }
+
+        def _card_disp(cid_s: str) -> str:
+            if radar_eng is not None:
+                try:
+                    return str(radar_eng.card_label(cid_s, 0, lang=lang))
+                except Exception:
+                    pass
+            return cid_s
+
+        def _relic_disp(rid_s: str) -> str:
+            if radar_eng is not None:
+                try:
+                    return str(radar_eng.relic_label(rid_s, lang=lang))
+                except Exception:
+                    pass
+            return rid_s
+
+        by_action: dict[str, dict[str, Any]] = {}
+        cap_p = max(1, int(max_partners))
+        for cand in cf_candidates:
+            if not isinstance(cand, dict) or cand.get("edit_kind") != "add_card":
+                continue
+            ai = int(cand.get("action_idx", -1))
+            cid = str(cand.get("card_id") or "")
+            if ai < 0 or not cid:
+                continue
+            xi = card_to_idx.get(cid)
+            if xi is None:
+                continue
+            p_row = partner_eff_rows[xi]
+            scored: list[tuple[float, str, str]] = []
+            for yi in owned_idxs:
+                cnt_y = cnt_arr[yi]
+                wy = 1.0 if cnt_y <= 1 else (1.5 if cnt_y == 2 else 2.0)
+                val = wy * float(p_row[yi])
+                if val >= 0.12:
+                    scored.append((val, "card", card_names[yi]))
+            for rid, r_row in relic_contribs:
+                val = float(r_row[xi])
+                if val >= 0.12:
+                    scored.append((val, "relic", rid))
+            if not scored:
+                continue
+            scored.sort(key=lambda t: (-t[0], t[1], t[2]))
+            top_p = scored[:cap_p]
+            total_lift = sum(t[0] for t in top_p)
+            if total_lift < 0.15:
+                continue
+            partners_out: list[dict[str, Any]] = []
+            for val, pk, pid in top_p:
+                dname = _card_disp(pid) if pk == "card" else _relic_disp(pid)
+                partners_out.append({
+                    "kind": pk,
+                    "id": pid,
+                    "display_name": dname,
+                    "lift": round(val, 3),
+                })
+            sep = ", " if is_en else "、"
+            joined = sep.join(p["display_name"] for p in partners_out)
+            summary = f"1+1>2 with: {joined}" if is_en else f"1+1>2 配合：{joined}"
+            by_action[str(ai)] = {
+                "action_idx": ai,
+                "card_id": cid,
+                "total_lift": round(total_lift, 3),
+                "partners": partners_out,
+                "summary": summary,
+            }
+
+        return {
+            "available": True,
+            "character": ch,
+            "affects_gameplay": False,
+            "by_action": by_action,
+        }
+
     def _extract_net_head_params(self, policy_net: Any, cache_key: str) -> dict[str, Any] | None:
         """Cache native-float32 PyTorch CPU analytical weights (avoiding OpenBLAS vs MKL thread contention)."""
         if cache_key and cache_key in self._net_head_cache:
@@ -2774,10 +2937,10 @@ class WhiteboxSlot3Manager:
                 d_tot = z_raw_list[ia] - z_raw_list[ib]
                 sub_map, sub_drivers = _build_sub_drivers_for_pair(ia, ib)
                 bar_entries = (
-                    ("synergy_mech", "配合与机制", "Synergy & Mech", d_syn),
-                    ("short_term_risk", "短期风险", "Short-Term Risk", d_sh),
-                    ("long_term_boss", "长期Boss", "Endgame Boss", d_lg),
-                    ("residual", "直觉残差", "Intuition Residual", d_res),
+                    ("synergy_mech", "牌组配合与机制", "Deck Synergy & Mech", d_syn),
+                    ("short_term_risk", "眼前保命与掉血", "Short-Term Survival", d_sh),
+                    ("long_term_boss", "后期打 Boss 上限", "Late-Game & Boss Ceiling", d_lg),
+                    ("residual", "其他综合考量", "Other Considerations", d_res),
                 )
                 dom_key, dom_zh, dom_en, dom_val = max(bar_entries, key=lambda t: abs(t[3]))
                 return {
@@ -2868,17 +3031,32 @@ class WhiteboxSlot3Manager:
                 "long_term_boss": 1.0,
                 "residual": 1.0,
             }
+            eff_sm: dict[str, float] = (
+                dict(p_entry["subcluster_multipliers_by_kind"].get(k_str) or p_entry["subcluster_multipliers"])
+                if is_app
+                else {}
+            )
             g_syn = float(eff_bm["synergy_mech"])
             g_sh = float(eff_bm["short_term_risk"])
             g_lg = float(eff_bm["long_term_boss"])
             dg_syn = g_syn - 1.0
             dg_sh = g_sh - 1.0
             dg_lg = g_lg - 1.0
+            sub_deltas: list[tuple[int, float]] = [
+                (_SUBCLUSTER_KEY_TO_IDX[sk], float(sv) - 1.0)
+                for sk, sv in eff_sm.items()
+                if sk in _SUBCLUSTER_KEY_TO_IDX and abs(float(sv) - 1.0) > 1e-12
+            ]
 
             has_concept_reweight = bool(
                 is_app
                 and bars_rows is not None
-                and (abs(dg_syn) > 1e-12 or abs(dg_sh) > 1e-12 or abs(dg_lg) > 1e-12)
+                and (
+                    abs(dg_syn) > 1e-12
+                    or abs(dg_sh) > 1e-12
+                    or abs(dg_lg) > 1e-12
+                    or (bool(sub_deltas) and sub12_rows is not None)
+                )
             )
             has_guard_delta = bool(
                 is_app
@@ -2891,23 +3069,46 @@ class WhiteboxSlot3Manager:
             if has_concept_reweight or has_guard_delta:
                 g_map = guardrail_logit_deltas if has_guard_delta else None
                 if has_concept_reweight and bars_rows is not None:
-                    if g_map is None:
-                        z_leg_p = [
-                            z_raw_list[ai]
-                            + dg_syn * bars_rows[ai][0]
-                            + dg_sh * bars_rows[ai][1]
-                            + dg_lg * bars_rows[ai][2]
-                            for ai in legal_unbanned
-                        ]
+                    use_sub = bool(sub_deltas and sub12_rows is not None)
+                    if not use_sub:
+                        if g_map is None:
+                            z_leg_p = [
+                                z_raw_list[ai]
+                                + dg_syn * bars_rows[ai][0]
+                                + dg_sh * bars_rows[ai][1]
+                                + dg_lg * bars_rows[ai][2]
+                                for ai in legal_unbanned
+                            ]
+                        else:
+                            z_leg_p = [
+                                z_raw_list[ai]
+                                + dg_syn * bars_rows[ai][0]
+                                + dg_sh * bars_rows[ai][1]
+                                + dg_lg * bars_rows[ai][2]
+                                + float(g_map.get(ai, 0.0))
+                                for ai in legal_unbanned
+                            ]
                     else:
-                        z_leg_p = [
-                            z_raw_list[ai]
-                            + dg_syn * bars_rows[ai][0]
-                            + dg_sh * bars_rows[ai][1]
-                            + dg_lg * bars_rows[ai][2]
-                            + float(g_map.get(ai, 0.0))
-                            for ai in legal_unbanned
-                        ]
+                        assert sub12_rows is not None
+                        if g_map is None:
+                            z_leg_p = [
+                                z_raw_list[ai]
+                                + dg_syn * bars_rows[ai][0]
+                                + dg_sh * bars_rows[ai][1]
+                                + dg_lg * bars_rows[ai][2]
+                                + sum(dsv * sub12_rows[ai][sci] for sci, dsv in sub_deltas)
+                                for ai in legal_unbanned
+                            ]
+                        else:
+                            z_leg_p = [
+                                z_raw_list[ai]
+                                + dg_syn * bars_rows[ai][0]
+                                + dg_sh * bars_rows[ai][1]
+                                + dg_lg * bars_rows[ai][2]
+                                + sum(dsv * sub12_rows[ai][sci] for sci, dsv in sub_deltas)
+                                + float(g_map.get(ai, 0.0))
+                                for ai in legal_unbanned
+                            ]
                 else:
                     assert g_map is not None
                     z_leg_p = [z_raw_list[ai] + float(g_map.get(ai, 0.0)) for ai in legal_unbanned]
@@ -2942,21 +3143,21 @@ class WhiteboxSlot3Manager:
             p_top_lbl = act_lbls[p_top_ai]
             if not is_app:
                 scope_note = (
-                    "Inactive on this screen (preserves Balanced v2.2)."
+                    "Uses Balanced recommendation on this screen."
                     if is_en
-                    else "当前画面不适用该重排（保持原版均衡）。"
+                    else "当前画面保持均衡推荐。"
                 )
             elif shifted:
                 scope_note = (
-                    f"Shifts #1 to {p_top_lbl} ({p_top_prob * 100.0:.0f}%)."
+                    f"Switches #1 to {p_top_lbl} ({p_top_prob * 100.0:.0f}%)."
                     if is_en
-                    else f"视角改选：首选转为 {p_top_lbl}（{p_top_prob * 100.0:.0f}%）。"
+                    else f"切换后改选：{p_top_lbl}（{p_top_prob * 100.0:.0f}%）。"
                 )
             else:
                 scope_note = (
-                    f"Agrees with #1 {p_top_lbl} ({p_top_prob * 100.0:.0f}%)."
+                    f"Matches Balanced #1: {p_top_lbl} ({p_top_prob * 100.0:.0f}%)."
                     if is_en
-                    else f"与原版首选一致：{p_top_lbl}（{p_top_prob * 100.0:.0f}%）。"
+                    else f"与均衡推荐一致：{p_top_lbl}（{p_top_prob * 100.0:.0f}%）。"
                 )
 
             personas_list.append(
@@ -2974,6 +3175,7 @@ class WhiteboxSlot3Manager:
                         "long_term_boss": g_lg,
                         "residual": 1.0,
                     },
+                    "subcluster_multipliers": eff_sm,
                     "note": scope_note,
                     "candidates": top_cands_p,
                 }

@@ -94,7 +94,7 @@ public sealed partial class LensHud
     private void RenderAlertsBanner(JsonArray alerts)
     {
         _alertHost.Visible = true;
-        PanelContainer card = MakeDynCard(AlertBg, new Color(Bad, 0.95f), leftAccentW: 4, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(AlertBg, new Color(Bad, 0.72f), leftAccentW: 3, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 3);
         card.AddChild(vb);
@@ -111,8 +111,8 @@ public sealed partial class LensHud
 
             HBoxContainer hdr = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             hdr.AddThemeConstantOverride("separation", 5);
-            hdr.AddChild(MakeBadge(string.IsNullOrEmpty(tag) ? T("警示", "ALERT") : tag, col));
-            hdr.AddChild(MakeDynLabel($"▲ {title}", col, BodyFs, bold: true, wrap: true));
+            hdr.AddChild(MakeBadge(string.IsNullOrEmpty(tag) ? T("必优操作提醒", "Dominant Play") : tag, col));
+            hdr.AddChild(MakeDynLabel(title, col, BodyFs, bold: true, wrap: true));
             vb.AddChild(hdr);
 
             if (!string.IsNullOrWhiteSpace(detail))
@@ -148,7 +148,7 @@ public sealed partial class LensHud
         if (hasEst && pDeath < 0.04 && netLoss >= 18.0) accent = WarnOrange;
         else if (hasEst && pDeath < 0.04 && netLoss >= 9.0) accent = Mid;
 
-        PanelContainer card = MakeDynCard(CardBg, new Color(accent, 0.80f), leftAccentW: 4, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(CardBg, new Color(accent, 0.55f), leftAccentW: 3, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 5);
         card.AddChild(vb);
@@ -222,11 +222,11 @@ public sealed partial class LensHud
                 lossCol
             ));
 
-            // Tile 3: Survivor loss p90
+            // Tile 3: Survivor loss p90 (player-friendly: 坏局掉血)
             string p90Val = q90Opt.HasValue ? $"{-q90Opt.Value:+0;-0;0}" : "—";
             Color p90Col = q90Opt.HasValue ? (q90Opt.Value >= 30.0 ? Bad : (q90Opt.Value >= 16.0 ? WarnOrange : Mid)) : Muted;
             kpiRow.AddChild(MakeKpiTile(
-                T("生还损血p90", "Loss p90 if alive"),
+                T("坏局掉血", "Bad-roll Loss"),
                 p90Val,
                 p90Col
             ));
@@ -250,7 +250,7 @@ public sealed partial class LensHud
                 potCol = Muted;
             }
             kpiRow.AddChild(MakeKpiTile(
-                expPotsOpt.HasValue ? T("生还净减药", "Net pots if alive") : T("生还减药率", "Fewer if alive"),
+                expPotsOpt.HasValue ? T("预计耗药", "Est. Potions") : T("喝药概率", "Potion %"),
                 potVal,
                 potCol
             ));
@@ -270,10 +270,10 @@ public sealed partial class LensHud
                 vb.AddChild(MakeHpImpactBar(curF, expF, wstF, barCol, baseHeight: 8f));
 
                 string hpCaption = q90Opt.HasValue && q90Opt.Value > netLoss + 1.5
-                    ? T($"血线 {curHp}/{maxHp}  →  战后预计 {expRem:F0} HP（生还损血 p90 对应余血 {worstRem:F0}）",
-                        $"HP {curHp}/{maxHp}  →  Post-fight ~{expRem:F0} HP (HP at survivor loss p90 {worstRem:F0})")
-                    : T($"血线 {curHp}/{maxHp}  →  战后预计 {expRem:F0} HP",
-                        $"HP {curHp}/{maxHp}  →  Post-fight ~{expRem:F0} HP");
+                    ? T($"血量 {curHp}/{maxHp} → 战后预计余 {expRem:F0} 血（坏局余 {worstRem:F0} 血）",
+                        $"HP {curHp}/{maxHp} → Post-fight ~{expRem:F0} HP (bad roll ~{worstRem:F0} HP)")
+                    : T($"血量 {curHp}/{maxHp} → 战后预计余 {expRem:F0} 血",
+                        $"HP {curHp}/{maxHp} → Post-fight ~{expRem:F0} HP");
                 vb.AddChild(MakeDynLabel(hpCaption, Muted, MicroFs, bold: false, wrap: true));
             }
         }
@@ -308,7 +308,16 @@ public sealed partial class LensHud
         var gapByAct = resp["policy"]?["gaps"]?["by_action"] as JsonObject;
         var pair = rationale["comparison"] as JsonObject;
 
-        // Index policy probabilities & counterfactual Δrisk by action_idx for inline pills
+        // Sync with active read-only playstyle persona (Balanced / Survival / Play for Late)
+        JsonObject? activePersona = !conflict ? GetActiveUiPlaystylePersona(resp) : null;
+        bool usePersonaOverlay = activePersona != null
+            && Field(activePersona, "key") != "balanced_v22"
+            && OptBool(activePersona["applicable"]);
+        int displayTop = usePersonaOverlay
+            ? (OptInt(activePersona!["top_action_idx"]) ?? top)
+            : top;
+
+        // Index policy probabilities & counterfactual Δrisk & pure 1+1>2 held synergies by action_idx
         var probByAct = new Dictionary<int, double>();
         if (OptBool(resp["policy"]?["mounted"]) && resp["policy"]?["candidates"] is JsonArray polArr)
         {
@@ -318,6 +327,15 @@ public sealed partial class LensHud
                     probByAct[pai] = ppr;
             }
         }
+        if (usePersonaOverlay && activePersona!["candidates"] is JsonArray pCandsArr)
+        {
+            foreach (JsonNode? pn in pCandsArr)
+            {
+                if (pn is JsonObject po && OptInt(po["action_idx"]) is int pai && OptDouble(po["prob"]) is double ppr)
+                    probByAct[pai] = ppr;
+            }
+        }
+        var offerSynByAct = resp["whitebox"]?["offer_synergy"]?["by_action"] as JsonObject;
         var cfByAct = new Dictionary<int, JsonObject>();
         if (rationale["counterfactuals"] is JsonArray cfArr)
         {
@@ -340,21 +358,21 @@ public sealed partial class LensHud
         foreach (JsonNode? n in choices)
         {
             if (n is not JsonObject c || OptInt(c["action_idx"]) is not int action) continue;
-            if (action == top) first = c;
+            if (action == displayTop) first = c;
             if (action == focus) fallback = c;
             if (action == inspect) selected = c;
 
             bool banned = OptBool(gapByAct?[action.ToString()]?["banned"]);
             bool pinned = action == _choicePin;
             bool hovered = !pinned && (action == _hudHoverAction || action == _hoveredRewardAction);
-            bool isTop = !conflict && action == top;
+            bool isTop = !conflict && action == displayTop;
 
-            Color accent = banned ? Bad : (pinned || hovered) ? Cyan : isTop ? Gold : new Color(GoldDim, 0.55f);
+            Color accent = banned ? new Color(Bad, 0.72f) : (pinned || hovered) ? new Color(Cyan, 0.72f) : isTop ? new Color(Gold, 0.65f) : SubtleBorder;
             Color bg = (pinned || hovered)
-                ? new Color(0.085f, 0.135f, 0.175f, 0.96f)
-                : isTop ? new Color(0.125f, 0.110f, 0.082f, 0.96f) : CardAltBg;
+                ? FlipBg
+                : isTop ? new Color(0.145f, 0.130f, 0.105f, 0.96f) : CardAltBg;
 
-            PanelContainer offerCard = MakeDynCard(bg, accent, leftAccentW: (pinned || hovered || isTop || banned) ? 3 : 1, padH: 8f, padV: 4f);
+            PanelContainer offerCard = MakeDynCard(bg, accent, leftAccentW: (pinned || hovered || isTop || banned) ? 3 : 1, padH: 8f, padV: 5f);
             offerCard.TooltipText = T("悬停或点此行查看该选项对比，再点解除。只查看，不选牌。",
                 "Hover or click to pin/compare this option. Inspection only.");
 
@@ -366,44 +384,46 @@ public sealed partial class LensHud
             topLine.AddThemeConstantOverride("separation", 5);
             ovb.AddChild(topLine);
 
-            string badgeTxt = banned ? T("✕ 限制", "✕ Ban")
-                : pinned ? T("▶ 锁定", "▶ Pin")
-                : hovered ? T("▸ 查看", "▸ View")
-                : isTop ? T("● 首选", "● Top")
-                : "○";
+            string badgeTxt = banned ? T("限制", "Ban")
+                : pinned ? T("锁定", "Pin")
+                : hovered ? T("对比", "View")
+                : isTop ? T("首选", "Top")
+                : T("备选", "Alt");
             topLine.AddChild(MakeBadge(badgeTxt, banned ? Bad : (pinned || hovered) ? Cyan : isTop ? Gold : Muted));
 
             string cardName = Field(c, "name");
             topLine.AddChild(MakeDynLabel(cardName, banned ? Bad : (pinned || hovered) ? Cyan : isTop ? Gold : Cream, BodyFs, bold: true, wrap: true));
 
-            // Right-side quantitative metrics ONLY (Policy prob% + logit gap + Radar Δrisk + Wishlist rank)
+            // Right-side quantitative metrics ONLY (Policy prob% + Radar ΔLoss + Wishlist rank)
             bool hasProb = probByAct.TryGetValue(action, out double pr);
             if (hasProb)
             {
-                Color pCol = isTop ? Gold : (pr >= 0.25 ? Good : Muted);
+                Color pCol = isTop ? Gold : (pr >= 0.25 ? Cream : Muted);
                 topLine.AddChild(MakeBadge($"{pr * 100.0:F0}%", pCol));
-            }
-            if (!isTop && !banned && OptDouble(gapByAct?[action.ToString()]?["d_a_b"]) is double dab && dab > 0.01)
-            {
-                topLine.AddChild(MakeBadge($"-{dab:F2}", Muted));
             }
             if (cfByAct.TryGetValue(action, out JsonObject? cfObj))
             {
                 if (OptDouble(cfObj["delta_weighted_risk"]) is double dr && Math.Abs(dr) >= 0.4)
                 {
                     Color drCol = dr <= -0.8 ? Good : (dr >= 0.8 ? Bad : Mid);
-                    topLine.AddChild(MakeBadge($"Δ{dr:+0.0;-0.0;0.0}", drCol));
+                    topLine.AddChild(MakeBadge(T($"战损{dr:+0.0;-0.0;0.0}", $"Δ{dr:+0.0;-0.0;0.0}"), drCol));
                 }
                 if (OptInt(cfObj["wishlist_rank"]) is int wlr && wlr <= 12)
                 {
-                    topLine.AddChild(MakeBadge($"WL#{wlr}", Cyan));
+                    topLine.AddChild(MakeBadge(T($"心愿#{wlr}", $"Wish#{wlr}"), Cyan));
                 }
             }
 
             if (hasProb)
             {
-                Color barCol = banned ? Bad : (pinned || hovered) ? Cyan : isTop ? Gold : (pr >= 0.20 ? Good : Muted);
+                Color barCol = banned ? Bad : (pinned || hovered) ? Cyan : isTop ? Gold : Muted;
                 ovb.AddChild(MakeMeterBar((float)Math.Clamp(pr, 0.02, 1.0), barCol, baseHeight: 4f));
+            }
+
+            if (offerSynByAct?[action.ToString()] is JsonObject synObj
+                && Field(synObj, "summary") is { Length: > 0 } synSummary)
+            {
+                ovb.AddChild(MakeDynLabel(synSummary, Gold, MicroFs, bold: false, wrap: true));
             }
 
             // Read-only hover/pin interaction: ALWAYS guard _isRendering & defer rebuilds out of signal dispatch!
@@ -440,15 +460,17 @@ public sealed partial class LensHud
             _offersHost.AddChild(offerCard);
         }
 
-        // Primary header + conflict warning (if any) + Auto-Ablation centerpiece (NO card-text prose!)
+        // Primary header + conflict warning (if any) + Switch conditions centerpiece
         string topTitle = first != null
-            ? T($"首选 · {Field(first, "name")}", $"Top · {Field(first, "name")}")
-            : T("选牌 · 消融对比", "Reward · Ablation");
+            ? (usePersonaOverlay
+                ? T($"{PlaystyleShortLabel(activePersona!)} · {Field(first, "name")}", $"{PlaystyleShortLabel(activePersona!)} · {Field(first, "name")}")
+                : T($"推荐 · {Field(first, "name")}", $"Pick · {Field(first, "name")}"))
+            : T("选牌 · 换选对比", "Reward · Compare");
         if (conflict)
         {
-            _corePrimaryBtn.Text = T("选牌 · 外部/本地首选冲突", "Reward · Policy Conflict");
+            _corePrimaryBtn.Text = T("选牌 · 首选冲突", "Reward · Policy Conflict");
             _corePrimaryBtn.AddThemeColorOverride("font_color", Bad);
-            _corePrimaryStyle.BorderColor = new Color(Bad, 0.88f);
+            _corePrimaryStyle.BorderColor = new Color(Bad, 0.72f);
             string cMsg = Field(rationale["policy_conflict"], "message");
             if (!string.IsNullOrWhiteSpace(cMsg)) RenderInsightCard(cMsg, null, Bad);
         }
@@ -456,8 +478,8 @@ public sealed partial class LensHud
         {
             _corePrimaryBtn.Text = topTitle;
         }
-        _corePrimaryBtn.TooltipText = T($"点击展开查看完整消融边界、单/双因子探针与遭遇战损对比 ({_cfg.ToggleExpandKey})",
-            $"Click to expand full ablation boundaries, probes, and encounter risk comparison ({_cfg.ToggleExpandKey})");
+        _corePrimaryBtn.TooltipText = T($"点击展开查看推荐理由拆解、换选条件与怪物战损对比 ({_cfg.ToggleExpandKey})",
+            $"Click to expand decision breakdown, switch conditions, and fight impact ({_cfg.ToggleExpandKey})");
 
         if (selected != null && OptInt(selected["action_idx"]) is int selAct)
         {
@@ -499,12 +521,12 @@ public sealed partial class LensHud
 
         _flipHost.Visible = true;
         Color accent = isTop ? Gold : Cyan;
-        PanelContainer card = MakeDynCard(FlipBg, new Color(accent, 0.88f), leftAccentW: 3, padH: 8f, padV: 5f);
+        PanelContainer card = MakeDynCard(FlipBg, new Color(accent, 0.52f), leftAccentW: 2, padH: 8f, padV: 5f);
         card.TooltipText = isPinned
-            ? T("已锁定查看此选项的专项消融与战损；再点该行恢复全局，或点此展开详情。",
-                "Pinned on this option's ablation & risk diff. Click option again to unpin, or click here to expand.")
-            : T("点击该选项可锁定对比，点此展开完整消融详情。",
-                "Click option row to pin; click here to expand full ablation.");
+            ? T("已锁定查看此选项的换选条件与战损；再点该行恢复全局，或点此展开详情。",
+                "Pinned on this option's switch conditions & fight impact. Click option again to unpin, or click here to expand.")
+            : T("点击该选项可锁定对比，点此展开完整换选分析。",
+                "Click option row to pin; click here to expand full switch analysis.");
         card.GuiInput += ev =>
         {
             if (_isRendering || _disposed) return;
@@ -521,7 +543,7 @@ public sealed partial class LensHud
         hdr.AddThemeConstantOverride("separation", 5);
         string tag = isTop
             ? (isPinned ? T("锁定首选", "Pinned #1") : T("查看首选", "Top #1"))
-            : (isPinned ? T("锁定专项", "Pinned") : T("专项消融", "Focus"));
+            : (isPinned ? T("锁定对比", "Pinned") : T("换选对比", "Compare"));
         hdr.AddChild(MakeBadge(tag, accent));
         string hdrTxt = isTop
             ? T($"何时放弃 [{selName}]：", $"What flips away from [{selName}]:")
@@ -529,18 +551,14 @@ public sealed partial class LensHud
         hdr.AddChild(MakeDynLabel(hdrTxt, accent, SubFs, bold: true, wrap: true));
         vb.AddChild(hdr);
 
-        // Quantitative Gap + RadarNet Diff Pills for THIS specific card!
+        // Quantitative Gap + Fight Impact Pills for THIS specific card!
         HFlowContainer pills = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         pills.AddThemeConstantOverride("h_separation", 5);
         pills.AddThemeConstantOverride("v_separation", 3);
-        if (!isTop && OptDouble(gapItem?["d_a_b"]) is double dab)
-            pills.AddChild(MakeBadge(T($"落后首选 {dab:F2}", $"Gap -{dab:F2}"), Mid));
-        if (OptBool(gapItem?["is_skip"]) == false && OptDouble(gapItem?["d_b_s"]) is double dbs)
-            pills.AddChild(MakeBadge(T($"较跳过 {dbs:+0.00;-0.00}", $"vs Skip {dbs:+0.00;-0.00}"), dbs >= 0 ? Good : Bad));
         if (cfObj != null)
         {
             if (OptDouble(cfObj["delta_weighted_risk"]) is double dr)
-                pills.AddChild(MakeBadge(T($"本幕风险分 {dr:+0.0;-0.0;0.0}", $"Risk {dr:+0.0;-0.0;0.0}"), dr <= -0.8 ? Good : (dr >= 0.8 ? Bad : Muted)));
+                pills.AddChild(MakeBadge(T($"本幕战损 {dr:+0.0;-0.0;0.0}", $"Loss {dr:+0.0;-0.0;0.0}"), dr <= -0.8 ? Good : (dr >= 0.8 ? Bad : Muted)));
             if (cfObj["risk_breakdown"] is JsonObject rb)
             {
                 double de = OptDouble(rb["delta_elite_risk"]) ?? 0.0;
@@ -549,7 +567,7 @@ public sealed partial class LensHud
                     pills.AddChild(MakeBadge(T($"精英 {de:+0.0;-0.0;0.0} · Boss {db:+0.0;-0.0;0.0}", $"El {de:+0.0;-0.0;0.0} · Boss {db:+0.0;-0.0;0.0}"), (de + db) <= -0.8 ? Good : Muted));
             }
             if (PredictionDisplay.Act3Delta(cfObj) is double da3 && Math.Abs(da3) >= 0.005)
-                pills.AddChild(MakeBadge(T($"第三幕 {da3 * 100:+0.0;-0.0} 个百分点", $"A3 {da3 * 100:+0.0;-0.0} pp"), da3 > 0 ? Good : Bad));
+                pills.AddChild(MakeBadge(T($"第 3 幕 {da3 * 100:+0.0;-0.0}%", $"Act 3 {da3 * 100:+0.0;-0.0}%"), da3 > 0 ? Good : Bad));
         }
         if (pills.GetChildCount() > 0) vb.AddChild(pills);
 
@@ -601,8 +619,8 @@ public sealed partial class LensHud
                             bool isDose2 = (OptInt(po["dose"]) ?? 1) >= 2;
                             if (isSingleVerdict && isDose2) continue;
                             AddLine(isDose2
-                                ? T($"单张卡均未改选，双卡回退：若「{Field(po, "label")}」→ 改选 [{selName}]",
-                                    $"No 1-card flip; 2-card fallback: if [{Field(po, "label")}] → switches to [{selName}]")
+                                ? T($"单张未改选，双张组合：若「{Field(po, "label")}」→ 改选 [{selName}]",
+                                    $"No 1-card flip; 2-card combo: if [{Field(po, "label")}] → switches to [{selName}]")
                                 : T($"若「{Field(po, "label")}」→ 改选 [{selName}]",
                                     $"If [{Field(po, "label")}] → switches to [{selName}]"));
                         }
@@ -631,18 +649,18 @@ public sealed partial class LensHud
                 {
                     double dd = OptDouble(np0["delta_d_a_b"]) ?? 0.0;
                     double rem = OptDouble(np0["d_a_b"]) ?? 0.0;
-                    AddLine(T($"最拉近项「{Field(np0, "label")}」：分差 {dd:+0.00;-0.00}（仍落后 {rem:F2}）",
-                        $"Closest probe [{Field(np0, "label")}]: Δ{dd:+0.00;-0.00} (still -{rem:F2})"));
+                    AddLine(T($"最接近改选「{Field(np0, "label")}」（差距缩窄 {Math.Abs(dd):0.00}）",
+                        $"Closest factor [{Field(np0, "label")}] (gap narrowed {Math.Abs(dd):0.00})"));
                 }
             }
 
             if (lines.Count == 0) AddLine(Field(viewItem, "when_switch"));
             if (lines.Count == 0 && abl != null && Field(abl, "status") == "pending") AddLine(Field(abl, "summary"));
-            if (lines.Count == 0) AddLine(T($"目前没有已核验的改选 [{selName}] 条件。", $"No verified switch to [{selName}] available."));
+            if (lines.Count == 0) AddLine(T($"目前没有会改选 [{selName}] 的明确条件。", $"No verified switch condition to [{selName}]."));
         }
 
         foreach (string ln in lines)
-            vb.AddChild(MakeDynLabel("• " + ln, Cream, SubFs, bold: false, wrap: true));
+            vb.AddChild(MakeDynLabel(ln, Cream, SubFs, bold: false, wrap: true));
 
         _flipHost.AddChild(card);
     }
@@ -651,7 +669,7 @@ public sealed partial class LensHud
     {
         if (string.IsNullOrWhiteSpace(primary) && string.IsNullOrWhiteSpace(secondary)) return;
         _insightHost.Visible = true;
-        PanelContainer card = MakeDynCard(CardAltBg, new Color(accent, 0.52f), leftAccentW: 3, padH: 8f, padV: 5f);
+        PanelContainer card = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 5f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 3);
         card.AddChild(vb);
@@ -681,10 +699,10 @@ public sealed partial class LensHud
             {
                 (badge, accent) = vk switch
                 {
-                    "flipped_single" => (T("单条件换选", "Single Flip"), Cyan),
-                    "flipped_combo" => (T("组合换选", "Combo Flip"), Gold),
-                    "no_flip_observed" or "locked_strong" => (T("已测点未改选", "No flip observed"), Mid),
-                    _ => (T("消融实测", "Ablation"), Cyan),
+                    "flipped_single" => (T("单条件改选", "Single Flip"), Cyan),
+                    "flipped_combo" => (T("组合改选", "Combo Flip"), Gold),
+                    "no_flip_observed" or "locked_strong" => (T("暂无改选条件", "No flip observed"), Mid),
+                    _ => (T("换选条件", "Switch Check"), Cyan),
                 };
                 if (abl["bullets"] is JsonArray arr && arr.Count > 0)
                 {
@@ -702,13 +720,13 @@ public sealed partial class LensHud
             }
             else if (st == "unavailable")
             {
-                badge = T("证据不足", "Insufficient evidence");
+                badge = T("暂不可测", "Unavailable");
                 accent = Muted;
-                headline = string.IsNullOrWhiteSpace(sum) ? T("暂无可核验的改选条件。", "No verified probes available.") : sum;
+                headline = string.IsNullOrWhiteSpace(sum) ? T("暂无可验证的换选条件。", "No verified switch conditions.") : sum;
             }
             else if (st == "pending" && !string.IsNullOrWhiteSpace(sum))
             {
-                badge = T("消融中", "Running");
+                badge = T("分析中", "Checking");
                 accent = Muted;
                 headline = sum;
             }
@@ -725,9 +743,9 @@ public sealed partial class LensHud
         if (bullets.Count == 0 && string.IsNullOrWhiteSpace(headline)) return;
 
         _flipHost.Visible = true;
-        PanelContainer card = MakeDynCard(FlipBg, new Color(accent, 0.80f), leftAccentW: 3, padH: 8f, padV: 5f);
-        card.TooltipText = T("点击展开查看全部消融边界、单/双因子探针与中性对照实测。",
-            "Click to expand full ablation boundaries, probes, and neutral controls.");
+        PanelContainer card = MakeDynCard(FlipBg, new Color(accent, 0.45f), leftAccentW: 2, padH: 8f, padV: 5f);
+        card.TooltipText = T("点击展开查看全部换选条件与详细分析。",
+            "Click to expand full switch conditions and breakdown.");
         card.GuiInput += ev =>
         {
             if (_isRendering || _disposed) return;
@@ -750,7 +768,7 @@ public sealed partial class LensHud
 
         foreach (string b in bullets)
         {
-            vb.AddChild(MakeDynLabel("• " + b, Cream, SubFs, bold: false, wrap: true));
+            vb.AddChild(MakeDynLabel(b, Cream, SubFs, bold: false, wrap: true));
         }
 
         _flipHost.AddChild(card);
@@ -808,18 +826,18 @@ public sealed partial class LensHud
         string? active5dId = (canTarget5d && d5d != null) ? ResolveRadar5dTargetId(resp, d5d) : null;
         bool isRadarTarget = canTarget5d && string.Equals(eid, active5dId, StringComparison.Ordinal);
 
-        Color cardBorder = isRadarTarget ? new Color(Gold, 0.96f) : new Color(sevCol, 0.72f);
-        Color cardBg = isRadarTarget ? new Color(0.118f, 0.110f, 0.088f, 0.96f) : CardBg;
-        PanelContainer card = MakeDynCard(cardBg, cardBorder, leftAccentW: isRadarTarget ? 4 : 3, padH: 7f, padV: 5f);
+        Color cardBorder = isRadarTarget ? new Color(Gold, 0.72f) : SubtleBorder;
+        Color cardBg = isRadarTarget ? new Color(0.145f, 0.130f, 0.105f, 0.96f) : CardBg;
+        PanelContainer card = MakeDynCard(cardBg, cardBorder, leftAccentW: isRadarTarget ? 3 : 2, padH: 7f, padV: 5f);
         card.MouseFilter = Control.MouseFilterEnum.Stop;
         card.TooltipText = canTarget5d
             ? (isRadarTarget
-                ? T("当前已叠加此怪物五维达标线；再点或右键展开「遭遇体检」详情",
-                    "Currently overlaid on 5D radar; click again or right-click for Encounter Radar details")
-                : T("左键切换上方五维雷达的红线对比目标；右键展开「遭遇体检」详情",
-                    "Left-click to overlay this encounter on 5D radar; right-click for Encounter Radar details"))
-            : T("点击展开「遭遇体检」完整掉血/p90/三态药水对比表",
-                "Click to open Encounter Radar with p90 & 3-way potion breakdown");
+                ? T("当前已在上方战力表叠加此怪物参考线；再点或右键展开「怪物评估」详情",
+                    "Currently overlaid on Power Chart; click again or right-click for Fight details")
+                : T("左键切换上方战力表的怪物参考线；右键展开「怪物评估」详情",
+                    "Left-click to overlay this encounter on Power Chart; right-click for Fight details"))
+            : T("点击展开「怪物评估」完整掉血与喝药对比",
+                "Click to open Fight evaluation with potion comparison");
         card.GuiInput += ev =>
         {
             if (_isRendering || _disposed) return;
@@ -849,7 +867,7 @@ public sealed partial class LensHud
         r1.AddChild(MakeBadge(kindTag, sevCol));
         r1.AddChild(MakeDynLabel(name, Cream, SubFs, bold: true, wrap: true));
         if (isRadarTarget)
-            r1.AddChild(MakeBadge(T("● 对比", "● 5D"), Gold));
+            r1.AddChild(MakeBadge(T("对比中", "Active"), Gold));
         vb.AddChild(r1);
 
         // Line 2: Prominent Death% + Avg Loss + Pots (HFlowContainer -> NEVER overflows even at 1.3x scale!)
@@ -862,9 +880,9 @@ public sealed partial class LensHud
             r2.AddChild(MakeDynLabel(T($"{pots:F1}药", $"{pots:F1}p"), Cyan, SubFs, bold: true, wrap: false));
         vb.AddChild(r2);
 
-        // Line 3: Visual Risk Bar + p90 / 0-pot hint
+        // Line 3: Visual Risk Bar + bad-roll / no-pot hint
         float riskFrac = (float)Math.Clamp(pd * 1.4 + avgLoss / 85.0, 0.06, 1.0);
-        vb.AddChild(MakeMeterBar(riskFrac, sevCol, baseHeight: 5f));
+        vb.AddChild(MakeMeterBar(riskFrac, sevCol, baseHeight: 4f));
 
         string sub;
         if (hasPots && OptDouble(row["potion_save_death"]) is double sd && OptDouble(row["potion_save_hp"]) is double sh
@@ -872,11 +890,11 @@ public sealed partial class LensHud
         {
             double npd = OptDouble(row["nopot_p_death"]) ?? pd;
             double nsh = OptDouble(row["nopot_surv_mean_hp"]) ?? avgLoss;
-            sub = T($"空药带: 死{npd * 100:F0}%/-{nsh:F0}血", $"0-pot: {npd * 100:F0}%/-{nsh:F0}");
+            sub = T($"不用药：死 {npd * 100:F0}% / -{nsh:F0} 血", $"No pots: {npd * 100:F0}% / -{nsh:F0}");
         }
         else
         {
-            sub = T($"生还损血p90 -{p90Loss:F0}血 · 点开体检", $"p90 -{p90Loss:F0}HP · details");
+            sub = T($"坏局掉 -{p90Loss:F0} 血 · 点开详情", $"Bad roll -{p90Loss:F0} HP · details");
         }
         vb.AddChild(MakeDynLabel(sub, Muted, MicroFs, bold: false, wrap: true));
         return card;

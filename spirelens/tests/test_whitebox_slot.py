@@ -28,7 +28,12 @@ if str(SERVER_DIR) not in sys.path:
 from radar_dataset import _load_vocab_maps
 from radar_engine import IndependentRadarEngine
 from spirelens_server import OptionalPolicySlot, SpireLensRuntime
-from whitebox_slot import RELIC_EXCLUDED_SINGLEPLAYER_IDS, WhiteboxSlot3Manager, capture_single_forward
+from whitebox_slot import (
+    _SUBCLUSTER_KEY_TO_IDX,
+    RELIC_EXCLUDED_SINGLEPLAYER_IDS,
+    WhiteboxSlot3Manager,
+    capture_single_forward,
+)
 
 
 def _assert_public_wire(value) -> None:
@@ -663,6 +668,7 @@ class TestWhiteboxSlot3(unittest.TestCase):
                 if p_obj["key"] == "blindspot_guarded":
                     continue
                 bm_p = p_obj["bar_multipliers"]
+                scm_p = p_obj.get("subcluster_multipliers") or {}
                 self.assertEqual(bm_p["residual"], 1.0)
                 c_logits = {c["action_idx"]: c["logit"] for c in p_obj["candidates"]}
                 if top_ai in c_logits and second_ai in c_logits:
@@ -673,6 +679,12 @@ class TestWhiteboxSlot3(unittest.TestCase):
                         + bm_p["long_term_boss"] * (pa["long_term_boss"] - pb["long_term_boss"])
                         + 1.0 * (pa["residual"] - pb["residual"])
                     )
+                    for sk, sv in scm_p.items():
+                        sc_idx = _SUBCLUSTER_KEY_TO_IDX.get(sk)
+                        if sc_idx is not None:
+                            weighted_bar_delta += (float(sv) - 1.0) * (
+                                float(pa["sub_clusters"][sc_idx]) - float(pb["sub_clusters"][sc_idx])
+                            )
                     persona_logit_delta = c_logits[top_ai] - c_logits[second_ai]
                     self.assertLess(abs(weighted_bar_delta - persona_logit_delta), 1e-4)
 
@@ -2030,6 +2042,91 @@ class TestWhiteboxSlot3(unittest.TestCase):
             fired_ids = {x["concept_id"] for x in sae_v2["active_indicators"]}
             self.assertIn("act1_underdog_pressure", fired_ids)
             self.assertLessEqual(len(sae_v2["strip_badges"]), 2)
+
+    def test_t19_play_for_late_presets_and_offer_synergy(self) -> None:
+        """v4.7.0 Play-for-Late (战未来) subcluster-precise presets & pure 1+1>2 offer synergy matches."""
+        wb_dir = ROOT / "models" / "whitebox"
+        for role in ("IRONCLAD", "SILENT", "DEFECT", "REGENT", "NECROBINDER", "FOOL"):
+            preset_path = wb_dir / f"persona_presets_{role}.json"
+            self.assertTrue(preset_path.is_file(), f"Missing {preset_path}")
+            pj = json.loads(preset_path.read_text(encoding="utf-8"))
+            ps = pj["personas"]
+            self.assertEqual(ps["balanced_v22"]["label_zh"], "均衡推荐")
+            self.assertEqual(ps["cautious_survival"]["label_zh"], "保命优先")
+            late = ps["archetype_specialist"]
+            self.assertEqual(late["label_zh"], "战未来")
+            self.assertEqual(late["label_en"], "Play for Late")
+            bm = late["bar_multipliers"]
+            scm = late.get("subcluster_multipliers") or {}
+            self.assertEqual(bm["synergy_mech"], 1.0)
+            self.assertGreater(bm["long_term_boss"], 1.0)
+            self.assertLess(bm["short_term_risk"], 1.0)
+            self.assertEqual(bm["residual"], 1.0)
+            self.assertGreater(scm.get("syn_card_relic_resonance", 1.0), 1.0)
+
+        mgr = WhiteboxSlot3Manager(wb_dir)
+        wb_ok = {"active": True, "character": "IRONCLAD"}
+        state_exhaust = {
+            "character": "IRONCLAD",
+            "deck": [
+                ["STRIKE_IRONCLAD", 0, "", 4],
+                ["DEFEND_IRONCLAD", 0, "", 4],
+                ["DARK_EMBRACE", 0, "", 1],
+                ["BURNING_PACT", 0, "", 1],
+                ["TRUE_GRIT", 0, "", 2],
+            ],
+            "relics": [["BURNING_BLOOD", 0], ["CHARONS_ASHES", 0]],
+        }
+        cfs = [
+            {"edit_kind": "add_card", "card_id": "FEEL_NO_PAIN", "action_idx": 0},
+            {"edit_kind": "add_card", "card_id": "CORRUPTION", "action_idx": 1},
+            {"edit_kind": "add_card", "card_id": "IRON_WAVE", "action_idx": 2},
+        ]
+        t0 = time.perf_counter()
+        os_zh = mgr.compute_offer_synergy_matches(
+            char_name="IRONCLAD",
+            state=state_exhaust,
+            whitebox_out=wb_ok,
+            cf_candidates=cfs,
+            radar_eng=None,
+            lang="zh",
+        )
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        os_en = mgr.compute_offer_synergy_matches(
+            char_name="IRONCLAD",
+            state=state_exhaust,
+            whitebox_out=wb_ok,
+            cf_candidates=cfs,
+            radar_eng=None,
+            lang="en",
+        )
+        self.assertIsNotNone(os_zh)
+        self.assertIsNotNone(os_en)
+        _assert_public_wire(os_zh)
+        _assert_public_wire(os_en)
+        self.assertFalse(os_zh["affects_gameplay"])
+        self.assertTrue(os_zh["available"])
+        self.assertEqual(os_zh["character"], "IRONCLAD")
+        self.assertEqual(set(os_zh["by_action"].keys()), set(os_en["by_action"].keys()))
+        self.assertGreater(len(os_zh["by_action"]), 0, "Expected at least one 1+1>2 match on exhaust offers")
+        for ai_k, item_zh in os_zh["by_action"].items():
+            item_en = os_en["by_action"][ai_k]
+            self.assertEqual(item_zh["total_lift"], item_en["total_lift"])
+            self.assertTrue(item_zh["summary"].startswith("1+1>2 配合："))
+            self.assertTrue(item_en["summary"].startswith("1+1>2 with: "))
+        # Warm latency check (< 1.0 ms)
+        t1 = time.perf_counter()
+        for _ in range(50):
+            mgr.compute_offer_synergy_matches(
+                char_name="IRONCLAD",
+                state=state_exhaust,
+                whitebox_out=wb_ok,
+                cf_candidates=cfs,
+                radar_eng=None,
+                lang="zh",
+            )
+        warm_ms = (time.perf_counter() - t1) * 1000.0 / 50.0
+        self.assertLess(warm_ms, 1.0, f"compute_offer_synergy_matches too slow: {warm_ms:.3f} ms (cold={elapsed_ms:.2f} ms)")
 
 
 if __name__ == "__main__":

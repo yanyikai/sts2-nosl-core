@@ -122,8 +122,8 @@ public sealed partial class LensHud
         _wishHit.Visible = hits.Count > 0 && _cfg.WishView == 0;
         if (_wishHit.Visible)
         {
-            _wishHit.Text = T("★ 心愿命中 · ", "★ Wish Hit · ") + string.Join("  ·  ", hits);
-            _wishHit.TooltipText = T("点击打开「心愿·牌组」管理本局关注。", "Click to manage run wishlist.");
+            _wishHit.Text = T("心愿命中 · ", "Wish Hit · ") + string.Join("  ·  ", hits);
+            _wishHit.TooltipText = T("点击打开「战力表·心愿」管理本局关注。", "Click to manage run wishlist.");
         }
     }
 
@@ -132,7 +132,7 @@ public sealed partial class LensHud
         JsonObject capturedReply = resp;
         var offered = WishOffers(resp).ToLookup(o => o.Key, o => o.Note);
 
-        PanelContainer card = MakeDynCard(CardBg, new Color(Gold, 0.58f), leftAccentW: 3, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 5);
         card.AddChild(vb);
@@ -140,7 +140,7 @@ public sealed partial class LensHud
         HBoxContainer hdr = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         hdr.AddThemeConstantOverride("separation", 5);
         vb.AddChild(hdr);
-        hdr.AddChild(MakeDynLabel(T($"★ 本局心愿单（已关注 {_wishPins.Count}/3）", $"★ Run Wishlist ({_wishPins.Count}/3)"), Gold, BodyFs, bold: true, wrap: true));
+        hdr.AddChild(MakeDynLabel(T($"本局心愿单（已关注 {_wishPins.Count}/3）", $"Run Wishlist ({_wishPins.Count}/3)"), Gold, BodyFs, bold: true, wrap: true));
         if (_wishPins.Count > 0)
         {
             Button clearBtn = MakeDynActionButton(T("清空", "Clear"), Muted, GoldDim);
@@ -160,7 +160,7 @@ public sealed partial class LensHud
             {
                 bool hit = offered.Contains(pin.Key);
                 Color col = hit ? Cyan : Gold;
-                PanelContainer pRow = MakeDynCard(hit ? FlipBg : CardAltBg, new Color(col, 0.65f), leftAccentW: 3, padH: 6f, padV: 4f, radius: 4);
+                PanelContainer pRow = MakeDynCard(hit ? FlipBg : CardAltBg, hit ? new Color(Cyan, 0.55f) : SubtleBorder, leftAccentW: 2, padH: 6f, padV: 4f, radius: 4);
                 HBoxContainer ph = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
                 ph.AddThemeConstantOverride("separation", 5);
                 pRow.AddChild(ph);
@@ -170,11 +170,11 @@ public sealed partial class LensHud
                 if (hit)
                 {
                     string note = string.Join("/", offered[pin.Key].Distinct().Where(s => !string.IsNullOrWhiteSpace(s)));
-                    ph.AddChild(MakeBadge(note.Length > 0 ? $"✓ {note}" : T("✓ 命中", "✓ Hit"), Cyan));
+                    ph.AddChild(MakeBadge(note.Length > 0 ? note : T("命中", "Hit"), Cyan));
                 }
 
                 WishKey keyToRemove = pin.Key;
-                Button unpinBtn = MakeDynActionButton("✕", Muted, GoldDim);
+                Button unpinBtn = MakeDynActionButton(T("移出", "Del"), Muted, GoldDim);
                 unpinBtn.TooltipText = T("取消关注", "Unpin");
                 unpinBtn.Pressed += () =>
                 {
@@ -188,15 +188,9 @@ public sealed partial class LensHud
         }
         else
         {
-            vb.AddChild(MakeDynLabel(T("点下方候选「+关注」，奖励/商店/火堆刷到时自动高亮提醒。",
-                "Pin up to 3 candidates below to get automatic hit banners in rewards/shops/rests."),
+            vb.AddChild(MakeDynLabel(T("点下方候选「+关注」，选牌/商店/火堆刷到时自动提醒。",
+                "Pin up to 3 candidates below for hit alerts in rewards, shops, and rests."),
                 Muted, MicroFs, bold: false, wrap: true));
-        }
-
-        // Candidate Recommendations: Slot-3 Archetype Eval + Relic Resonance + Weight-Intrinsic Synergy Puzzle (T15/W2-02) + Top-3 Add / Upgrade / Remove
-        if (BuildWhiteboxArchetypePanel(resp, allowPinButtons: true) is PanelContainer archCard)
-        {
-            vb.AddChild(archCard);
         }
 
         var wishlist = resp["wishlist"] as JsonObject;
@@ -205,14 +199,14 @@ public sealed partial class LensHud
             if (wishlist["whitebox_puzzle"] is JsonObject wbPuzzle && OptBool(wbPuzzle["available"]))
             {
                 var puzRows = WishRows(wbPuzzle["items"]).Take(3).ToList();
-                PanelContainer puzBox = MakeDynCard(CardAltBg, new Color(MacroPurple, 0.55f), leftAccentW: 3, padH: 6f, padV: 5f, radius: 4);
+                PanelContainer puzBox = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 6f, padV: 5f, radius: 4);
                 VBoxContainer puzVb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
                 puzVb.AddThemeConstantOverride("separation", 4);
                 puzBox.AddChild(puzVb);
 
                 puzVb.AddChild(MakeDynLabel(
-                    T("◈ 权重内禀协同拼图（Slot 3 · 边际抓牌抬升）", "◈ Weight Synergy Puzzle (Slot 3 · Causal Pick Lift)"),
-                    MacroPurple, MicroFs, bold: true, wrap: true));
+                    T("最值得抓的 1+1>2 配合牌", "Best 1+1>2 Synergy Cards"),
+                    Gold, MicroFs, bold: true, wrap: true));
 
                 if (puzRows.Count > 0)
                 {
@@ -238,17 +232,17 @@ public sealed partial class LensHud
                         row.AddThemeConstantOverride("separation", 5);
                         itemBox.AddChild(row);
 
-                        row.AddChild(MakeBadge(T("拼", "Syn"), MacroPurple));
+                        row.AddChild(MakeBadge("1+1>2", Gold));
                         row.AddChild(MakeDynLabel(name, pinned ? Gold : Cream, SubFs, bold: pinned, wrap: true));
                         if (coldUnlock)
-                            row.AddChild(MakeBadge(T("破冷门", "Unlock"), Cyan));
-                        row.AddChild(MakeDynLabel($"+{lift:0.00}", MacroPurple, MicroFs, bold: true, wrap: false));
+                            row.AddChild(MakeBadge(T("配合质变", "Combo"), Cyan));
+                        row.AddChild(MakeDynLabel($"+{lift:0.00}", Gold, MicroFs, bold: true, wrap: false));
 
                         WishItem wItem = new WishItem(key, name);
                         Button pinBtn = MakeDynActionButton(
-                            pinned ? T("★已关", "★On") : T("☆关注", "+Pin"),
+                            pinned ? T("已关注", "Pinned") : T("+关注", "+Pin"),
                             pinned ? Gold : Cream,
-                            pinned ? Gold : MacroPurple,
+                            pinned ? Gold : GoldDim,
                             disabled: !pinned && full
                         );
                         pinBtn.Pressed += () =>
@@ -279,7 +273,7 @@ public sealed partial class LensHud
                             if (rTagFlow.GetChildCount() > 0)
                                 itemBox.AddChild(rTagFlow);
                         }
-                        itemBox.AddChild(MakeMeterBar((float)Math.Clamp(lift / maxLift, 0.08, 1.0), MacroPurple, baseHeight: 4f));
+                        itemBox.AddChild(MakeMeterBar((float)Math.Clamp(lift / maxLift, 0.08, 1.0), Gold, baseHeight: 4f));
                     }
                 }
                 else
@@ -296,13 +290,13 @@ public sealed partial class LensHud
             if (wbRelicEval != null && OptBool(wbRelicEval["available"])
                 && wbRelicEval["wishlist_relics"] is JsonArray wRelics && wRelics.Count > 0)
             {
-                PanelContainer relBox = MakeDynCard(CardAltBg, new Color(Gold, 0.55f), leftAccentW: 3, padH: 6f, padV: 5f, radius: 4);
+                PanelContainer relBox = MakeDynCard(CardAltBg, SubtleBorder, leftAccentW: 2, padH: 6f, padV: 5f, radius: 4);
                 VBoxContainer relVb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
                 relVb.AddThemeConstantOverride("separation", 4);
                 relBox.AddChild(relVb);
 
                 relVb.AddChild(MakeDynLabel(
-                    T("◈ 契合遗物共振榜（Slot 3 · 按获取来源标注）", "◈ Resonant Relics to Watch (Slot 3 · Source Tagged)"),
+                    T("最配合当前卡组的遗物", "Best Synergy Relics"),
                     Gold, MicroFs, bold: true, wrap: true));
 
                 foreach (JsonObject wr in wRelics.OfType<JsonObject>().Take(3))
@@ -336,8 +330,8 @@ public sealed partial class LensHud
 
             var groups = new (string field, string kind, string titleZh, string titleEn)[]
             {
-                ("top_add", "add_card", "最值得找（抓取收益）", "Top Cards to Find"),
-                ("top_upgrade", "upgrade_card", "最值得敲（升级收益）", "Top Upgrades"),
+                ("top_add", "add_card", "最值得抓（减损收益）", "Top Cards to Draft"),
+                ("top_upgrade", "upgrade_card", "最值得锻造（升级收益）", "Top Upgrades"),
                 ("top_remove", "remove_card", "最值得删（精简收益）", "Top Removals"),
             };
 
@@ -376,9 +370,9 @@ public sealed partial class LensHud
 
                     WishItem wItem = new WishItem(key, name);
                     Button pinBtn = MakeDynActionButton(
-                        pinned ? T("★已关", "★On") : T("☆关注", "+Pin"),
+                        pinned ? T("已关注", "Pinned") : T("+关注", "+Pin"),
                         pinned ? Gold : Cream,
-                        pinned ? Gold : kindCol,
+                        pinned ? Gold : GoldDim,
                         disabled: !pinned && full
                     );
                     pinBtn.Pressed += () =>

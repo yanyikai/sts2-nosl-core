@@ -105,16 +105,16 @@ public sealed partial class LensHud
     {
         Button btn = new Button
         {
-            Text = T("详情▾", "More▾"),
+            Text = T("详情", "More"),
             FocusMode = Control.FocusModeEnum.None,
         };
         RegFont(btn, SubFs, bold: true);
-        RegMinSize(btn, 62f, 26f);
+        RegMinSize(btn, 52f, 26f);
 
         normalBox = new StyleBoxFlat
         {
-            BgColor = new Color(Gold, 0.94f),
-            BorderColor = Gold,
+            BgColor = new Color(Gold, 0.18f),
+            BorderColor = new Color(Gold, 0.52f),
         };
         normalBox.SetBorderWidthAll(1);
         normalBox.SetCornerRadiusAll((int)(5 * _scale));
@@ -123,8 +123,8 @@ public sealed partial class LensHud
         _padRegs.Add(new PadReg(normalBox, 7f, 2f, 5));
 
         hoverBox = (StyleBoxFlat)normalBox.Duplicate();
-        hoverBox.BgColor = new Color(0.98f, 0.83f, 0.50f, 0.98f);
-        hoverBox.BorderColor = Cream;
+        hoverBox.BgColor = new Color(Gold, 0.28f);
+        hoverBox.BorderColor = Gold;
         _padRegs.Add(new PadReg(hoverBox, 7f, 2f, 5));
 
         btn.AddThemeStyleboxOverride("normal", normalBox);
@@ -155,9 +155,9 @@ public sealed partial class LensHud
 
         styleBox = new StyleBoxFlat
         {
-            BgColor = new Color(0.082f, 0.098f, 0.130f, 0.96f),
-            BorderColor = new Color(borderAccent, 0.65f),
-            BorderWidthLeft = 3,
+            BgColor = CardBg,
+            BorderColor = new Color(borderAccent, 0.45f),
+            BorderWidthLeft = 2,
             BorderWidthTop = 1,
             BorderWidthRight = 1,
             BorderWidthBottom = 1,
@@ -168,8 +168,8 @@ public sealed partial class LensHud
         _padRegs.Add(new PadReg(styleBox, 9f, 5f, 6));
 
         StyleBoxFlat hov = (StyleBoxFlat)styleBox.Duplicate();
-        hov.BgColor = new Color(0.13f, 0.15f, 0.20f, 0.98f);
-        hov.BorderColor = Gold;
+        hov.BgColor = CardAltBg;
+        hov.BorderColor = new Color(Gold, 0.65f);
         _padRegs.Add(new PadReg(hov, 9f, 5f, 6));
 
         btn.AddThemeStyleboxOverride("normal", styleBox);
@@ -197,8 +197,8 @@ public sealed partial class LensHud
 
         StyleBoxFlat normal = new StyleBoxFlat
         {
-            BgColor = new Color(0.14f, 0.13f, 0.11f, 0.92f),
-            BorderColor = new Color(GoldDim, 0.74f),
+            BgColor = CardBg,
+            BorderColor = SubtleBorder,
         };
         normal.SetBorderWidthAll(1);
         normal.SetCornerRadiusAll((int)(5 * _scale));
@@ -207,8 +207,8 @@ public sealed partial class LensHud
         _padRegs.Add(new PadReg(normal, 6f, 2f, 5));
 
         StyleBoxFlat hover = (StyleBoxFlat)normal.Duplicate();
-        hover.BgColor = new Color(0.22f, 0.19f, 0.13f, 0.96f);
-        hover.BorderColor = Gold;
+        hover.BgColor = CardAltBg;
+        hover.BorderColor = new Color(Gold, 0.45f);
         _padRegs.Add(new PadReg(hover, 6f, 2f, 5));
 
         btn.AddThemeStyleboxOverride("normal", normal);
@@ -230,8 +230,8 @@ public sealed partial class LensHud
 
         normalBox = new StyleBoxFlat
         {
-            BgColor = new Color(0.080f, 0.090f, 0.118f, 0.94f),
-            BorderColor = new Color(GoldDim, 0.45f),
+            BgColor = TileBg,
+            BorderColor = SubtleBorder,
         };
         normalBox.SetBorderWidthAll(1);
         normalBox.SetCornerRadiusAll((int)(5 * _scale));
@@ -240,8 +240,8 @@ public sealed partial class LensHud
         _padRegs.Add(new PadReg(normalBox, 6f, 3f, 5));
 
         StyleBoxFlat hov = (StyleBoxFlat)normalBox.Duplicate();
-        hov.BgColor = new Color(0.16f, 0.14f, 0.10f, 0.96f);
-        hov.BorderColor = Gold;
+        hov.BgColor = CardAltBg;
+        hov.BorderColor = new Color(Gold, 0.48f);
         _padRegs.Add(new PadReg(hov, 6f, 3f, 5));
 
         btn.AddThemeStyleboxOverride("normal", normalBox);
@@ -340,10 +340,9 @@ public sealed partial class LensHud
         lbl.AddThemeColorOverride("font_color", fg);
         StyleBoxFlat sb = new StyleBoxFlat
         {
-            BgColor = bg ?? new Color(fg.R * 0.25f, fg.G * 0.25f, fg.B * 0.25f, 0.88f),
-            BorderColor = new Color(fg, 0.55f),
+            BgColor = bg ?? new Color(fg.R, fg.G, fg.B, 0.14f),
         };
-        sb.SetBorderWidthAll(1);
+        sb.SetBorderWidthAll(0);
         sb.SetCornerRadiusAll((int)(4 * _scale));
         sb.ContentMarginLeft = sb.ContentMarginRight = 5f * _scale;
         sb.ContentMarginTop = sb.ContentMarginBottom = 1f * _scale;
@@ -435,7 +434,7 @@ public sealed partial class LensHud
 
     private PanelContainer MakeKpiTile(string label, string value, Color valColor, string? sub = null, Color? subColor = null, Color? accent = null)
     {
-        Color border = accent ?? new Color(valColor, 0.45f);
+        Color border = accent ?? SubtleBorder;
         PanelContainer tile = MakeDynCard(TileBg, border, leftAccentW: 1, padH: 5f, padV: 4f, radius: 5);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", (int)(1 * _scale));
@@ -487,16 +486,16 @@ public sealed partial class LensHud
         btn.AddThemeColorOverride("font_disabled_color", new Color(Muted, 0.50f));
         StyleBoxFlat norm = new StyleBoxFlat
         {
-            BgColor = new Color(0.13f, 0.14f, 0.18f, 0.94f),
-            BorderColor = new Color(border, 0.60f),
+            BgColor = CardBg,
+            BorderColor = new Color(border, 0.42f),
         };
         norm.SetBorderWidthAll(1);
         norm.SetCornerRadiusAll((int)(4 * _scale));
         norm.ContentMarginLeft = norm.ContentMarginRight = 6f * _scale;
         norm.ContentMarginTop = norm.ContentMarginBottom = 2f * _scale;
         StyleBoxFlat hov = (StyleBoxFlat)norm.Duplicate();
-        hov.BgColor = new Color(0.20f, 0.19f, 0.14f, 0.98f);
-        hov.BorderColor = Gold;
+        hov.BgColor = CardAltBg;
+        hov.BorderColor = new Color(Gold, 0.72f);
         btn.AddThemeStyleboxOverride("normal", norm);
         btn.AddThemeStyleboxOverride("hover", hov);
         btn.AddThemeStyleboxOverride("pressed", hov);
@@ -506,11 +505,11 @@ public sealed partial class LensHud
 
     private void StyleScrollContainer(ScrollContainer sc)
     {
-        StyleBoxFlat grabber = new StyleBoxFlat { BgColor = new Color(GoldDim, 0.72f) };
+        StyleBoxFlat grabber = new StyleBoxFlat { BgColor = new Color(GoldDim, 0.58f) };
         grabber.SetCornerRadiusAll(3);
-        StyleBoxFlat grabberHov = new StyleBoxFlat { BgColor = new Color(Gold, 0.90f) };
+        StyleBoxFlat grabberHov = new StyleBoxFlat { BgColor = new Color(Gold, 0.80f) };
         grabberHov.SetCornerRadiusAll(3);
-        StyleBoxFlat track = new StyleBoxFlat { BgColor = new Color(0.05f, 0.06f, 0.08f, 0.60f) };
+        StyleBoxFlat track = new StyleBoxFlat { BgColor = new Color(0.08f, 0.075f, 0.068f, 0.55f) };
         track.SetCornerRadiusAll(3);
 
         VScrollBar vbar = sc.GetVScrollBar();

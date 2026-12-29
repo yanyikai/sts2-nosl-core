@@ -18,7 +18,7 @@ public sealed partial class LensHud
                 if (OptInt(action?["action_idx"]) != top) continue;
                 string name = _lastLocalLabels != null && top < _lastLocalLabels.Count
                     ? _lastLocalLabels[top] : Field(action, "label");
-                title = T($"本地首选 · {name}", $"Local pick · {name}");
+                title = T($"推荐 · {name}", $"Pick · {name}");
                 break;
             }
         }
@@ -86,7 +86,7 @@ public sealed partial class LensHud
         bool isDouble = branch["double_boss_pass_at_door_hp"] != null;
 
         Color accent = wipe >= 0.20 ? Bad : (wipe >= 0.08 ? Mid : Good);
-        PanelContainer card = MakeDynCard(CardBg, new Color(accent, 0.72f), leftAccentW: 3, padH: 8f, padV: 5f);
+        PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 2, padH: 8f, padV: 5f);
         card.MouseFilter = Control.MouseFilterEnum.Stop;
         card.GuiInput += ev =>
         {
@@ -158,8 +158,8 @@ public sealed partial class LensHud
             int left = OptInt(topB["gold_left"]) ?? 0;
             double dr = OptDouble(topB["sum_delta_risk"]) ?? 0.0;
             string head = names.Count > 0
-                ? T($"最优购物篮：{string.Join(" + ", names)}（{price}G，余 {left}G，风险分 {dr:+0.0;-0.0;0.0}）",
-                    $"Top Basket: {string.Join(" + ", names)} ({price}G, {left}G left, Δ{dr:+0.0;-0.0;0.0})")
+                ? T($"预算内推荐买法：{string.Join(" + ", names)}（{price}G，余 {left}G，本幕战损 {dr:+0.0;-0.0;0.0}）",
+                    $"Best Buys: {string.Join(" + ", names)} ({price}G, {left}G left, Δ{dr:+0.0;-0.0;0.0})")
                 : "";
             string pSum = Field(shop["price_thresholds"], "summary");
             RenderInsightCard(head, pSum, Gold);
@@ -184,9 +184,9 @@ public sealed partial class LensHud
         {
             string smithPart = "";
             if (rest["top_smith"] is JsonArray sms && sms.Count > 0 && sms[0] is JsonObject s0)
-                smithPart = T($"  |  最强敲牌 {Field(s0, "display_name")}（Δ{OptDouble(s0["delta_act_risk"]) ?? 0:+0.0;-0.0;0.0}）",
+                smithPart = T($"  |  最值得锻造 {Field(s0, "display_name")}（战损 {OptDouble(s0["delta_act_risk"]) ?? 0:+0.0;-0.0;0.0}）",
                     $"  |  Top Smith {Field(s0, "display_name")} (Δ{OptDouble(s0["delta_act_risk"]) ?? 0:+0.0;-0.0;0.0})");
-            sub = T($"回血 Δ风险分 {hdr:+0.0;-0.0;0.0}{smithPart}", $"Rest ΔRisk {hdr:+0.0;-0.0;0.0}{smithPart}");
+            sub = T($"休息回血 战损 {hdr:+0.0;-0.0;0.0}{smithPart}", $"Rest ΔLoss {hdr:+0.0;-0.0;0.0}{smithPart}");
         }
         RenderInsightCard(verdict, sub, rec == "rest" ? Mid : Good);
     }
@@ -196,8 +196,8 @@ public sealed partial class LensHud
         string? s1 = (dev["stage1_bullets"] is JsonArray a1 && a1.Count > 0) ? a1[0]?.GetValue<string>() : null;
         string? rn = Field(dev, "reachability_note");
         string? s2 = (dev["stage2_bullets"] is JsonArray a2 && a2.Count > 0) ? a2[0]?.GetValue<string>() : null;
-        string headline = !string.IsNullOrWhiteSpace(s1) ? $"① {s1}" : Field(dev, "display_name");
-        string second = !string.IsNullOrWhiteSpace(s2) ? $"② {s2}" : (rn ?? "");
-        RenderInsightCard(headline, second, MacroPurple);
+        string headline = !string.IsNullOrWhiteSpace(s1) ? T("眼前：", "Now: ") + s1 : Field(dev, "display_name");
+        string second = !string.IsNullOrWhiteSpace(s2) ? T("后续：", "Later: ") + s2 : (rn ?? "");
+        RenderInsightCard(headline, second, Gold);
     }
 }

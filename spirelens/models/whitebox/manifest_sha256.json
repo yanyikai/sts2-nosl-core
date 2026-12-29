@@ -4,7 +4,7 @@
   "contains_third_party_spirenet_weights": false,
   "affects_gameplay": false,
   "total_asset_files": 54,
-  "total_bundle_bytes": 8542089,
+  "total_bundle_bytes": 8544177,
   "max_bundle_bytes_cap": 15728640,
   "by_role": {
     "IRONCLAD": {
@@ -158,8 +158,8 @@
     "persona_presets_IRONCLAD.json": {
       "role": "IRONCLAD",
       "component": "persona_presets",
-      "bytes": 7911,
-      "sha256": "a68320bb42f1ed649943d2b566f5c4b027246d4ff0d80c83d4677bbdcb3fce01"
+      "bytes": 8260,
+      "sha256": "c7fe90c0370ef38fb741a03b59546846f7accbde7c4c89560ac3218128ded474"
     },
     "synergy_causal_SILENT.npz": {
       "role": "SILENT",
@@ -212,8 +212,8 @@
     "persona_presets_SILENT.json": {
       "role": "SILENT",
       "component": "persona_presets",
-      "bytes": 7901,
-      "sha256": "b58cd61bb4856d9b6d4d7d46a773352abde644da8929243b49b55e1133244ef6"
+      "bytes": 8245,
+      "sha256": "e0bac89d55fbe01068042d26d280a47d7e35d0660900369e2b2cc31f5c4f09b9"
     },
     "synergy_causal_DEFECT.npz": {
       "role": "DEFECT",
@@ -266,8 +266,8 @@
     "persona_presets_DEFECT.json": {
       "role": "DEFECT",
       "component": "persona_presets",
-      "bytes": 7914,
-      "sha256": "4da45bb29e53f92688ca178b456987a6783e13c280b532c6cf65924632916789"
+      "bytes": 8258,
+      "sha256": "5ac63d19c4b89486f48016dcbf328e9b971899e70a82236c3088006668f01495"
     },
     "synergy_causal_REGENT.npz": {
       "role": "REGENT",
@@ -320,8 +320,8 @@
     "persona_presets_REGENT.json": {
       "role": "REGENT",
       "component": "persona_presets",
-      "bytes": 7914,
-      "sha256": "c10d0c55a41d136e3f078943bf7a65793ccb5b42d67b700874f6937f1283e7d3"
+      "bytes": 8262,
+      "sha256": "cda1c719ae601a20106128aa113db8cebc64a402c71c680b43f4b1224c817774"
     },
     "synergy_causal_NECROBINDER.npz": {
       "role": "NECROBINDER",
@@ -374,8 +374,8 @@
     "persona_presets_NECROBINDER.json": {
       "role": "NECROBINDER",
       "component": "persona_presets",
-      "bytes": 7914,
-      "sha256": "094f978f1a30222bb6638d1cb4d7223dfe3ced093c26be02538d865fe2999160"
+      "bytes": 8267,
+      "sha256": "663f9c3d8641a1f9ec149685b7baa104fc1be4a45d176756a9a6fcc5a37b1d77"
     },
     "synergy_causal_FOOL.npz": {
       "role": "FOOL",
@@ -428,8 +428,8 @@
     "persona_presets_FOOL.json": {
       "role": "FOOL",
       "component": "persona_presets",
-      "bytes": 7911,
-      "sha256": "6ab3347852306fddb364c999177b00d33f2d84dc22586a1de9ee30951cc3918a"
+      "bytes": 8261,
+      "sha256": "e0fb12f5b0c934b8dd03b6dd7fbea8474cd67416220b971f77d2a65cf6cbcb9c"
     }
   }
 }

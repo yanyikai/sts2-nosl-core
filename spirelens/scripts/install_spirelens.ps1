@@ -33,7 +33,7 @@ if (-not [string]::IsNullOrWhiteSpace($PayloadDir)) {
 }
 
 $srcStartPs1 = Join-Path $srcModDir "server\start_server.ps1"
-$newVersion = "4.6.1"
+$newVersion = "4.7.0"
 $srcManifestPath = Join-Path $srcModDir "SpireLens.json"
 if (Test-Path -LiteralPath $srcManifestPath) {
     try {

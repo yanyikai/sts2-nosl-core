@@ -23,17 +23,17 @@ internal static class RadarPentagonBuilder
         public bool Compact = true;
     }
 
-    private static readonly Color GridRingCol = new Color(0.74f, 0.73f, 0.70f, 0.20f);
-    private static readonly Color GridOuterCol = new Color(0.92f, 0.76f, 0.44f, 0.36f);
-    private static readonly Color AxisCol = new Color(0.74f, 0.73f, 0.70f, 0.22f);
-    private static readonly Color RedFillCol = new Color(0.96f, 0.36f, 0.32f, 0.14f);
-    private static readonly Color RedStrokeCol = new Color(0.96f, 0.44f, 0.38f, 0.88f);
-    private static readonly Color CyanFillCol = new Color(0.46f, 0.86f, 0.98f, 0.14f);
-    private static readonly Color CyanStrokeCol = new Color(0.46f, 0.86f, 0.98f, 0.96f);
-    private static readonly Color CreamCol = new Color(0.97f, 0.94f, 0.87f, 0.96f);
-    private static readonly Color GoodCol = new Color(0.46f, 0.88f, 0.54f, 0.96f);
-    private static readonly Color BadCol = new Color(0.96f, 0.44f, 0.38f, 0.98f);
-    private static readonly Color MidCol = new Color(0.98f, 0.80f, 0.36f, 0.96f);
+    private static readonly Color GridRingCol = new Color(0.808f, 0.714f, 0.541f, 0.14f);
+    private static readonly Color GridOuterCol = new Color(0.800f, 0.659f, 0.424f, 0.30f);
+    private static readonly Color AxisCol = new Color(0.808f, 0.714f, 0.541f, 0.16f);
+    private static readonly Color RedFillCol = new Color(0.769f, 0.357f, 0.314f, 0.12f);
+    private static readonly Color RedStrokeCol = new Color(0.769f, 0.357f, 0.314f, 0.80f);
+    private static readonly Color CyanFillCol = new Color(0.494f, 0.592f, 0.671f, 0.18f);
+    private static readonly Color CyanStrokeCol = new Color(0.494f, 0.592f, 0.671f, 0.92f);
+    private static readonly Color CreamCol = new Color(0.925f, 0.902f, 0.855f, 0.92f);
+    private static readonly Color GoodCol = new Color(0.424f, 0.639f, 0.471f, 0.94f);
+    private static readonly Color BadCol = new Color(0.769f, 0.357f, 0.314f, 0.94f);
+    private static readonly Color MidCol = new Color(0.776f, 0.647f, 0.361f, 0.94f);
 
     public static Control Build(Spec spec)
     {
@@ -71,12 +71,18 @@ internal static class RadarPentagonBuilder
             AddSegment(root, center, outerPts[i], AxisCol, 0.9f * sc);
         }
 
-        // 3. Layer 2 (Bottom data layer): Red monster threshold polygon
+        // 3. Layer 2 (Bottom data layer): Restrained terracotta dashed monster threshold polygon
         if (spec.TargetThresholds != null && spec.TargetThresholds.Length == 5)
         {
             Vector2[] thrPts = ComputeScorePentagon(center, radius, spec.TargetThresholds);
             AddFilledPolygon(root, thrPts, RedFillCol);
-            AddClosedLine(root, thrPts, RedStrokeCol, (spec.Compact ? 1.7f : 2.1f) * sc);
+            AddDashedClosedLine(
+                root,
+                thrPts,
+                RedStrokeCol,
+                (spec.Compact ? 1.5f : 1.8f) * sc,
+                dashLen: (spec.Compact ? 4.0f : 5.2f) * sc,
+                gapLen: (spec.Compact ? 2.6f : 3.2f) * sc);
         }
 
         // 4. Layer 1 (Primary): Character-accent deck polygon

@@ -27,26 +27,27 @@ public sealed partial class LensHud : IDisposable
     private const int SubFs = 13;
     private const int MicroFs = 12;
 
-    // High-Contrast Native STS2 Obsidian + Antique Gold Palette
-    private static readonly Color Gold = new Color(0.92f, 0.76f, 0.44f);
-    private static readonly Color GoldDim = new Color(0.62f, 0.50f, 0.30f);
-    private static readonly Color Cream = new Color(0.97f, 0.94f, 0.87f);
-    private static readonly Color Muted = new Color(0.74f, 0.73f, 0.70f);
-    private static readonly Color DarkInk = new Color(0.08f, 0.07f, 0.05f);
-    private static readonly Color Good = new Color(0.46f, 0.88f, 0.54f);
-    private static readonly Color Mid = new Color(0.98f, 0.80f, 0.36f);
-    private static readonly Color WarnOrange = new Color(0.98f, 0.58f, 0.32f);
-    private static readonly Color Bad = new Color(0.96f, 0.44f, 0.38f);
-    private static readonly Color Cyan = new Color(0.46f, 0.86f, 0.98f);
-    private static readonly Color MacroPurple = new Color(0.78f, 0.64f, 0.98f);
+    // Spire Slate (尖塔石板): restrained warm charcoal + antique gold + slate-blue palette
+    private static readonly Color Gold = new Color(0.800f, 0.659f, 0.424f);        // #CCA86C
+    private static readonly Color GoldDim = new Color(0.486f, 0.416f, 0.290f);     // #7C6A4A
+    private static readonly Color SubtleBorder = new Color(0.808f, 0.714f, 0.541f, 0.16f);
+    private static readonly Color Cream = new Color(0.925f, 0.902f, 0.855f);       // #ECE6DA
+    private static readonly Color Muted = new Color(0.612f, 0.580f, 0.525f);       // #9C9486
+    private static readonly Color DarkInk = new Color(0.078f, 0.075f, 0.067f);     // #141311
+    private static readonly Color Good = new Color(0.424f, 0.639f, 0.471f);        // #6CA378
+    private static readonly Color Mid = new Color(0.776f, 0.647f, 0.361f);         // #C6A55C
+    private static readonly Color WarnOrange = new Color(0.780f, 0.525f, 0.306f);  // #C7864E
+    private static readonly Color Bad = new Color(0.769f, 0.357f, 0.314f);         // #C45B50
+    private static readonly Color Cyan = new Color(0.494f, 0.592f, 0.671f);        // #7E97AB (slate-blue compare accent)
+    private static readonly Color MacroPurple = new Color(0.620f, 0.580f, 0.529f); // #9E9487 (warm stone accent)
 
-    private static readonly Color PanelBg = new Color(0.048f, 0.056f, 0.078f, 0.96f);
-    private static readonly Color CardBg = new Color(0.082f, 0.094f, 0.126f, 0.95f);
-    private static readonly Color CardAltBg = new Color(0.066f, 0.076f, 0.104f, 0.94f);
-    private static readonly Color TileBg = new Color(0.060f, 0.072f, 0.100f, 0.96f);
-    private static readonly Color TrackBg = new Color(0.14f, 0.16f, 0.21f, 0.90f);
-    private static readonly Color AlertBg = new Color(0.24f, 0.075f, 0.080f, 0.96f);
-    private static readonly Color FlipBg = new Color(0.065f, 0.125f, 0.155f, 0.95f);
+    private static readonly Color PanelBg = new Color(0.078f, 0.075f, 0.067f, 0.97f);   // #141311
+    private static readonly Color CardBg = new Color(0.118f, 0.110f, 0.098f, 0.96f);    // #1E1C19
+    private static readonly Color CardAltBg = new Color(0.145f, 0.133f, 0.118f, 0.95f); // #25221E
+    private static readonly Color TileBg = new Color(0.098f, 0.090f, 0.082f, 0.96f);    // #191715
+    private static readonly Color TrackBg = new Color(0.169f, 0.157f, 0.137f, 0.92f);   // #2B2823
+    private static readonly Color AlertBg = new Color(0.161f, 0.106f, 0.098f, 0.96f);   // #291B19
+    private static readonly Color FlipBg = new Color(0.110f, 0.125f, 0.141f, 0.95f);    // #1C2024
 
     private const int TabDecision = 0;
     private const int TabRadar = 1;
@@ -231,15 +232,15 @@ public sealed partial class LensHud : IDisposable
         StyleBoxFlat panelBox = new StyleBoxFlat
         {
             BgColor = PanelBg,
-            BorderColor = new Color(Gold, 0.90f),
-            ShadowColor = new Color(0f, 0f, 0f, 0.72f),
+            BorderColor = new Color(GoldDim, 0.55f),
+            ShadowColor = new Color(0f, 0f, 0f, 0.68f),
             ShadowSize = (int)(12 * _scale),
         };
-        panelBox.SetBorderWidthAll(2);
-        panelBox.SetCornerRadiusAll((int)(9 * _scale));
+        panelBox.SetBorderWidthAll(1);
+        panelBox.SetCornerRadiusAll((int)(8 * _scale));
         panelBox.ContentMarginLeft = panelBox.ContentMarginRight = 8f * _scale;
         panelBox.ContentMarginTop = panelBox.ContentMarginBottom = 7f * _scale;
-        _padRegs.Add(new PadReg(panelBox, 8f, 7f, 9));
+        _padRegs.Add(new PadReg(panelBox, 8f, 7f, 8));
         _panel.AddThemeStyleboxOverride("panel", panelBox);
         _layer.AddChild(_panel);
 
@@ -262,8 +263,8 @@ public sealed partial class LensHud : IDisposable
         };
         StyleBoxFlat hdrBox = new StyleBoxFlat
         {
-            BgColor = new Color(0.115f, 0.100f, 0.078f, 0.96f),
-            BorderColor = new Color(GoldDim, 0.80f),
+            BgColor = new Color(0.102f, 0.094f, 0.082f, 0.96f),
+            BorderColor = SubtleBorder,
             BorderWidthBottom = 1,
         };
         hdrBox.SetCornerRadiusAll((int)(6 * _scale));
@@ -300,7 +301,7 @@ public sealed partial class LensHud : IDisposable
         hdrRow.AddChild(_statusLbl);
 
         _highlightBtn = MakeHeaderButton(
-            _highlightsOn ? T("高✓", "G✓") : T("高✕", "G✕"),
+            _highlightsOn ? T("高亮开", "HL On") : T("高亮关", "HL Off"),
             T($"开关画面悬浮高亮 ({cfg.ToggleHighlightKey})", $"Toggle in-world overlays ({cfg.ToggleHighlightKey})"),
             _highlightsOn ? Gold : Muted
         );

@@ -14,12 +14,12 @@ public sealed partial class LensHud
 
     private static Color CharacterAccentColor(string ch) => (ch ?? "").ToUpperInvariant() switch
     {
-        "IRONCLAD" => new Color(0.91f, 0.40f, 0.28f),    // Crimson-Amber
-        "SILENT" => new Color(0.34f, 0.84f, 0.55f),      // Emerald
-        "DEFECT" => new Color(0.31f, 0.72f, 0.96f),      // Electric Blue
-        "NECROBINDER" => new Color(0.71f, 0.51f, 0.97f), // Soul Violet
-        "REGENT" => new Color(0.92f, 0.75f, 0.34f),      // Imperial Gold
-        "FOOL" => new Color(0.94f, 0.48f, 0.66f),        // Coral-Rose
+        "IRONCLAD" => new Color(0.78f, 0.46f, 0.36f),    // Muted Crimson-Ochre
+        "SILENT" => new Color(0.45f, 0.66f, 0.50f),      // Muted Sage
+        "DEFECT" => new Color(0.49f, 0.62f, 0.72f),      // Slate Blue
+        "NECROBINDER" => new Color(0.64f, 0.56f, 0.72f), // Muted Slate-Violet
+        "REGENT" => new Color(0.80f, 0.66f, 0.42f),      // Antique Gold
+        "FOOL" => new Color(0.78f, 0.54f, 0.58f),        // Dusty Rose
         _ => Gold,
     };
 
@@ -239,12 +239,12 @@ public sealed partial class LensHud
         var prevDiag = after5d?["diagnostics"] as JsonObject;
 
         _deckRadarHost.Visible = true;
-        Color cardBorder = after5d != null ? new Color(Cyan, 0.85f) : new Color(charCol, 0.72f);
-        PanelContainer card = MakeDynCard(CardBg, cardBorder, leftAccentW: 3, padH: 7f, padV: 5f);
+        Color cardBorder = after5d != null ? new Color(Cyan, 0.58f) : SubtleBorder;
+        PanelContainer card = MakeDynCard(CardBg, cardBorder, leftAccentW: after5d != null ? 2 : 1, padH: 7f, padV: 5f);
         card.MouseFilter = Control.MouseFilterEnum.Pass;
         card.TooltipText = T(
-            "点击展开「心愿·牌组」查看完整五维公式与全怪物门槛；点击下方「最危精英 / 本幕Boss」卡可切换红线对比目标。",
-            "Click to expand full 5D breakdown & target switcher; click Elite/Boss cards below to switch red threshold target.");
+            "点击展开「战力表·心愿」查看完整评分与全部怪物参考线；点击下方精英/Boss卡可切换对比目标。",
+            "Click to expand full Power Chart & target switcher; click Elite/Boss cards below to switch comparison target.");
         card.GuiInput += ev =>
         {
             if (_isRendering || _disposed) return;
@@ -269,8 +269,8 @@ public sealed partial class LensHud
             : "";
 
         string hdrTitle = string.IsNullOrEmpty(targetName)
-            ? T("◆ 五维卡组体检", "◆ 5D Deck Radar")
-            : T($"◆ 五维 vs {targetName}", $"◆ 5D vs {targetName}");
+            ? T("战力表", "Power Chart")
+            : T($"战力表 · 对阵 {targetName}", $"Power vs {targetName}");
         hdr.AddChild(MakeDynLabel(hdrTitle, Gold, SubFs, bold: true, wrap: true));
 
         if (!string.IsNullOrEmpty(roleTag))
@@ -285,7 +285,7 @@ public sealed partial class LensHud
         }
         else
         {
-            hdr.AddChild(MakeBadge(CharacterDisplayName(ch), charCol));
+            hdr.AddChild(MakeBadge(CharacterDisplayName(ch), Muted));
         }
 
         // 2. Main 2-column row: Left Mini Pentagon + Right 5D Bars
@@ -302,7 +302,7 @@ public sealed partial class LensHud
             TargetThresholds = thrScores,
             PreviewScores = prevScores,
             Labels = shortLabels,
-            DeckAccent = charCol,
+            DeckAccent = Gold,
             Compact = true,
         });
         mid.AddChild(pentagon);
@@ -371,7 +371,7 @@ public sealed partial class LensHud
             double? pt1b = prevDiag != null && OptDouble(prevDiag["p_t1_block"]) is double nb ? nb * 100.0 : null;
             double? pt1br = prevDiag != null && OptDouble(prevDiag["p_t1_brick2"]) is double nbr ? nbr * 100.0 : null;
 
-            PanelContainer strip = MakeDynCard(TileBg, new Color(GoldDim, 0.35f), leftAccentW: 1, padH: 6f, padV: 3f, radius: 4);
+            PanelContainer strip = MakeDynCard(TileBg, SubtleBorder, leftAccentW: 1, padH: 6f, padV: 3f, radius: 4);
             HFlowContainer flow = new HFlowContainer
             {
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
@@ -416,18 +416,18 @@ public sealed partial class LensHud
             }
             string dTxt = changes.Count > 0
                 ? string.Join(" · ", changes)
-                : T("五维分值不变", "No 5D score change");
+                : T("战力表无变化", "No Power Chart change");
             if (cfPrev != null && OptDouble(cfPrev["delta_weighted_risk"]) is double dr && Math.Abs(dr) >= 0.3)
-                dTxt += T($"  |  本幕风险分 {dr:+0.0;-0.0}", $"  |  ΔRisk {dr:+0.0;-0.0}");
-            vb.AddChild(MakeDynLabel($"▸ {dTxt}", Cyan, MicroFs, bold: true, wrap: true));
+                dTxt += T($"  |  本幕战损 {dr:+0.0;-0.0}", $"  |  ΔLoss {dr:+0.0;-0.0}");
+            vb.AddChild(MakeDynLabel(dTxt, Cyan, MicroFs, bold: true, wrap: true));
         }
         else if (targetObj != null)
         {
             string ovNote = Field(targetObj, "override_note");
             if (!string.IsNullOrWhiteSpace(ovNote))
             {
-                bool isWarn = ovNote.Contains("警示") || ovNote.Contains("flags high risk");
-                vb.AddChild(MakeDynLabel((isWarn ? "⚠ " : "✦ ") + ovNote, isWarn ? WarnOrange : Cyan, MicroFs, bold: false, wrap: true));
+                bool isWarn = ovNote.Contains("警示") || ovNote.Contains("风险高") || ovNote.Contains("high risk") || ovNote.Contains("flags");
+                vb.AddChild(MakeDynLabel(ovNote, isWarn ? WarnOrange : Cyan, MicroFs, bold: false, wrap: true));
             }
             else if (thrScores != null)
             {
@@ -444,14 +444,14 @@ public sealed partial class LensHud
                     for (int k = 0; k < Math.Min(3, gaps.Count); k++)
                         topGaps.Add($"{gaps[k].name} -{gaps[k].gap}");
                     vb.AddChild(MakeDynLabel(
-                        T($"主要缺口：{string.Join(" · ", topGaps)}（点下方精英/Boss可切换对比）",
+                        T($"主要缺口：{string.Join(" · ", topGaps)}（点下方精英/Boss切换对比）",
                           $"Key gaps: {string.Join(" · ", topGaps)} (click Elite/Boss below to switch)"),
                         gaps[0].gap >= 12 ? Bad : Mid, MicroFs, bold: false, wrap: true));
                 }
                 else
                 {
                     vb.AddChild(MakeDynLabel(
-                        T($"✓ 五维已全面覆盖 {targetName} 达标线", $"✓ All 5 dims cover {targetName} thresholds"),
+                        T($"战力表各项已达 {targetName} 参考线", $"All metrics meet {targetName} targets"),
                         Good, MicroFs, bold: false, wrap: true));
                 }
             }
@@ -482,16 +482,16 @@ public sealed partial class LensHud
         var (cfPrev, after5d) = ResolveRadar5dPreview(resp, preview);
         int[]? prevScores = after5d != null ? Extract5dVector(after5d["scores"] as JsonObject) : null;
 
-        PanelContainer card = MakeDynCard(CardBg, new Color(charCol, 0.72f), leftAccentW: 3, padH: 8f, padV: 6f);
+        PanelContainer card = MakeDynCard(CardBg, SubtleBorder, leftAccentW: 1, padH: 8f, padV: 6f);
         VBoxContainer vb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         vb.AddThemeConstantOverride("separation", 6);
         card.AddChild(vb);
 
         vb.AddChild(MakeSectionHeaderRow(
-            T("◆ 五维卡组雷达 · 怪物门槛对比", "◆ 5D Deck Radar · Threshold Overlay"),
+            T("战力表 · 怪物参考线对比", "Power Chart · Target Comparison"),
             Gold,
             CharacterDisplayName(ch),
-            charCol));
+            Muted));
 
         // 1. Target Encounter Switcher Pills
         if (targets != null && d5d["target_order"] is JsonArray order && order.Count > 0)
@@ -505,20 +505,20 @@ public sealed partial class LensHud
                 if (string.IsNullOrEmpty(eid) || targets[eid] is not JsonObject tRow) continue;
                 bool active = string.Equals(eid, targetId, StringComparison.Ordinal);
                 string role = Field(tRow, "role");
-                string prefix = role == "boss" ? "★ " : role == "act3_boss" ? "◆ " : "";
+                string prefix = role == "boss" ? T("[Boss] ", "[Boss] ") : role == "act3_boss" ? T("[三幕] ", "[A3] ") : "";
                 string label = prefix + CompactEncounterName(Field(tRow, "display_name"));
                 Color col = active ? Gold : (role == "elite" ? WarnOrange : Muted);
-                Button btn = MakeDynActionButton(label, active ? DarkInk : col, active ? Gold : new Color(col, 0.55f));
+                Button btn = MakeDynActionButton(label, active ? Gold : col, active ? Gold : GoldDim);
                 if (active)
                 {
-                    StyleBoxFlat actBox = new StyleBoxFlat { BgColor = Gold, BorderColor = Cream };
+                    StyleBoxFlat actBox = new StyleBoxFlat { BgColor = new Color(Gold, 0.20f), BorderColor = Gold };
                     actBox.SetBorderWidthAll(1);
                     actBox.SetCornerRadiusAll((int)(4 * _scale));
                     actBox.ContentMarginLeft = actBox.ContentMarginRight = 6f * _scale;
                     actBox.ContentMarginTop = actBox.ContentMarginBottom = 2f * _scale;
                     btn.AddThemeStyleboxOverride("normal", actBox);
                     btn.AddThemeStyleboxOverride("hover", actBox);
-                    btn.AddThemeColorOverride("font_hover_color", DarkInk);
+                    btn.AddThemeColorOverride("font_hover_color", Cream);
                 }
                 string capturedId = eid;
                 btn.Pressed += () =>
@@ -541,7 +541,7 @@ public sealed partial class LensHud
             TargetThresholds = thrScores,
             PreviewScores = prevScores,
             Labels = fullLabels,
-            DeckAccent = charCol,
+            DeckAccent = Gold,
             Compact = false,
         });
         vb.AddChild(bigPentagon);
@@ -553,14 +553,14 @@ public sealed partial class LensHud
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         legend.AddThemeConstantOverride("h_separation", 10);
-        legend.AddChild(MakeDynLabel(T("■ 当前卡组", "■ Deck"), charCol, MicroFs, bold: true, wrap: false));
+        legend.AddChild(MakeDynLabel(T("实线：当前卡组", "Solid: Deck"), Gold, MicroFs, bold: true, wrap: false));
         if (targetObj != null)
             legend.AddChild(MakeDynLabel(
-                T($"■ 达标线 ({CompactEncounterName(Field(targetObj, "display_name"))})",
-                  $"■ Target ({CompactEncounterName(Field(targetObj, "display_name"))})"),
+                T($"红虚线：{CompactEncounterName(Field(targetObj, "display_name"))} 参考线",
+                  $"Red dash: {CompactEncounterName(Field(targetObj, "display_name"))}"),
                 Bad, MicroFs, bold: true, wrap: false));
         if (after5d != null)
-            legend.AddChild(MakeDynLabel(T("┅ 悬停预览", "┅ Hover Preview"), Cyan, MicroFs, bold: true, wrap: false));
+            legend.AddChild(MakeDynLabel(T("蓝虚线：悬停预览", "Blue dash: Hover Preview"), Cyan, MicroFs, bold: true, wrap: false));
         vb.AddChild(legend);
 
         // 3. 5-Tile 首抽 Consistency Strip
@@ -593,18 +593,18 @@ public sealed partial class LensHud
             int maxGap = OptInt(targetObj["max_gap"]) ?? 0;
 
             Color boxCol = !string.IsNullOrEmpty(ovNote)
-                ? (ovNote.Contains("警示") || ovNote.Contains("flags") ? WarnOrange : Cyan)
+                ? (ovNote.Contains("警示") || ovNote.Contains("风险高") || ovNote.Contains("high risk") || ovNote.Contains("flags") ? WarnOrange : Cyan)
                 : (maxGap <= 4 ? Good : (maxGap <= 10 ? Mid : Bad));
 
-            PanelContainer vBox = MakeDynCard(TileBg, new Color(boxCol, 0.72f), leftAccentW: 3, padH: 7f, padV: 5f, radius: 5);
+            PanelContainer vBox = MakeDynCard(TileBg, new Color(boxCol, 0.45f), leftAccentW: 2, padH: 7f, padV: 5f, radius: 5);
             VBoxContainer vIn = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             vIn.AddThemeConstantOverride("separation", 3);
             vBox.AddChild(vIn);
 
             string head = pd.HasValue && ml.HasValue
-                ? T($"对阵 {tName} · RadarNet 实测致死 {PctText(pd.Value)} / 均掉 -{ml.Value:F0} 血",
-                    $"vs {tName} · RadarNet {PctText(pd.Value)} lethal / -{ml.Value:F0} HP")
-                : T($"对阵 {tName} · 最大维度缺口 {maxGap}", $"vs {tName} · Max gap {maxGap}");
+                ? T($"对阵 {tName} · 预计致死 {PctText(pd.Value)} / 均掉 -{ml.Value:F0} 血",
+                    $"vs {tName} · Est. {PctText(pd.Value)} lethal / -{ml.Value:F0} HP")
+                : T($"对阵 {tName} · 最大缺口 {maxGap}", $"vs {tName} · Max gap {maxGap}");
             vIn.AddChild(MakeDynLabel(head, Cream, SubFs, bold: true, wrap: true));
 
             if (!string.IsNullOrEmpty(ovNote))
@@ -684,11 +684,11 @@ public sealed partial class LensHud
         HFlowContainer row = MakeMinimalFlowRow();
         if (worstIdx >= 0 && worstGap > 4)
         {
-            row.AddChild(MakeBadge(T($"5维缺 {shortLabels[worstIdx]}-{worstGap}", $"5D {shortLabels[worstIdx]}-{worstGap}"), worstGap >= 12 ? Bad : Mid));
+            row.AddChild(MakeBadge(T($"战力缺 {shortLabels[worstIdx]}-{worstGap}", $"Gap {shortLabels[worstIdx]}-{worstGap}"), worstGap >= 12 ? Bad : Mid));
         }
         else if (thrScores != null)
         {
-            row.AddChild(MakeBadge(T("5维达标", "5D OK"), Good));
+            row.AddChild(MakeBadge(T("战力达标", "Power OK"), Good));
         }
         row.AddChild(MakeDynLabel(
             T($"首抽见防 {t1b:F0}%", $"T1 Blk {t1b:F0}%"),

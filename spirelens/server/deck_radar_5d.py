@@ -2153,15 +2153,15 @@ def build_deck_radar_5d_payload(
             if max_gap >= 12 and pd_f < 0.03 and ml_f <= 10.0:
                 short_dims = (", " if is_en else "、").join(labels[d] for d in DIM_ORDER if gaps[d] >= 12)
                 override_note = (
-                    f"{short_dims} below norm, but RadarNet sees low loss (~{ml_f:.0f} HP); strengths compensate"
+                    f"{short_dims} below norm, but combat eval expects low loss (~{ml_f:.0f} HP); strengths compensate"
                     if is_en
-                    else f"结构上【{short_dims}】低于常规门槛，但 RadarNet 实测低损（预计仅掉 {ml_f:.0f} 血），当前长板足以越级压制"
+                    else f"战力表【{short_dims}】虽低于常规门槛，但综合评估预计仅掉 {ml_f:.0f} 血，当前长板足以应对"
                 )
             elif max_gap <= 5 and (pd_f >= 0.12 or risk_f >= 35.0):
                 override_note = (
-                    f"5D looks covered, but RadarNet flags high risk ({pd_f*100:.1f}% lethal / -{ml_f:.0f} HP)"
+                    f"Power Chart looks covered, but matchup risk is high ({pd_f*100:.1f}% lethal / -{ml_f:.0f} HP)"
                     if is_en
-                    else f"五维面板接近达标，但 RadarNet 警示高风险（致死 {pd_f*100:.1f}% / 掉血 {ml_f:.0f}），请警惕特殊机制"
+                    else f"战力表数值接近达标，但该怪机制克制风险高（预计致死 {pd_f*100:.1f}% / 掉血 {ml_f:.0f}），请注意应对"
                 )
 
         if eid not in targets:

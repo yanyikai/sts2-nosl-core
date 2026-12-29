@@ -57,7 +57,7 @@ public sealed partial class LensHud
         else if (screen == "MAP" && ExtractTriggeredMapGuardrail(resp) != null)
             accent = WarnOrange;
 
-        PanelContainer card = MakeDynCard(CardBg, new Color(accent, 0.78f), leftAccentW: 3, padH: 6f, padV: 4f, radius: 5);
+        PanelContainer card = MakeDynCard(CardBg, new Color(accent, 0.55f), leftAccentW: 2, padH: 6f, padV: 4f, radius: 5);
         card.MouseFilter = Control.MouseFilterEnum.Stop;
         card.TooltipText = T(
             "极简模式：按住自由拖动，双击展开完整 4 页签详情；点上方 [标准] 恢复紧凑面板",
@@ -90,7 +90,6 @@ public sealed partial class LensHud
         }
 
         AppendMinimalDeckRadar5dIfAny(vb, resp);
-        AppendMinimalWhiteboxStatusDotsIfAny(vb, resp);
         AppendMinimalWishHitIfAny(vb, resp);
         _minimalWrap.AddChild(card);
     }
@@ -112,19 +111,19 @@ public sealed partial class LensHud
         HFlowContainer r1 = MakeMinimalFlowRow();
         if (resp["alerts"] is JsonArray alerts && alerts.Count > 0 && alerts[0] is JsonObject al0)
         {
-            r1.AddChild(MakeBadge(T("警示", "ALERT"), Bad));
+            r1.AddChild(MakeBadge(T("提醒", "TIP"), Bad));
             r1.AddChild(MakeDynLabel(Field(al0, "title"), Bad, SubFs, bold: true, wrap: true));
         }
         else if (!_externalAdvisorActive && ExtractTriggeredCombatMicroTip(resp) is JsonObject cmt)
         {
             int mAct = OptInt(cmt["micro_action_idx"]) ?? -1;
             string mLbl = ActionDisplayLabel(mAct, Field(cmt, "micro_label"));
-            r1.AddChild(MakeBadge(T("◈省血", "◈Tip"), Cyan));
+            r1.AddChild(MakeBadge(T("省血", "Tip"), Cyan));
             r1.AddChild(MakeDynLabel(mLbl, Cream, SubFs, bold: true, wrap: true));
         }
         else if (!_externalAdvisorActive && top >= 0 && !string.IsNullOrEmpty(topName))
         {
-            r1.AddChild(MakeBadge("★", Gold));
+            r1.AddChild(MakeBadge(T("首选", "Top"), Gold));
             r1.AddChild(MakeDynLabel(topName, Gold, SubFs, bold: true, wrap: true));
             if (topProb.HasValue)
                 r1.AddChild(MakeBadge($"{topProb.Value * 100.0:F0}%", Gold));
@@ -164,7 +163,7 @@ public sealed partial class LensHud
         r2.AddChild(MakeDynLabel(T($"死{PassText(combat["death"])}", $"D {PassText(combat["death"])}"), DeathColorVal(pDeath), MicroFs, bold: true, wrap: false));
         r2.AddChild(MakeDynLabel(T($"损{lossVal}", $"L {lossVal}"), lossCol, MicroFs, bold: true, wrap: false));
         if (q90.HasValue)
-            r2.AddChild(MakeDynLabel($"p90 {-q90.Value:+0;-0;0}", Muted, MicroFs, bold: false, wrap: false));
+            r2.AddChild(MakeDynLabel(T($"坏局{-q90.Value:+0;-0;0}", $"Bad {-q90.Value:+0;-0;0}"), Muted, MicroFs, bold: false, wrap: false));
         if (expPots.HasValue && expPots.Value >= 0.05)
             r2.AddChild(MakeDynLabel(T($"{expPots.Value:F1}药", $"{expPots.Value:F1}p"), Cyan, MicroFs, bold: false, wrap: false));
         vb.AddChild(r2);
@@ -218,7 +217,7 @@ public sealed partial class LensHud
         if (top >= 0)
         {
             string cleanTop = ChoiceLabelFor(top, topName);
-            r1.AddChild(MakeBadge("★", Gold));
+            r1.AddChild(MakeBadge(T("首选", "Top"), Gold));
             r1.AddChild(MakeDynLabel(cleanTop, Gold, SubFs, bold: true, wrap: true));
             if (topProb.HasValue)
                 r1.AddChild(MakeBadge($"{topProb.Value * 100.0:F0}%", Gold));
@@ -227,7 +226,7 @@ public sealed partial class LensHud
                 if (OptDouble(topCf["delta_weighted_risk"]) is double dr && Math.Abs(dr) >= 0.4)
                     r1.AddChild(MakeBadge($"Δ{dr:+0.0;-0.0}", dr <= -0.8 ? Good : (dr >= 0.8 ? Bad : Mid)));
                 if (OptInt(topCf["wishlist_rank"]) is int wlr && wlr <= 12)
-                    r1.AddChild(MakeBadge($"WL#{wlr}", Cyan));
+                    r1.AddChild(MakeBadge(T($"心愿#{wlr}", $"Wish#{wlr}"), Cyan));
             }
         }
         else if (cfByAct.Count > 0)
@@ -254,11 +253,9 @@ public sealed partial class LensHud
                 : OptDouble(preview?["delta_weighted_risk"]);
 
             HFlowContainer r2 = MakeMinimalFlowRow();
-            r2.AddChild(MakeDynLabel($"▸ {hName}", Cyan, MicroFs, bold: true, wrap: true));
-            if (dab.HasValue && dab.Value > 0.01)
-                r2.AddChild(MakeDynLabel($"-{dab.Value:F2}", Muted, MicroFs, bold: false, wrap: false));
+            r2.AddChild(MakeDynLabel(hName, Cyan, MicroFs, bold: true, wrap: true));
             if (hdr.HasValue && Math.Abs(hdr.Value) >= 0.3)
-                r2.AddChild(MakeDynLabel($"Δ{hdr.Value:+0.0;-0.0}", hdr.Value <= -0.8 ? Good : (hdr.Value >= 0.8 ? Bad : Mid), MicroFs, bold: false, wrap: false));
+                r2.AddChild(MakeDynLabel(T($"战损{hdr.Value:+0.0;-0.0}", $"Δ{hdr.Value:+0.0;-0.0}"), hdr.Value <= -0.8 ? Good : (hdr.Value >= 0.8 ? Bad : Mid), MicroFs, bold: false, wrap: false));
             vb.AddChild(r2);
             return;
         }
@@ -267,7 +264,7 @@ public sealed partial class LensHud
             && abl["bullets"] is JsonArray abB && abB.Count > 0
             && abB[0] is JsonValue bv && bv.TryGetValue<string>(out string? b0) && !string.IsNullOrWhiteSpace(b0))
         {
-            vb.AddChild(MakeDynLabel("↻ " + b0, Muted, MicroFs, bold: false, wrap: true));
+            vb.AddChild(MakeDynLabel(T("换选：", "Flip: ") + b0, Muted, MicroFs, bold: false, wrap: true));
             return;
         }
 
@@ -303,19 +300,19 @@ public sealed partial class LensHud
             int gAct = OptInt(mg["guarded_top_action_idx"]) ?? -1;
             string gLbl = ActionDisplayLabel(gAct, Field(mg, "guarded_top_label"));
             double pfPct = (OptDouble(mg["effective_p_fight"]) ?? OptDouble(mg["max_unknown_p_fight"]) ?? 0.35) * 100.0;
-            r1.AddChild(MakeBadge(T("▲?护栏", "▲?Guard"), WarnOrange));
-            r1.AddChild(MakeDynLabel(T($"{gLbl} (?怪{pfPct:F0}%)", $"{gLbl} (?{pfPct:F0}%)"), Cream, SubFs, bold: true, wrap: true));
+            r1.AddChild(MakeBadge(T("问号避险", "'?' Risk"), WarnOrange));
+            r1.AddChild(MakeDynLabel(T($"{gLbl} (问号出怪{pfPct:F0}%)", $"{gLbl} (?{pfPct:F0}%)"), Cream, SubFs, bold: true, wrap: true));
         }
         else if (top >= 0 && !string.IsNullOrEmpty(topName))
         {
-            r1.AddChild(MakeBadge("★", Gold));
+            r1.AddChild(MakeBadge(T("首选", "Top"), Gold));
             r1.AddChild(MakeDynLabel(topName, Gold, SubFs, bold: true, wrap: true));
             if (topProb.HasValue)
                 r1.AddChild(MakeBadge($"{topProb.Value * 100.0:F0}%", Gold));
         }
         else if (branch != null)
         {
-            r1.AddChild(MakeBadge("★", Cyan));
+            r1.AddChild(MakeBadge(T("推荐", "Pick"), Cyan));
             r1.AddChild(MakeDynLabel(Field(branch, "label"), Cream, SubFs, bold: true, wrap: true));
         }
         else
@@ -364,7 +361,7 @@ public sealed partial class LensHud
         }
         else if (top >= 0 && !string.IsNullOrEmpty(topName))
         {
-            r1.AddChild(MakeBadge("★", Gold));
+            r1.AddChild(MakeBadge(T("首选", "Top"), Gold));
             r1.AddChild(MakeDynLabel(topName, Gold, SubFs, bold: true, wrap: true));
             if (topProb.HasValue)
                 r1.AddChild(MakeBadge($"{topProb.Value * 100.0:F0}%", Gold));
@@ -372,7 +369,7 @@ public sealed partial class LensHud
         else if (screen == "REST" && resp["v2"]?["rest"] is JsonObject restObj)
         {
             string rec = Field(restObj, "recommended_action");
-            r1.AddChild(MakeBadge(rec == "rest" ? T("休息", "Rest") : T("敲牌", "Smith"), rec == "rest" ? Mid : Good));
+            r1.AddChild(MakeBadge(rec == "rest" ? T("休息", "Rest") : T("锻造", "Smith"), rec == "rest" ? Mid : Good));
             r1.AddChild(MakeDynLabel(Field(restObj, "verdict"), Cream, SubFs, bold: true, wrap: true));
         }
         else if (screen == "SHOP" && resp["v2"]?["shop"]?["top_baskets"] is JsonArray bsk && bsk.Count > 0 && bsk[0] is JsonObject b0)
@@ -380,7 +377,7 @@ public sealed partial class LensHud
             var items = new List<string>();
             if (b0["items"] is JsonArray arr)
                 foreach (JsonNode? x in arr) if (x is JsonValue xv && xv.TryGetValue<string>(out string? s) && !string.IsNullOrEmpty(s)) items.Add(s);
-            r1.AddChild(MakeBadge(T("篮", "Buy"), Gold));
+            r1.AddChild(MakeBadge(T("推荐买", "Buy"), Gold));
             r1.AddChild(MakeDynLabel(items.Count > 0 ? string.Join(" + ", items) : ScreenDisplayName(screen), Cream, SubFs, bold: true, wrap: true));
         }
         else
@@ -393,9 +390,9 @@ public sealed partial class LensHud
         {
             double? dr = OptDouble(preview["delta_weighted_risk"]);
             HFlowContainer r2 = MakeMinimalFlowRow();
-            r2.AddChild(MakeDynLabel($"▸ {Field(preview, "label")}", Cyan, MicroFs, bold: true, wrap: true));
+            r2.AddChild(MakeDynLabel(Field(preview, "label"), Cyan, MicroFs, bold: true, wrap: true));
             if (dr.HasValue && Math.Abs(dr.Value) >= 0.2)
-                r2.AddChild(MakeDynLabel($"Δ{dr.Value:+0.0;-0.0}", dr.Value <= -0.8 ? Good : (dr.Value >= 0.8 ? Bad : Mid), MicroFs, bold: false, wrap: false));
+                r2.AddChild(MakeDynLabel(T($"战损{dr.Value:+0.0;-0.0}", $"Δ{dr.Value:+0.0;-0.0}"), dr.Value <= -0.8 ? Good : (dr.Value >= 0.8 ? Bad : Mid), MicroFs, bold: false, wrap: false));
             vb.AddChild(r2);
             return;
         }
@@ -408,7 +405,7 @@ public sealed partial class LensHud
             && bv.TryGetValue<string>(out string? flip0)
             && !string.IsNullOrWhiteSpace(flip0))
         {
-            vb.AddChild(MakeDynLabel("↻ " + flip0, Cyan, MicroFs, bold: false, wrap: true));
+            vb.AddChild(MakeDynLabel(T("换选：", "Flip: ") + flip0, Cyan, MicroFs, bold: false, wrap: true));
             return;
         }
 
@@ -416,9 +413,9 @@ public sealed partial class LensHud
         {
             string smithTxt = "";
             if (rest2["top_smith"] is JsonArray sms && sms.Count > 0 && sms[0] is JsonObject s0)
-                smithTxt = T($" · 敲{Field(s0, "display_name")} Δ{OptDouble(s0["delta_act_risk"]) ?? 0:+0.0;-0.0}",
+                smithTxt = T($" · 锻造 {Field(s0, "display_name")} Δ{OptDouble(s0["delta_act_risk"]) ?? 0:+0.0;-0.0}",
                     $" · {Field(s0, "display_name")} Δ{OptDouble(s0["delta_act_risk"]) ?? 0:+0.0;-0.0}");
-            vb.AddChild(MakeDynLabel(T($"睡 Δ{hdr:+0.0;-0.0}{smithTxt}", $"Rest Δ{hdr:+0.0;-0.0}{smithTxt}"), Muted, MicroFs, bold: false, wrap: true));
+            vb.AddChild(MakeDynLabel(T($"休息 Δ{hdr:+0.0;-0.0}{smithTxt}", $"Rest Δ{hdr:+0.0;-0.0}{smithTxt}"), Muted, MicroFs, bold: false, wrap: true));
             return;
         }
 
@@ -467,30 +464,6 @@ public sealed partial class LensHud
         vb.AddChild(rowFlow);
     }
 
-    private void AppendMinimalWhiteboxStatusDotsIfAny(VBoxContainer vb, JsonObject resp)
-    {
-        var dots = PredictionDisplay.ExtractMinimalWhiteboxDots(resp, SpireLens.Decisions.Labels.Chinese, maxDots: 2);
-        if (dots.Length == 0) return;
-
-        HFlowContainer dotFlow = MakeMinimalFlowRow();
-        dotFlow.MouseFilter = Control.MouseFilterEnum.Pass;
-        foreach (var d in dots)
-        {
-            Color dCol = SaeBadgeColor(d.ConceptId, d.TargetSource);
-            PanelContainer dotPill = MakeDynCard(CardAltBg, new Color(dCol, 0.72f), leftAccentW: 2, padH: 4f, padV: 2f, radius: 3);
-            dotPill.MouseFilter = Control.MouseFilterEnum.Pass;
-            dotPill.TooltipText = d.Tooltip;
-            dotPill.GuiInput += ev =>
-            {
-                if (_isRendering || _disposed) return;
-                OnHeaderGuiInput(ev);
-            };
-            dotPill.AddChild(MakeDynLabel($"◈ {d.Label}", dCol, MicroFs, bold: true, wrap: false));
-            dotFlow.AddChild(dotPill);
-        }
-        vb.AddChild(dotFlow);
-    }
-
     private void AppendMinimalWishHitIfAny(VBoxContainer vb, JsonObject resp)
     {
         if (_cfg.WishView != 0 || _wishPins.Count == 0) return;
@@ -502,7 +475,7 @@ public sealed partial class LensHud
                 hits.Add($"{WishLabel(pin.Key.Kind)}·{pin.Name}");
         }
         if (hits.Count == 0) return;
-        vb.AddChild(MakeDynLabel(T("★心愿 ", "★Wish ") + string.Join(" · ", hits), Gold, MicroFs, bold: true, wrap: true));
+        vb.AddChild(MakeDynLabel(T("心愿命中：", "Wish: ") + string.Join(" · ", hits), Gold, MicroFs, bold: true, wrap: true));
     }
 
     private static HFlowContainer MakeMinimalFlowRow()
